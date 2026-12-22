@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynabook · 学习地图</title>
+<link rel="stylesheet" href="p0.css">
+<link rel="stylesheet" href="map.css">
+</head>
+<body class="p0-page map-page">
+<header class="topbar">
+  <a class="brand" href="/" aria-label="返回书架">
+    <span class="brand-mark">D</span>
+    <span class="brand-name">Dynabook</span>
+    <span class="brand-sub">学习地图 · P0 Demo</span>
+  </a>
+  <nav class="topnav" aria-label="主导航">
+    <a href="/">书架</a>
+    <a href="/map.html" class="active" aria-current="page">学习地图</a>
+    <a href="/teacher.html">教师 / 家长端</a>
+  </nav>
+  <div class="top-actions">
+    <button id="btnEink" class="btn ghost small" type="button" aria-pressed="false">墨水屏</button>
+    <span class="learner-chip"><span class="dot"></span>本地学习者</span>
+  </div>
+</header>
+
+<main class="page">
+  <section class="hero" aria-labelledby="heroTitle">
+    <div class="hero-copy">
+      <p class="eyebrow">学习地图 · 证据驱动</p>
+      <h1 id="heroTitle">把每一次作答，<br>连成一张看得见的地图。</h1>
+      <p class="lede">不是替你画好的目录，而是由你的作答、实验和解释留下证据。每个掌握判断都能点回原证据；待确认的建议不会偷偷计分。</p>
+      <div class="hero-actions">
+        <button id="btnExport" class="btn primary" type="button">导出学习包 <span class="arrow">↓</span></button>
+        <button id="btnImportAssignment" class="btn" type="button">导入老师任务 <span class="arrow">↑</span></button>
+        <button id="btnNewNote" class="btn" type="button">写一条笔记</button>
+        <input id="fileAssignment" type="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div class="hero-stats" id="heroStats" aria-label="学习概览"></div>
+    <svg class="hero-doodle" viewBox="0 0 160 100" aria-hidden="true">
+      <path d="M8 76 C34 18, 72 20, 74 54 C76 82, 38 86, 44 58 C52 24, 104 16, 148 40" />
+      <path d="M132 24 L150 40 L128 48" />
+      <path d="M20 92 C52 84, 96 92, 138 84" stroke-dasharray="4 6" />
+    </svg>
+  </section>
+
+  <section class="workspace">
+    <div class="map-panel panel">
+      <div class="panel-head">
+        <div>
+          <h2>知识地图</h2>
+          <p class="panel-sub">点击节点看证据；虚线是跨学科方法迁移，不是内容等同。</p>
+        </div>
+        <div class="map-tools">
+          <div class="segmented" id="subjectFilter" role="group" aria-label="学科筛选">
+            <button type="button" data-subject="all" class="active">全部</button>
+            <button type="button" data-subject="physics">物理</button>
+            <button type="button" data-subject="chemistry">化学</button>
+            <button type="button" data-subject="history">历史</button>
+            <button type="button" data-subject="cross">跨学科</button>
+          </div>
+          <select id="stateFilter" class="select" aria-label="状态筛选">
+            <option value="all">全部状态</option>
+            <option value="attention">需要关注</option>
+            <option value="due">到期 / 待修复</option>
+            <option value="mastered">基本掌握及以上</option>
+          </select>
+        </div>
+      </div>
+      <div class="graph-wrap">
+        <div id="graphCanvas" class="graph-canvas" aria-live="polite">
+          <p class="gv-empty">正在整理你的学习地图…</p>
+        </div>
+        <div id="nodeList" class="node-list" aria-label="节点列表"></div>
+      </div>
+      <div class="legend" aria-label="图例">
+        <span class="legend-label">图例</span>
+        <span class="legend-item"><span class="swatch sw-unseen"></span>未接触</span>
+        <span class="legend-item"><span class="swatch sw-insufficient"></span>证据不足</span>
+        <span class="legend-item"><span class="swatch sw-emerging"></span>初步理解</span>
+        <span class="legend-item"><span class="swatch sw-secure"></span>基本掌握</span>
+        <span class="legend-item"><span class="swatch sw-transfer"></span>可迁移</span>
+        <span class="legend-item"><span class="swatch sw-misconception"></span>有误解待修复</span>
+        <span class="legend-item"><span class="swatch sw-note"></span>我的笔记</span>
+      </div>
+    </div>
+
+    <aside class="side-column" aria-label="复习与最近证据">
+      <section class="panel review-panel">
+        <div class="panel-head compact">
+          <div>
+            <h2>今日复习</h2>
+            <p class="panel-sub" id="reviewSub">老师布置优先，其次修复误解与到期复习。</p>
+          </div>
+          <span class="badge" id="reviewCount">0</span>
+        </div>
+        <div id="reviewQueue" class="review-queue"></div>
+      </section>
+      <section class="panel recent-panel">
+        <div class="panel-head compact">
+          <h2>最近证据</h2>
+          <button id="btnSync" class="link-btn" type="button">刷新</button>
+        </div>
+        <ul id="recentEvidence" class="recent-list"></ul>
+      </section>
+    </aside>
+  </section>
+</main>
+
+<div id="overlay" class="overlay hidden"></div>
+<aside id="nodeDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+  <div id="drawerContent" class="drawer-inner"></div>
+</aside>
+
+<dialog id="reviewDialog" class="p0-dialog">
+  <form id="reviewForm" method="dialog" novalidate>
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow" id="reviewKind">复习</p>
+        <h3 id="reviewTitle">复习</h3>
+        <p id="reviewReason"></p>
+      </div>
+      <button class="icon-btn" type="button" id="reviewClose" aria-label="关闭">×</button>
+    </div>
+    <div class="dialog-body">
+      <div id="reviewPromptBox" class="prompt-box"></div>
+      <label class="field">
+        <span>先不看笔记，写下你的回忆或解释</span>
+        <textarea id="reviewResponse" class="textarea" rows="5" maxlength="2000" placeholder="用自己的话写下来；写不完整也没关系，可以只写你确定的部分。"></textarea>
+      </label>
+      <div class="field">
+        <span>写完后，你觉得这次回忆怎么样？</span>
+        <div class="radio-cards" role="radiogroup" aria-label="掌握程度自评">
+          <label class="radio-card"><input type="radio" name="selfRating" value="explain"><span>能讲清楚</span></label>
+          <label class="radio-card"><input type="radio" name="selfRating" value="getting_there"><span>有点思路</span></label>
+          <label class="radio-card"><input type="radio" name="selfRating" value="not_yet"><span>还不稳</span></label>
+        </div>
+        <small>自评会计入证据，但权重较低，不能单独让概念达到“基本掌握”；误解需要间隔复习或老师确认才能解除。</small>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn" type="button" id="reviewCancel">先不复习</button>
+      <button class="btn primary" type="submit" id="reviewSubmit">提交这次复习</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="noteDialog" class="p0-dialog">
+  <form id="noteForm" method="dialog" novalidate>
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">个人笔记</p>
+        <h3 id="noteDialogTitle">写一条笔记</h3>
+        <p>笔记先进入个人层，不参与官方掌握度；可以提议收录，由老师审核。</p>
+      </div>
+      <button class="icon-btn" type="button" id="noteClose" aria-label="关闭">×</button>
+    </div>
+    <div class="dialog-body">
+      <label class="field"><span>标题</span><input id="noteTitle" class="input" maxlength="80" placeholder="例如：乳化剂为什么能洗掉油污？"></label>
+      <label class="field"><span>学科</span>
+        <select id="noteSubject" class="select">
+          <option value="chemistry">化学</option>
+          <option value="physics">物理</option>
+          <option value="history">历史</option>
+          <option value="cross">跨学科</option>
+        </select>
+      </label>
+      <label class="field"><span>内容</span><textarea id="noteContent" class="textarea" rows="5" maxlength="5000" placeholder="写下你的理解、例子或还没想通的问题。"></textarea></label>
+      <div class="field"><span>关联官方节点（最多 8 个）</span><div id="noteLinks" class="note-links"></div></div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn" type="button" id="noteCancel">取消</button>
+      <button class="btn" type="submit" data-action="save">保存笔记</button>
+      <button class="btn primary" type="submit" data-action="propose">保存并提议收录</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="p0-toast hidden" role="status" aria-live="polite"></div>
+<script type="module" src="map.js"></script>
+</body>
+</html>

@@ -19,7 +19,8 @@ button { font: inherit; cursor: pointer; }
 .shelf-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
 .shelf-head h1 { margin: 0; font-family: "Segoe Print", "Ink Free", KaiTi, STKaiti, cursive; font-size: 44px; }
 .shelf-head .sub { margin: 0; color: var(--muted); }
-.shelf-actions { margin-left: auto; display: flex; gap: 8px; }
+.shelf-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.shelf-actions a.shelf-map-link { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; border-color: #1a1a1a; background: #1a1a1a; color: #fff; }
 .warn { margin: 18px 0 0; padding: 10px 14px; background: #fff3cd; border: 1px solid #e8d48a; border-radius: 6px; }
 .warn.mock { background: #fde2e2; border-color: #e7a3a3; }
 .mock-tag { background: #c0392b; color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 10px; margin-left: 6px; }

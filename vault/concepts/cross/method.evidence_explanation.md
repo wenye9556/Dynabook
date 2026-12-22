@@ -1,0 +1,37 @@
+---
+id: method.evidence_explanation
+type: method
+title: 证据与解释
+subject: cross
+stage: 跨学科
+summary: 结论要由可核对的证据支持；区分观察到的事实与对事实的解释。
+aliases:
+  - 证据推理
+  - 证据解释
+prerequisites: []
+confusable_with: []
+cross_links: []
+sources:
+  - 三门引导课共同方法层（P0 教学设计）
+rubric:
+  - level: explain
+    criterion: 能区分一条观察记录和由它推出的结论。
+  - level: apply
+    criterion: 能用具体证据回应一个质疑，并说明证据的限制。
+---
+
+# 证据与解释
+
+## 一句话
+结论要由可核对的证据支持；区分观察到的事实与对事实的解释。
+
+## 在引导课里
+- 物理：读数显示间距 2r 时力是 F/4，这是证据；“引力与距离平方成反比”是对读数的概括。
+- 化学：刚搅拌时看不到整层油，是观察；“油已经溶解”是解释，但静置后重新分层不支持这个解释。
+- 历史：分镜与时间线提供证据；“共和为什么没能恢复”需要多因解释，而且这是一种历史解释，不是唯一答案。
+
+## 关联
+- [[phy.grav.interaction_pair|相互作用力等大反向]]
+- [[chem.solubility.dispersion_vs_dissolution|分散 ≠ 溶解]]
+- [[hist.rome.evidence_interpretation|史料、分镜与历史解释]]
+- [[hist.rome.causal_mechanism|因果机制]]

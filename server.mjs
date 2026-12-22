@@ -13,12 +13,23 @@ import { validAction } from "./public/roam.js";
 import { ROAM } from "./prompts.mjs";
 import { tutorPrompt, checkReply } from "./tutor.mjs";
 import { studioPrompt, parseScene, demoScene } from "./studio.mjs";
-import {guides,retrieve,courseFor} from "./public/guide-data.js";
+import { guides,retrieve,courseFor} from "./public/guide-data.js";
 import { SYSTEM, REFLECT, CTX, ERR, ILLUSTRATOR, ILLUSTRATOR_USER } from "./prompts.mjs";
+import { scheduleGuideSync, syncAllGuideNotebooksNow } from "./lib/guide-sync.mjs";
+import { getGraphData, getNodeDetailData, getReviewQueueData } from "./lib/service.mjs";
+import { confirmEvidence } from "./lib/evidence.mjs";
+import {
+  listNotes, createNote, updateNote, deleteNote,
+  listProposals, proposeFromNote, approveProposal, rejectProposal,
+} from "./lib/notes.mjs";
+import { importAssignmentPack, recordReview } from "./lib/assignments.mjs";
+import { exportReportData } from "./lib/report.mjs";
+import { PACKAGE_MAX_BYTES } from "./public/p0-validate.js";
+import { DATA_DIR } from "./lib/config.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, "public");
-const DATA = path.join(ROOT, "data");
+const DATA = DATA_DIR;
 const NB_DIR = path.join(DATA, "notebooks");
 const CONFIG_FILE = path.join(DATA, "config.json");
 const PROFILE_FILE = path.join(DATA, "profile.json");
@@ -100,7 +111,15 @@ async function readBody(req, limit = 25 * 1024 * 1024) {
     chunks.push(c);
   }
   const raw = Buffer.concat(chunks).toString("utf8");
-  return raw ? JSON.parse(raw) : {};
+  if (!raw) return {};
+  try { return JSON.parse(raw); } catch { throw httpError(400, "无效的 JSON"); }
+}
+function bodyObject(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw httpError(400, "请求体必须是 JSON 对象");
+  return body;
+}
+function decodeParam(raw) {
+  try { return decodeURIComponent(raw); } catch { throw httpError(400, "无效的路径参数"); }
 }
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
 function serveStatic(req, res, pathname) {
@@ -274,6 +293,8 @@ async function handleApi(req, res, url) {
       const old = loadNotebook(mm[1]);
       const nb = { ...old, ...body, id: old.id, createdAt: old.createdAt, updatedAt: new Date().toISOString() };
       writeJson(nbFile(nb.id), nb);
+      // P0：引导课保存后异步同步证据，不阻塞/不拖慢保存；读取图谱/报告前会 drain 兜底。
+      if (nb.mode === "guide" && nb.journey) scheduleGuideSync(nb);
       return sendJson(res, 200, { ok: true, updatedAt: nb.updatedAt });
     }
     if (m === "DELETE") {
@@ -284,6 +305,82 @@ async function handleApi(req, res, url) {
 
   if ((mm = p.match(/^\/api\/notebooks\/([a-z0-9-]+)\/reflect$/i)) && m === "POST") {
     return reflect(res, loadNotebook(mm[1]));
+  }
+
+  // ---------- P0：学习地图、证据、复习、任务包与 Librarian ----------
+  if (p === "/api/graph" && m === "GET") {
+    await syncAllGuideNotebooksNow();
+    return sendJson(res, 200, getGraphData());
+  }
+  if ((mm = p.match(/^\/api\/graph\/node\/([^/]+)$/)) && m === "GET") {
+    await syncAllGuideNotebooksNow();
+    return sendJson(res, 200, getNodeDetailData(decodeParam(mm[1])));
+  }
+  if (p === "/api/evidence/sync" && m === "POST") {
+    const result = await syncAllGuideNotebooksNow();
+    return sendJson(res, 200, { ok: true, ...result });
+  }
+  if (p === "/api/evidence/confirm" && m === "POST") {
+    const body = bodyObject(await readBody(req, 64 * 1024));
+    const decision = body.decision === "confirm" || body.decision === "reject" ? body.decision : null;
+    if (!decision) throw httpError(400, "decision 必须是 confirm 或 reject");
+    const by = body.by === "teacher" ? "teacher" : "learner";
+    const result = confirmEvidence(String(body.evidenceId || ""), {
+      decision, by, note: typeof body.note === "string" ? body.note.slice(0, 300) : "",
+    });
+    return sendJson(res, 200, { ok: true, ...result });
+  }
+  if (p === "/api/review/queue" && m === "GET") {
+    await syncAllGuideNotebooksNow();
+    return sendJson(res, 200, getReviewQueueData());
+  }
+  if (p === "/api/review/submit" && m === "POST") {
+    const body = bodyObject(await readBody(req, 64 * 1024));
+    const result = recordReview({
+      nodeId: String(body.nodeId || ""),
+      assignmentId: typeof body.assignmentId === "string" && body.assignmentId ? body.assignmentId : null,
+      prompt: typeof body.prompt === "string" ? body.prompt.slice(0, 500) : "",
+      response: typeof body.response === "string" ? body.response : "",
+      selfRating: body.selfRating,
+    });
+    return sendJson(res, 200, { ok: true, ...result });
+  }
+  if (p === "/api/assignments/import" && m === "POST") {
+    const body = bodyObject(await readBody(req, PACKAGE_MAX_BYTES));
+    const result = importAssignmentPack(body);
+    return sendJson(res, 200, { ok: true, imported: result.imported, skipped: result.skipped });
+  }
+  if (p === "/api/export/report" && m === "GET") {
+    await syncAllGuideNotebooksNow();
+    return sendJson(res, 200, exportReportData());
+  }
+  if (p === "/api/personal-notes" && m === "GET") return sendJson(res, 200, { notes: listNotes() });
+  if (p === "/api/personal-notes" && m === "POST") {
+    const body = bodyObject(await readBody(req, 64 * 1024));
+    return sendJson(res, 200, { ok: true, note: createNote(body) });
+  }
+  if ((mm = p.match(/^\/api\/personal-notes\/([a-z0-9_]+)\/propose$/i)) && m === "POST") {
+    const body = bodyObject(await readBody(req, 64 * 1024));
+    return sendJson(res, 200, { ok: true, proposal: proposeFromNote(mm[1], body) });
+  }
+  if ((mm = p.match(/^\/api\/personal-notes\/([a-z0-9_]+)$/i))) {
+    if (m === "PUT") {
+      const body = bodyObject(await readBody(req, 64 * 1024));
+      return sendJson(res, 200, { ok: true, note: updateNote(mm[1], body) });
+    }
+    if (m === "DELETE") {
+      deleteNote(mm[1]);
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+  if (p === "/api/librarian/proposals" && m === "GET") {
+    return sendJson(res, 200, { proposals: listProposals() });
+  }
+  if ((mm = p.match(/^\/api\/librarian\/proposals\/([a-z0-9_]+)\/(approve|reject)$/i)) && m === "POST") {
+    const body = bodyObject(await readBody(req, 64 * 1024));
+    const args = { reviewer: typeof body.reviewer === "string" && body.reviewer.trim() ? body.reviewer : "teacher", note: typeof body.note === "string" ? body.note : "" };
+    const proposal = mm[2].toLowerCase() === "approve" ? approveProposal(mm[1], args) : rejectProposal(mm[1], args);
+    return sendJson(res, 200, { ok: true, proposal });
   }
 
   if (p === "/api/ai/turn" && m === "POST") return aiTurn(req, res);

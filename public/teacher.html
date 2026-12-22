@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynabook · 教师 / 家长分析终端</title>
+<link rel="stylesheet" href="p0.css">
+<link rel="stylesheet" href="teacher.css">
+</head>
+<body class="p0-page teacher-page">
+<header class="topbar">
+  <a class="brand" href="/" aria-label="返回书架">
+    <span class="brand-mark">D</span>
+    <span class="brand-name">Dynabook</span>
+    <span class="brand-sub">教师 / 家长分析终端 · P0 Demo</span>
+  </a>
+  <nav class="topnav" aria-label="主导航">
+    <a href="/">书架</a>
+    <a href="/map.html">学习地图</a>
+    <a href="/teacher.html" class="active" aria-current="page">教师 / 家长端</a>
+  </nav>
+  <div class="top-actions">
+    <div class="segmented" id="roleSwitch" role="group" aria-label="角色视图">
+      <button type="button" data-role="teacher" class="active">教师视图</button>
+      <button type="button" data-role="parent">家长视图</button>
+    </div>
+    <button id="btnEink" class="btn ghost small" type="button" aria-pressed="false">墨水屏</button>
+  </div>
+</header>
+
+<main class="page">
+  <section id="importView" class="import-view">
+    <div class="import-hero">
+      <p class="eyebrow">先看证据，再谈下一步</p>
+      <h1>一张学习包，<br>看懂孩子卡在哪里。</h1>
+      <p class="lede">学生在自己的设备上导出学习包，老师在另一台设备导入。这里只展示学习证据、地图与摘要——不包含手写原稿、聊天全文，也不做排名。</p>
+      <div class="import-actions">
+        <button id="btnChooseReport" class="btn primary" type="button">导入学生学习包 <span class="arrow">↑</span></button>
+        <button id="btnLoadLocal" class="btn" type="button">载入本机学习包（演示）</button>
+        <input id="fileReport" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p class="import-hint">学习包由学生端“导出学习包”生成；也可以在另一台设备上打开本页，导入学生发来的 JSON。</p>
+    </div>
+    <div class="import-points">
+      <div class="import-point"><span class="point-no">01</span><h3>看见概念缺口</h3><p>三科 27 个节点，按“未接触 / 证据不足 / 初步理解 / 基本掌握 / 可迁移 / 有误解待修复”呈现。</p></div>
+      <div class="import-point"><span class="point-no">02</span><h3>定位误解，而不是只扣分</h3><p>每个判断都能展开证据原文；待确认的开放解释单独列出，不冒充最终结论。</p></div>
+      <div class="import-point"><span class="point-no">03</span><h3>布置复习，再回传</h3><p>从薄弱节点直接生成复习任务包，学生导入完成后再次导出学习包，形成闭环。</p></div>
+    </div>
+  </section>
+
+  <section id="reportView" class="hidden">
+    <section class="report-head panel">
+      <div>
+        <p class="eyebrow">学生学习报告</p>
+        <div class="report-title-row">
+          <h1 id="reportLearner">—</h1>
+          <span class="chip plain" id="reportMeta">—</span>
+        </div>
+        <p class="panel-sub" id="reportHeadline">—</p>
+      </div>
+      <div class="report-actions">
+        <button id="btnReplaceReport" class="btn" type="button">更换学习包</button>
+        <button id="btnPrint" class="btn" type="button">打印 / 保存 PDF</button>
+      </div>
+    </section>
+
+    <section class="teacher-stats" id="teacherStats" aria-label="学习概览"></section>
+
+    <nav class="teacher-tabs" id="teacherTabs" aria-label="报告分区">
+      <button type="button" data-tab="analysis" class="active">学习分析</button>
+      <button type="button" data-tab="assign">布置复习</button>
+      <button type="button" data-tab="librarian">知识库维护</button>
+      <button type="button" data-tab="parent">家长视图</button>
+    </nav>
+
+    <section id="panel-analysis" class="tab-panel">
+      <div class="analysis-grid">
+        <div class="panel map-panel">
+          <div class="panel-head">
+            <div><h2>学习地图</h2><p class="panel-sub">点击节点或右侧“重点关注”查看证据；灰色虚线是跨学科方法迁移。</p></div>
+          </div>
+          <div id="teacherGraph" class="graph-canvas"><p class="gv-empty">导入学习包后显示学习地图。</p></div>
+          <div id="teacherNodeList" class="node-list"></div>
+          <div class="legend" aria-label="图例">
+            <span class="legend-label">图例</span>
+            <span class="legend-item"><span class="swatch sw-unseen"></span>未接触</span>
+            <span class="legend-item"><span class="swatch sw-insufficient"></span>证据不足</span>
+            <span class="legend-item"><span class="swatch sw-emerging"></span>初步理解</span>
+            <span class="legend-item"><span class="swatch sw-secure"></span>基本掌握</span>
+            <span class="legend-item"><span class="swatch sw-transfer"></span>可迁移</span>
+            <span class="legend-item"><span class="swatch sw-misconception"></span>有误解待修复</span>
+          </div>
+        </div>
+        <aside class="analysis-side">
+          <section class="panel">
+            <div class="panel-head compact"><div><h2>重点关注</h2><p class="panel-sub">按误解、证据不足、初步理解排序。</p></div></div>
+            <div id="focusList" class="focus-list"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head compact"><div><h2>证据片段</h2><p class="panel-sub" id="evidenceSub">点击节点查看。</p></div></div>
+            <div id="evidencePanel" class="teacher-evidence"></div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="panel-assign" class="tab-panel hidden">
+      <div class="assign-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <div><h2>布置一次复习</h2><p class="panel-sub">选薄弱节点 → 写清任务与成功标准 → 导出任务包发给学生。</p></div>
+          </div>
+          <div class="field">
+            <span>1. 选择知识点（可多选，最多 8 个）<b id="assignSelectedCount" class="count-pill">0</b></span>
+            <div id="assignConcepts" class="assign-concepts"></div>
+          </div>
+          <div class="form-row">
+            <label class="field"><span>任务类型</span>
+              <select id="assignType" class="select">
+                <option value="explain">解释</option>
+                <option value="compare">对比</option>
+                <option value="experiment">实验</option>
+                <option value="quiz">小测</option>
+              </select>
+            </label>
+            <label class="field"><span>截止日期（可选）</span><input id="assignDue" class="input" type="date"></label>
+          </div>
+          <label class="field"><span>任务标题</span><input id="assignTitle" class="input" maxlength="100" placeholder="例如：用自己的话解释分散 ≠ 溶解"></label>
+          <label class="field"><span>任务提示 <button type="button" id="btnFillTemplate" class="link-btn">按所选节点填入模板</button></span>
+            <textarea id="assignPrompt" class="textarea" rows="4" maxlength="1000" placeholder="写清要学生做什么，例如：请用自己的话解释……并举一个证据。"></textarea>
+          </label>
+          <label class="field"><span>成功标准（可选）</span>
+            <textarea id="assignCriteria" class="textarea" rows="2" maxlength="600" placeholder="例如：提到静置后重新分层，并区分分散与溶解。"></textarea>
+          </label>
+          <div class="form-row">
+            <label class="field"><span>布置人</span><input id="teacherName" class="input" maxlength="40" value="老师"></label>
+            <div class="field field-end"><button id="btnAddAssignment" class="btn primary" type="button">加入任务清单</button></div>
+          </div>
+        </div>
+        <div class="assign-side">
+          <section class="panel">
+            <div class="panel-head compact"><div><h2>本次任务清单</h2><p class="panel-sub">导出后是一个 JSON 任务包。</p></div><span class="badge" id="draftCount">0</span></div>
+            <div id="draftList" class="draft-list"></div>
+            <div class="export-row">
+              <button id="btnExportPack" class="btn primary" type="button">导出任务包 <span class="arrow">↓</span></button>
+            </div>
+            <p class="side-hint">把导出的任务包发给学生，学生在“学习地图 → 导入老师任务”中导入并完成。</p>
+          </section>
+          <section class="panel">
+            <div class="panel-head compact"><h2>报告里的已有任务</h2></div>
+            <div id="reportAssignments" class="draft-list"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-librarian" class="tab-panel hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>知识库维护 · Librarian 提案</h2>
+            <p class="panel-sub">学生把个人笔记“提议收录”后，先进入待审核区；通过时重新校验整库并原子发布。这里读取的是本机 vault 的提案，跨设备提案流转不在 P0 范围内。</p>
+          </div>
+          <div class="librarian-actions">
+            <label class="field inline-field"><span>审核人</span><input id="reviewerName" class="input" maxlength="40" value="老师"></label>
+            <button id="btnRefreshProposals" class="btn small" type="button">刷新提案</button>
+          </div>
+        </div>
+        <div id="proposalList" class="proposal-list"><div class="empty">正在读取提案…</div></div>
+      </div>
+    </section>
+
+    <section id="panel-parent" class="tab-panel hidden">
+      <div class="parent-sheet">
+        <div class="parent-head">
+          <p class="eyebrow">给家长的一页学习观察</p>
+          <h2 id="parentHeadline">—</h2>
+          <p class="parent-note">这是一份基于学习证据的观察，不是成绩单，也不是排名。自评和待确认建议不会单独被当作“基本掌握”的结论。</p>
+        </div>
+        <div class="parent-grid">
+          <section class="parent-card"><h3>已经比较稳的地方</h3><ul id="parentStrengths"></ul></section>
+          <section class="parent-card focus"><h3>接下来值得关注</h3><ul id="parentFocus"></ul></section>
+          <section class="parent-card"><h3>可以这样和孩子聊</h3><ul id="parentStarters"></ul></section>
+          <section class="parent-card"><h3>学习独立性</h3><p id="parentIndependence"></p></section>
+        </div>
+      </div>
+    </section>
+  </section>
+</main>
+
+<div id="toast" class="p0-toast hidden" role="status" aria-live="polite"></div>
+<script type="module" src="teacher.js"></script>
+</body>
+</html>

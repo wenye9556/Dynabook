@@ -7,9 +7,13 @@
   "main": "server.mjs",
   "scripts": {
     "start": "node server.mjs",
-    "lan": "node server.mjs --lan"
+    "lan": "node server.mjs --lan",
+    "test": "node --test",
+    "lint:vault": "node scripts/lint-vault.mjs",
+    "demo:seed": "node scripts/seed-demo.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0"
+    "@anthropic-ai/sdk": "^1.17.0",
+    "yaml": "^2.9.1"
   }
 }

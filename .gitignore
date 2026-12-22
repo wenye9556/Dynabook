@@ -1,5 +1,7 @@
 node_modules/
 # 本机数据：API Key、学习者档案、笔记本内容，不进版本库
 data/
+# Librarian 运行时提案（由学生个人笔记/演示种子生成）
+vault/_staging/proposals.json
 .claude/settings.local.json
 *.tmp

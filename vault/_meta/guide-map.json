@@ -1,0 +1,389 @@
+{
+  "version": 1,
+  "description": "三本引导课的步骤/选项/最终解释到 vault 节点的映射。step 0 只记 exposure；step 1-3 记录首次作答与最终是否通过。",
+  "guides": {
+    "gravity": {
+      "title": "万有引力",
+      "concepts": [
+        "phy.grav.point_mass_model",
+        "phy.grav.mass_product",
+        "phy.grav.distance_inverse_square",
+        "phy.grav.interaction_pair",
+        "phy.grav.mass_acceleration",
+        "phy.grav.joint_change"
+      ],
+      "steps": [
+        {
+          "index": 0,
+          "kind": "exposure",
+          "conceptId": "phy.grav.distance_inverse_square",
+          "choices": {
+            "一半": {},
+            "四分之一": {},
+            "不变": {}
+          },
+          "note": "预测只记 exposure，不计分、不触发误解。"
+        },
+        {
+          "index": 1,
+          "kind": "performance",
+          "conceptId": "phy.grav.distance_inverse_square",
+          "choices": {
+            "三分之一": {
+              "misconceptionId": "mis.phy.distance_linear",
+              "note": "把平方反比当成一次反比。"
+            },
+            "九分之一": {
+              "note": "正确：3² = 9。"
+            }
+          }
+        },
+        {
+          "index": 2,
+          "kind": "performance",
+          "conceptId": "phy.grav.interaction_pair",
+          "choices": {
+            "会": {
+              "misconceptionId": "mis.phy.smaller_mass_less_force",
+              "note": "把质量小、加速度大误当成受力小。"
+            },
+            "不会，力一样大": {
+              "note": "正确：相互作用力等大反向。"
+            }
+          }
+        },
+        {
+          "index": 3,
+          "kind": "performance",
+          "conceptId": "phy.grav.joint_change",
+          "choices": {
+            "2F": {
+              "note": "只考虑质量加倍。"
+            },
+            "F/2": {
+              "note": "正确：2 × 1/4 = 1/2。"
+            },
+            "F/4": {
+              "note": "只考虑距离平方。"
+            }
+          }
+        }
+      ],
+      "reflection": {
+        "conceptIds": [
+          "phy.grav.joint_change"
+        ],
+        "suggestion": {
+          "groups": [
+            [
+              "质量",
+              "m₁",
+              "m1",
+              "质量乘积",
+              "质量都",
+              "两颗星都"
+            ],
+            [
+              "距离",
+              "r",
+              "间距",
+              "平方"
+            ],
+            [
+              "不变",
+              "一样",
+              "相同",
+              "抵消",
+              "不改变"
+            ]
+          ],
+          "text": "参考：两份质量各乘 2，质量乘积变为 4 倍；间距也乘 2，距离平方变为 4 倍；4/4 = 1，所以引力不变。",
+          "groupsEn": [
+            [
+              "mass",
+              "m1",
+              "m₁",
+              "product",
+              "both masses",
+              "each mass"
+            ],
+            [
+              "distance",
+              "spacing",
+              "separation",
+              "square",
+              "squared",
+              "r"
+            ],
+            [
+              "unchanged",
+              "same",
+              "not change",
+              "doesn't change",
+              "does not change",
+              "stays",
+              "cancel",
+              "equal",
+              "4/4"
+            ]
+          ],
+          "textEn": "Reference: both masses double, so the mass product becomes 4 times; the distance also doubles, so the squared distance becomes 4 times. 4/4 = 1, so the force is unchanged."
+        }
+      }
+    },
+    "chemistry": {
+      "title": "化学 · 溶解与分层",
+      "concepts": [
+        "chem.solubility.dissolution",
+        "chem.solubility.emulsification",
+        "chem.solubility.dispersion_vs_dissolution",
+        "chem.mixture.density_layering",
+        "chem.ions.water_orientation"
+      ],
+      "steps": [
+        {
+          "index": 0,
+          "kind": "exposure",
+          "conceptId": "chem.solubility.dissolution",
+          "choices": {
+            "都溶解了": {},
+            "盐溶解，油分层": {},
+            "都沉到底部": {}
+          },
+          "note": "预测只记 exposure。"
+        },
+        {
+          "index": 1,
+          "kind": "performance",
+          "conceptId": "chem.solubility.dispersion_vs_dissolution",
+          "choices": {
+            "能": {
+              "misconceptionId": "mis.chem.stirred_oil_dissolved",
+              "note": "把油滴暂时分散当成溶解。"
+            },
+            "不能，要看静置后的分层": {
+              "note": "正确：搅拌后小油滴仍存在，静置会重新分层。"
+            }
+          }
+        },
+        {
+          "index": 2,
+          "kind": "performance",
+          "conceptId": "chem.mixture.density_layering",
+          "choices": {
+            "哪一层在上面": {
+              "note": "正确：密度影响上下位置。"
+            },
+            "是否一定能溶解": {
+              "misconceptionId": "mis.chem.light_oil_not_dissolve",
+              "note": "把浮沉和溶解混为一谈。"
+            }
+          }
+        },
+        {
+          "index": 3,
+          "kind": "performance",
+          "conceptId": "chem.ions.water_orientation",
+          "choices": {
+            "不同电荷相互吸引": {
+              "note": "正确：水分子两端朝向由电荷相互作用决定。"
+            },
+            "氯离子更重": {
+              "note": "轻重与分子转向无关。"
+            }
+          }
+        }
+      ],
+      "reflection": {
+        "conceptIds": [
+          "chem.solubility.dispersion_vs_dissolution",
+          "chem.mixture.density_layering"
+        ],
+        "suggestion": {
+          "groups": [
+            [
+              "密度",
+              "变重",
+              "沉",
+              "重"
+            ],
+            [
+              "仍然",
+              "仍",
+              "还是",
+              "依然",
+              "没有溶解",
+              "不互溶",
+              "分层"
+            ]
+          ],
+          "text": "参考：只改变密度的思想实验里，液体从上层换到了下层，却仍不互溶。浮沉与能否溶解要分开解释。",
+          "groupsEn": [
+            [
+              "density",
+              "heavier",
+              "heavy",
+              "sink",
+              "sinks",
+              "sank",
+              "bottom"
+            ],
+            [
+              "still",
+              "remain",
+              "remains",
+              "separate",
+              "layer",
+              "layers",
+              "not dissolve",
+              "doesn't dissolve",
+              "does not dissolve",
+              "immiscible",
+              "two layers"
+            ]
+          ],
+          "textEn": "Reference: in the thought experiment that changes only density, the liquid moves from the top layer to the bottom, but the two liquids still do not mix. Floating or sinking and dissolving are separate explanations."
+        }
+      }
+    },
+    "history": {
+      "title": "历史 · 凯撒之后",
+      "concepts": [
+        "hist.rome.timeline",
+        "hist.rome.long_term_pressures",
+        "hist.rome.event_vs_structure",
+        "hist.rome.causal_mechanism",
+        "hist.rome.form_vs_power",
+        "hist.rome.evidence_interpretation"
+      ],
+      "steps": [
+        {
+          "index": 0,
+          "kind": "exposure",
+          "conceptId": "hist.rome.long_term_pressures",
+          "choices": {
+            "谁掌握军队": {},
+            "土地归谁": {},
+            "谁能制止政治暴力": {}
+          },
+          "note": "预测只记 exposure。"
+        },
+        {
+          "index": 1,
+          "kind": "performance",
+          "conceptId": "hist.rome.timeline",
+          "choices": {
+            "亚克兴海战": {
+              "note": "海战发生在公元前 31 年，不是最早。"
+            },
+            "后三头同盟成立": {
+              "note": "正确：前 43 年，凯撒遇刺次年。"
+            }
+          }
+        },
+        {
+          "index": 2,
+          "kind": "performance",
+          "conceptId": "hist.rome.causal_mechanism",
+          "choices": {
+            "士兵依赖将领兑现奖赏": {
+              "note": "正确：这是因果机制。"
+            },
+            "凯撒死于公元前 44 年": {
+              "note": "日期只定位事件，没有解释机制。"
+            }
+          }
+        },
+        {
+          "index": 3,
+          "kind": "performance",
+          "conceptId": "hist.rome.form_vs_power",
+          "choices": {
+            "能": {
+              "misconceptionId": "mis.hist.institutions_equal_republic",
+              "note": "只看机构是否仍在，不看谁实际掌权。"
+            },
+            "不能，还要看谁实际掌权": {
+              "note": "正确：制度形式与实际权力要分开看。"
+            }
+          }
+        }
+      ],
+      "reflection": {
+        "conceptIds": [
+          "hist.rome.event_vs_structure"
+        ],
+        "suggestion": {
+          "groups": [
+            [
+              "刺杀",
+              "凯撒",
+              "前44",
+              "前 44",
+              "遇刺"
+            ],
+            [
+              "军队",
+              "将领",
+              "土地",
+              "暴力",
+              "元老院",
+              "长期"
+            ],
+            [
+              "没有",
+              "未",
+              "仍",
+              "继续",
+              "并未",
+              "所以",
+              "因此",
+              "没能"
+            ]
+          ],
+          "text": "参考：军队对将领的依赖没有随凯撒之死消失。次年后三头同盟获得非常权力，说明刺杀并未把实权交还共和机构。",
+          "groupsEn": [
+            [
+              "caesar",
+              "assassin",
+              "killed",
+              "death",
+              "44",
+              "event"
+            ],
+            [
+              "army",
+              "armies",
+              "soldier",
+              "soldiers",
+              "general",
+              "generals",
+              "land",
+              "wealth",
+              "violence",
+              "senate",
+              "loyalty",
+              "long-term",
+              "pressure",
+              "pressures"
+            ],
+            [
+              "did not",
+              "didn't",
+              "not restore",
+              "failed",
+              "still",
+              "continued",
+              "remained",
+              "because",
+              "so",
+              "therefore",
+              "never"
+            ]
+          ],
+          "textEn": "Reference: soldiers' loyalty to generals and their rewards did not disappear when Caesar was killed. The triumvirate gained extraordinary power the next year, showing the assassination did not return real power to the Republic."
+        }
+      }
+    }
+  }
+}
