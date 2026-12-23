@@ -94,7 +94,7 @@ function draw(animate){
   const artNote=tr(" · 教学示意（台词为拟写）"," · illustration (words imagined)");
   if(step.images&&vector){
     artHandle=mountArt($("art"),key,{animate});
-    $("source").textContent=tr("罗马共和国微课　/　","Rome   /   ")+key+(tr(" · 矢量手绘"," · vector sketch"))+artNote;
+    $("source").textContent=tr("罗马共和国微课　/　","Rome   /   ")+key+(tr(" · 手绘分镜"," · hand-drawn scenes"))+artNote;
   }else if(step.images){
     $("image").src="rome/"+key+".png";
     $("image").alt=step.observations?.[r.selection]||step.title;

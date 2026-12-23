@@ -217,14 +217,16 @@ async function loadReport() {
     const pkg = await api("/api/export/report");
     const check = validateReportPackage(pkg);
     if (!check.ok) {
-      renderError(t("report.errorInvalid", check.errors.slice(0, 3).join(t("list.sep"))));
+      console.warn("[report] validation", check.errors);
+      renderError(t("report.errorInvalid"));
       return;
     }
     rawPkg = pkg;
     report = check.report;
     renderReport();
   } catch (e) {
-    renderError(t("report.errorNetwork", e.message));
+    console.warn("[report]", e);
+    renderError(t("report.errorNetwork"));
   }
 }
 

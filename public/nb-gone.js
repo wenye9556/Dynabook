@@ -13,7 +13,7 @@ export function showGoneNote(nb) {
   note.setAttribute("role", "alert");
   note.textContent = nb
     ? (en ? "This notebook is no longer here. It may have been deleted." : "这本笔记本已经不在了，可能被删除了。")
-    : (en ? "Dynabook is not running. Start it on the computer first, then reopen this page." : "连不上 Dynabook 服务。请先在电脑上启动它，再重新打开这一页。");
+    : (en ? "Cannot reach Dynabook. Double-click 启动Dynabook.bat on the computer first, then reopen this page." : "连不上 Dynabook。请先在电脑上双击「启动Dynabook.bat」，再重新打开这一页。");
   const back = document.createElement("a");
   back.href = "/";
   back.textContent = en ? "Back to the shelf" : "回书架";

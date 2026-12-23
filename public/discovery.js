@@ -27,7 +27,7 @@ for(const [id,text] of Object.entries({pen:t("✎ 手写","✎ Write"),undo:t("�
 $("query").placeholder=t("哪一点让你好奇？让笔记本继续画…","What if… Ask for another experiment");
 // 右上角落款：演示态下场景是预置回放，不能写 DeepSeek（与 studio.js 读 /api/config 的做法一致）；读不到配置就按真实路径显示
 const demoMode=(await fetch("/api/config").then(r=>r.json()).catch(()=>({}))).mock===true;
-$("stamp").textContent=demoMode?t("演示回放 · 探索手记","Demo replay · Sketchbook"):t("DeepSeek · 探索手记","DeepSeek · Sketchbook");
+$("stamp").textContent=demoMode?t("演示回放 · 探索手记","Demo replay · Sketchbook"):t("探索手记","Sketchbook");
 function save(){
  if(practice)return;
  const body=JSON.stringify({experiments:pages,experimentIndex:index});
@@ -145,7 +145,8 @@ function mount(replay=false){
  },error=>failure(error,()=>generate(p.question,p,error)))
 }
 function failure(error,retry){
- locked=false;$("busy").hidden=true;$("stage").textContent=String(error).slice(0,260);
+ console.warn("[discovery]",error);
+ locked=false;$("busy").hidden=true;$("stage").textContent=t("这次没有画出能用的实验。点「重试」再试一次。","That attempt didn't produce a working experiment. Tap Try again.");
  $("retry").hidden=false;$("retry").onclick=retry;ui()
 }
 function status(text){

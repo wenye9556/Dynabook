@@ -34,8 +34,8 @@
     <p class="lede" data-i18n="lede">你在纸上写画，笔记本老师在同一张纸上边讲边画。下面按“怎么开始 → 看演示 → 装到桌面 / 换设备 → 看学习记录 → 常见问题”整理。</p>
     <ol class="steps">
       <li><strong data-i18n="s1t">打开</strong><span data-i18n="s1d">在电脑上双击「启动Dynabook.bat」，浏览器会自动打开书架。</span></li>
-      <li><strong data-i18n="s2t">先看演示，或填 Key</strong><span data-i18n="s2d">第一次打开会有三步引导。没有模型 Key 也能一键进入演示：笔记本老师会按固定的剧本边讲边画，学习地图里有示例记录。想让它真的回应你，再到「设置」选择服务商、填 API Key（只保存在这台电脑上，不会进备份）。</span></li>
-      <li><strong data-i18n="s3t">开始学习</strong><span data-i18n="s3d">新建一本笔记本写下你想学什么；或者打开三门互动课，直接在画面上动手做实验（不需要 Key）。新建时也可以让 Agent 现场设计一个能动手探索的场景（需要先接通 DeepSeek）。</span></li>
+      <li><strong data-i18n="s2t">先看演示，或填 Key</strong><span data-i18n="s2d">第一次打开会有三步引导。没有 Key 也能一键进入演示：笔记本老师会按固定的剧本边讲边画，学习地图里有示例记录。想让它真的回应你，再到「设置」选择服务商、填 Key（只保存在这台电脑上，不会进备份）。</span></li>
+      <li><strong data-i18n="s3t">开始学习</strong><span data-i18n="s3d">新建一本笔记本写下你想学什么；或者打开三门互动课，直接在画面上动手做实验（不需要 Key）。新建时也可以让 AI 同桌现场设计一个能动手探索的场景（需要先填好 Key）。</span></li>
       <li><strong data-i18n="s4t">留下证据</strong><span data-i18n="s4d">引导课的作答、复习自评和你写下的解释都会留成一条条证据。在学习地图里，每个“已掌握”都能点回当时的原证据。</span></li>
     </ol>
     <p class="help-replay"><a class="btn small" href="/index.html?onboard=1" data-i18n="replayOnboard">重看首次引导（这是什么 · 演示 · 填 Key）</a></p>
@@ -75,7 +75,7 @@
   <section id="install" aria-labelledby="installTitle">
     <div class="sec-head">
       <h2 id="installTitle" data-i18n="installTitle">装到桌面 / 手机主屏幕</h2>
-      <p data-i18n="installSub">Dynabook 可以像普通应用一样从桌面或主屏幕打开，窗口里没有地址栏。它仍然要连着这台电脑上的服务：打开之前先双击「启动Dynabook.bat」；服务没启动时打开，会看到一行提示。</p>
+      <p data-i18n="installSub">Dynabook 可以像普通应用一样从桌面或主屏幕打开，窗口里没有地址栏。它仍然要连着这台电脑上的 Dynabook：打开之前先双击「启动Dynabook.bat」；它没启动时打开，会看到一行提示。</p>
     </div>
     <div data-shell-install-slot hidden></div>
     <div class="cards">
@@ -111,7 +111,7 @@
       </article>
       <article class="card">
         <h3 data-i18n="mapBackup">数据备份</h3>
-        <p data-i18n="mapBackupD">「设置」里的“备份数据 / 恢复数据”会导出笔记本、证据、笔记、任务、掌握度趋势与档案；备份文件里没有 API Key，也没有任何配置。</p>
+        <p data-i18n="mapBackupD">「设置」里的“备份数据 / 恢复数据”会导出笔记本、证据、笔记、任务、掌握度趋势与档案；备份文件里没有 Key，也没有任何配置。</p>
       </article>
     </div>
   </section>
@@ -122,13 +122,13 @@
       <dt data-i18n="q1">为什么它不回应？</dt>
       <dd data-i18n="a1">先看顶部有没有黄色提示：没有 Key 时笔记本老师不会回应，可以先看演示或到「设置」填 Key。在别的设备上通过局域网使用时，要先输入口令。</dd>
       <dt data-i18n="q2">我写的东西会被发到网上吗？</dt>
-      <dd data-i18n="a2">只有请求模型时才会发送：当前页的截图、你刚写的那块笔迹的放大图、识别出的候选字和最近几轮对话。互动课与漫游的本地接画都在本机计算。学习记录只保存在这台电脑上。</dd>
+      <dd data-i18n="a2">只有请 AI 同桌回应时才会发送：当前页的截图、你刚写的那块笔迹的放大图、识别出的候选字和最近几轮对话。互动课与漫游的本地接画都在本机计算。学习记录只保存在这台电脑上。</dd>
       <dt data-i18n="q3">手机或墨水屏上觉得字小、线细？</dt>
       <dd data-i18n="a3">纸面可以双指放大。墨水屏设备在「设置」里勾选「墨水屏模式」，笔迹和线条会更粗更黑。</dd>
       <dt data-i18n="q4">历史课的图是史料吗？</dt>
       <dd data-i18n="a4">不是。那是为教学画的手绘示意图（图里的台词是拟写的），用来帮你理解；课里出现的年份和事件都核对过史书，节点里附了来源。</dd>
       <dt data-i18n="q5">数据存在哪里？换电脑怎么办？</dt>
-      <dd data-i18n="a5">全部在这台电脑的 data 文件夹里，不会同步到任何云端。换电脑前到「设置」里“备份数据”，在新电脑上“恢复数据”即可。</dd>
+      <dd data-i18n="a5">全部保存在这台电脑上，不会同步到任何云端。换电脑前到「设置」里“备份数据”，在新电脑上“恢复数据”即可。</dd>
       <dt data-i18n="q6">在别的设备上打不开？</dt>
       <dd data-i18n="a6">默认只接受本机访问。要在平板或手机上用，请在电脑上用局域网模式启动（「npm run lan」），设备连同一个 Wi-Fi 并输入窗口里的 6 位口令；打不开时检查防火墙是否放行。</dd>
     </dl>

@@ -25,7 +25,8 @@ export async function api(url, options = {}) {
   let data = null;
   try { data = await res.json(); } catch {}
   if (!res.ok) {
-    const e = new Error(data?.error || t("err.requestFailed", res.status));
+    console.warn("[api]", url, res.status, data?.error || "");
+    const e = new Error(t("err.requestFailed"));
     e.status = res.status;
     throw e;
   }

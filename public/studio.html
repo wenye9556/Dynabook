@@ -21,7 +21,7 @@
     <canvas id="overlay" width="1000" height="620" aria-label="可手写、拖动的实验画布"></canvas>
   </div>
   <p id="alert" role="alert"></p>
-  <details><summary>创作记录</summary><ol id="log"></ol><details><summary>当前场景源码</summary><pre id="source"></pre></details></details>
+  <details id="record"><summary id="recordSummary">创作记录</summary><ol id="log"></ol><div id="devWrap" hidden><ol id="rawLog"></ol><details><summary id="sourceSummary">当前场景源码</summary><pre id="source"></pre></details></div></details>
   <div class="tools">
     <button id="play" aria-pressed="true">互动</button><button id="pen" aria-pressed="false">✎ 手写</button>
     <button id="undo">撤一笔</button><button id="replay">重看落笔</button><button id="pause">暂停</button>
@@ -33,7 +33,7 @@
   <div id="asideBody">
     <small id="chapter">探索手记　/　00</small>
     <h1 id="title">想试点什么？</h1>
-    <p id="caption">让模型现场编写一个能动手玩的场景。可以随时改变规则，或者跟着新的疑问走。</p>
+    <p id="caption">说出你想探索的问题，笔记本会现场画出一个能动手玩的场景。可以随时改变规则，或者跟着新的疑问走。</p>
     <div id="ideas">
       <button>换一座山的位置，能让沙漠下雨吗？</button>
       <button>两枚硬币为什么更容易一正一反？</button>
@@ -45,8 +45,8 @@
       <button id="accept" type="button" hidden>使用试运行版本</button>
       <button id="cancel" type="button" hidden>停止生成</button>
     </form>
-    <label><input type="checkbox" id="review" checked> 让模型看画面再检查一次</label>
-    <footer>每轮最多 3 次模型调用。会发送当前画面、手写、场景程序和近期互动。记录仅存于本机浏览器。</footer>
+    <label><input type="checkbox" id="review" checked> <span id="reviewLabel">画完后自己再看一眼画面</span></label>
+    <footer id="studioFoot">每轮最多尝试三次，直到画面能用。会用到当前画面、手写和最近的对话；记录只保存在这台电脑上。</footer>
   </div>
 </aside>
 </main>

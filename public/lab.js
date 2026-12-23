@@ -46,7 +46,7 @@ $("home").textContent=fromPicker?say("‹ 互动课","‹ Lessons"):say("‹ Dyn
 // 选课页（T2.2）：标题 + 一句副标题 + 三张课程卡（整卡可点，进入对应 hash）+ 一行怎么用。
 // 课程名与一句话取自上面的 lessons；卡片上的线稿是下面写死的（不是用户内容），文案一律 textContent。
 $("pickerTitle").textContent=say("互动课","Lessons");
-$("pickerSub").textContent=say("在浏览器里动手做实验，不调用模型，离线也能用。","Hands-on experiments run right in the browser — no model calls, and they work offline.");
+$("pickerSub").textContent=say("动手做实验，不用联网，离线也能用。","Hands-on experiments — no internet needed, works offline.");
 $("pickerNote").textContent=say("用笔或手指直接在画面上操作。每一页都能手写，最后一页留给你自己的解释。","Use your pen or finger right on the picture. Every page takes handwriting, and the last page is for your own explanation.");
 sessionStorage.setItem("lab.pickedAt",String(Date.now()));
 document.title=say("互动课","Lessons")+" · Dynabook";

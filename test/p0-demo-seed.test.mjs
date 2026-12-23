@@ -277,8 +277,8 @@ test("i18n: onboarding and demo-mode copy exists in both zh and en, English has 
     assert.equal(CJK.test(STR.en[k]), false, `en.${k} 不含中文`);
     if (/^(demoEntered|demoWarn|ob2Note)/.test(k)) assert.ok(/回放/.test(STR.zh[k]) && /replay/i.test(STR.en[k]), `${k}：中英都写明是预置回放`);
   }
-  // 现有文案没被改坏：--mock 的横幅仍然在
-  assert.ok(STR.zh.mockWarn.includes("--mock") && STR.en.mockWarn.includes("--mock"));
+  // 固定演示模式的横幅改为学习者语言（含「演示」与启动指引，不再出现命令行参数）
+  assert.ok(STR.zh.mockWarn.includes("演示") && STR.zh.mockWarn.includes("启动Dynabook.bat") && !STR.zh.mockWarn.includes("--mock") && /demo/i.test(STR.en.mockWarn) && STR.en.mockWarn.includes("启动Dynabook.bat") && !STR.en.mockWarn.includes("--mock"));
   // 带参数的文案
   for (const lang of ["zh", "en"]) {
     assert.ok(STR[lang].demoEnterFailed("x").includes("x"));

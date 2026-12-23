@@ -47,12 +47,22 @@ const mctx = document.createElement("canvas").getContext("2d"); // 量字用
 const page = () => nb.pages[nb.pageIndex];
 
 // ---------------- API ----------------
+// 红线 11：把技术性错误映射成学习者语言；原始 message 只进 console
+function friendlyError(raw) {
+  const s = String(raw || "");
+  console.warn("[error]", s);
+  if (/没有配置|没有 Key|no key|api key|apikey/i.test(s)) return t("errNeedKey");
+  if (/笔记本不存在|notebook not found|noNotebook/i.test(s)) return t("errNoNotebook");
+  if (/请求太大|too large|too big/i.test(s)) return t("errTooLarge");
+  if (/超时|timeout|timed out/i.test(s)) return t("errTimeout");
+  return t("failGeneric");
+}
 async function api(path, opts = {}) {
   let res;
   try { res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts, body: opts.body && JSON.stringify(opts.body) }); }
   catch { throw new Error(t("offlineHint")); }   // 连不上服务（服务没启动）：给人看得懂的一句话，而不是「Failed to fetch」
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw new Error(friendlyError(data.error || res.statusText));
   return data;
 }
 
@@ -917,14 +927,13 @@ async function roamTurn(trigger, selection = pendingLasso, correction) {
   const recent = (pg.roamLog ||= []);
   const request = roamRequest = new AbortController();
   const started = Date.now();
-  let action, reason = "api", replayed = false;
+  let action, reason = "api", replayed = false, demoReplay = false;
   const useFlash = $("#flashText").checked;
   // 没配 Key 时走本地接画；演示态（cfg.mock）例外——照常请求，让服务端回放「一笔灵感 + 一句回应」（漫游是手机上的主推入口，不能一句话都没有）
   const local = !all.length || trigger === "spark" || (!cfg.mock && !useFlash && !cfg.hasKey);
-  let model = useFlash ? "DeepSeek Flash" : cfg.provider === "minimax" ? "MiniMax-M4" : cfg.providers[cfg.provider].model;
   if (!local) {
     let stage = "readingInk";
-    const progress = () => setStatus(`${stage === "readingInk" ? "" : stage === "flash" ? "DeepSeek Flash · " : model+" · "}${t(stage === "flash" ? "answering" : stage)} ${Math.floor((Date.now()-started)/1000)}s`, "busy");
+    const progress = () => setStatus(`${stage === "readingInk" ? "" : t(stage === "flash" ? "answering" : stage)} ${Math.floor((Date.now()-started)/1000)}s`, "busy");
     progress();
     const timer = setInterval(progress,EINK ? 5000 : 1000);
     request.signal.addEventListener("abort", () => clearInterval(timer), {once:true});
@@ -934,7 +943,7 @@ async function roamTurn(trigger, selection = pendingLasso, correction) {
         request.signal, mode => { stage = mode === "text" ? "answering" : "stLooking"; progress(); });
       if (validAction(result.action,trigger,canEcho)) {
         action = result.action;
-        model = /^mock$/i.test(result.model||"") ? t("demoTag") : result.model || model;   // 回放不显示工程名「Mock」
+        demoReplay = cfg.mock || /^mock$/i.test(result.model||"");
         replayed = true;
       } else reason = result.reason || "invalid";
     } catch (e) {
@@ -948,11 +957,11 @@ async function roamTurn(trigger, selection = pendingLasso, correction) {
     showReplyControls();
   }
   // 演示态下服务端没有这个触发的回放（reason "demo"）时退回本地接画，不报错
-  if (!local && !action && !(cfg.mock && reason === "demo")) return setStatus(model+" · "+t("roamFailure",reason),"err");
+  if (!local && !action && !(cfg.mock && reason === "demo")) return setStatus(t("roamFailure",reason),"err");
   pg.seenAt = started;
   scheduleSave();
-  if (action?.tool === "wait") return setStatus(model+" · "+t("free"));
-  if (trigger === "remix" && action && repeats(action,recent.at(-1))) return setStatus(model+" · "+t("roamFailure","repeat"),"err");
+  if (action?.tool === "wait") return setStatus(t("free"));
+  if (trigger === "remix" && action && repeats(action,recent.at(-1))) return setStatus(t("roamFailure","repeat"),"err");
   action ||= localAction(focus,canEcho,recent.at(-1)?.tool);
   const occupied = all.map(bboxOf);
   let items = makeDraft(action, focus, strokes, occupied);
@@ -974,7 +983,7 @@ async function roamTurn(trigger, selection = pendingLasso, correction) {
   commitChange(previous?.items || [],items);
   draft = { items, event, selection, group, start:performance.now(), animating:EINK ? null : new Set(items) };
   showReplyControls();
-  setStatus(local || !replayed ? t("local") : model+" · "+t("preview")+" "+((Date.now()-started)/1000).toFixed(1)+"s");
+  setStatus(local || !replayed ? t("local") : (demoReplay ? t("demoTag") + " · " : "") + t("preview") + " " + ((Date.now()-started)/1000).toFixed(1) + "s");
   if (EINK) return;
   const current = draft;
   function frame() {
@@ -1689,7 +1698,7 @@ async function restoreFromTrash(id, btn) {
     toast(t("restored", item.title || item.nb.title || ""));
     renderTrash();
     loadShelf();
-  } catch (e) { toast(t("restoreFailed", e.message), 5000); if (btn) btn.disabled = false; }
+  } catch (e) { console.warn("[restore]", e); toast(t("restoreFailed"), 5000); if (btn) btn.disabled = false; }
 }
 async function deleteNotebook(b) {
   if (!confirm(t("confirmDelete", b.title))) return;
@@ -1794,7 +1803,7 @@ async function openNotebook(id) {
   $("#flashText").onchange = e => {
     clearRoam();
     localStorage.setItem("dyna.flashVision",e.target.checked ? "1" : "0");
-    setStatus(e.target.checked ? "DeepSeek Flash · "+t("flashHint") : t("free"));
+    setStatus(e.target.checked ? t("flashHint") : t("free"));
   };
   $("#notebook").classList.toggle("roaming", roaming());
   $("#btnRemix").classList.toggle("hidden", !roaming());
@@ -1868,7 +1877,7 @@ $("#dlgNew [name=purpose]").oninput=e=>{
   const en=/^[a-z]/i.test(e.target.value.trim());
   $("#guideTitle").textContent=topic?(en?"Available · ":"可用资料 · ")+courseFor(topic,en?"en":"zh").title:"";
   const opts=$("#guideOffer select").options;
-  opts[0].textContent=en?"Let the agent invent an experiment":"让 Agent 现场设计互动";
+  opts[0].textContent=en?"Let the AI deskmate design an experiment":"让 AI 同桌现场设计互动";
   opts[1].hidden=!topic;
   if(!topic&&opts[1].selected)opts[0].selected=true;
   opts[1].textContent=topic==="gravity"?(en?"Sketch lab · Newton’s cannon":"动手探索 · 牛顿大炮"):(en?"Sketch lab · Explore":"动手探索 · 黑白互动笔记");
@@ -1923,7 +1932,7 @@ $("#btnBackup").onclick = async () => {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     const msg = t("backupDone", name, Math.max(1, Math.round(new Blob([text]).size / 1024)));
     state.textContent = msg; toast(msg);
-  } catch (e) { state.textContent = t("backupFailed", e.message); }
+  } catch (e) { console.warn("[backup]", e); state.textContent = t("backupFailed"); }
 };
 $("#btnRestore").onclick = () => { if (restoring) return; $("#restoreFile").value = ""; $("#restoreFile").click(); };
 $("#restoreFile").onchange = async (e) => {
@@ -1941,11 +1950,11 @@ $("#restoreFile").onchange = async (e) => {
     if (data.schema !== "dynabook-backup") throw Object.assign(new Error(t("restoreWrong")), { user: true });
     const res = await fetch("/api/data/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     const out = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(out.error || `${res.status} ${res.statusText}`);
+    if (!res.ok) throw new Error(friendlyError(out.error || `${res.status} ${res.statusText}`));
     const msg = t("restoreDone", out.notebooks?.imported || 0, out.evidence?.appended || 0, out.notes?.imported || 0, out.assignments?.imported || 0, out.masteryHistory?.imported || 0, Boolean(out.profile?.imported));
     state.textContent = msg; toast(msg, 6000);
     await loadShelf();     // 恢复后刷新书架（档案下次打开即读到新内容）
-  } catch (err) { fail(err.user ? err.message : t("restoreFailed", err.message)); }
+  } catch (err) { if (!err.user) console.warn("[restore]", err); fail(err.user ? err.message : t("restoreFailed")); }
   finally { restoring = false; e.target.value = ""; }
 };
 

@@ -1,5 +1,8 @@
 import {startStage} from "./stage.js";
 const $=id=>document.getElementById(id);
+const DEV=new URLSearchParams(location.search).get("dev")==="1";
+let EN=false;
+const T=(zh,en)=>EN?en:zh;
 const world=$("world"),overlay=$("overlay"),ctx=world.getContext("2d"),pen=overlay.getContext("2d");
 const storage="dynabook-studio-1";
 const initial=()=>({scene:null,history:[],events:[],ink:[],round:0});
@@ -7,7 +10,7 @@ let book=initial(),past=[],stage,controller,paused=false,writing=true,active=nul
 try{({book,past}=JSON.parse(localStorage.getItem(storage))||{book,past})}catch{}
 function save(){
   try{localStorage.setItem(storage,JSON.stringify({book,past}))}
-  catch{$("alert").textContent="浏览器存储空间不足，当前进度未保存。"}
+  catch{$("alert").textContent=T("这台设备的存储空间不足，当前进度没有保存。","Not enough space on this device; the current progress was not saved.")}
 }
 function checkpoint(){
   past.push(structuredClone(book));
@@ -19,6 +22,23 @@ function log(message){
   $("log").append(li);
   $("log").scrollTop=$("log").scrollHeight;
 }
+function rawLog(message){
+  const box=$("rawLog"); if(!box)return;
+  const li=document.createElement("li");
+  li.textContent=message;
+  box.append(li);
+  box.scrollTop=box.scrollHeight;
+}
+// 红线 11：把技术性错误映射成学习者语言；原始 message 只进 console 与开发日志（?dev=1）
+function friendly(raw){
+  const s=String(raw||"");
+  if(/没有配置|没有 Key|no key|api key/i.test(s))return T("还没有填 Key：请到「设置」里填一个，或先看演示。","No key yet: add one in Settings, or try the demo.");
+  if(/DEEPSEEK_API_KEY|自由实验室需要|还没有接通/i.test(s))return T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里填好 Key，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to add a key in Settings, then reopen Dynabook. To see it first, enter the demo from the shelf.");
+  if(/超时|timeout|timed out/i.test(s))return T("这次等得太久了，请再试一次。","That took too long. Please try again.");
+  if(/场景太大|too large|too big/i.test(s))return T("这个场景太大了，请新开一页再试。","This scene is too big. Start a new page and try again.");
+  return T("这次没有成功，请再试一次。","That didn't work. Please try again.");
+}
+const human=message=>Object.assign(new Error(message),{user:true});
 function setMode(value){
   writing=value||!book.scene;
   $("pen").setAttribute("aria-pressed",writing);
@@ -40,8 +60,8 @@ function drawInk(){
   $("undo").disabled=!!controller||!book.ink.length;
 }
 function display(scene=book.scene){
-  $("title").textContent=scene?.title||"想试点什么？";
-  $("caption").textContent=scene?.caption||"写下一个问题，看笔记本一笔笔画出解释。动手试一试，或者接着追问。";
+  $("title").textContent=scene?.title||T("想试点什么？","What would you like to try?");
+  $("caption").textContent=scene?.caption||T("写下一个问题，看笔记本一笔笔画出解释。动手试一试，或者接着追问。","Write a question and watch the notebook draw it out step by step. Try it, or ask a follow-up.");
   $("source").textContent=scene?.code||"";
   $("ideas").hidden=!!scene;
   $("chapter").textContent="探索手记　/　"+String(book.round).padStart(2,"0");
@@ -69,8 +89,9 @@ function resume(replay=false){
     current.elapsed=t;
   },err=>{
     broken=err;
-    $("alert").textContent="场景停止了。点「接着探索」让模型修正。"+err;
-    log(err);
+    console.warn("[studio]",err);
+    $("alert").textContent=T("画面停住了。点「接着探索」再试一次。","The drawing stopped. Press Explore again to retry.");
+    rawLog("运行错误 · "+err);
   });
 }
 function restore(next){
@@ -80,10 +101,11 @@ function restore(next){
   paused=false;
   ctx.clearRect(0,0,1000,620);
   $("alert").textContent="";
-  $("status").textContent="准备就绪";
+  $("status").textContent=T("准备就绪","Ready");
   $("question").value="";
   $("log").replaceChildren();
-  for(const h of book.history)log(h.request+" → "+h.title);
+  $("rawLog")?.replaceChildren();
+  for(const h of book.history){log(T("回顾：","Earlier: ")+h.title);rawLog(h.request+" → "+h.title)}
   setMode(!book.scene);
   display();
   resume();
@@ -190,40 +212,41 @@ async function explore(){
   $("alert").textContent="";
   display();
   const started=Date.now();
-  let status="构思中",phase=broken?"repair":"create",error=broken;
+  let status=T("构思中","Thinking"),phase=broken?"repair":"create",error=broken;
   const clock=setInterval(()=>$("status").textContent=status+" · "+Math.floor((Date.now()-started)/1000)+"s",250);
   let scene=book.scene,image=scene||book.ink.length?screenshot(true):null;
   let candidate=null,accepted=false,probeImage,probeResult,drawing;
   const ink=book.ink.slice(-24).map(line=>line.filter((_,i)=>i%Math.ceil(line.length/60)===0));
   try{
     for(let i=1;i<=3;i++){
-      status=({create:"正在创作",review:"检查实际画面",repair:"修正程序"})[phase];
-      log(status+" · "+i+"/3");
+      status=({create:T("正在画场景","Drawing the scene"),review:T("检查画面","Checking the drawing"),repair:T("调整画面","Adjusting the drawing")})[phase];
+      rawLog(status+" · "+i+"/3");
       let action;
       try{
         const response=await fetch("/api/ai/studio",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/x-ndjson"},signal,
           body:JSON.stringify({phase,request,scene:phase==='create'&&scene?{...scene,code:undefined,hasProgram:true}:scene,image,ink,history:book.history,events:book.events,error,probeImage,probeResult,drawing})});
         action=await studioReply(response);
-        if(!response.ok||action.error&&!action.action)throw Error(action.error||"模型调用失败");
+        if(!response.ok||action.error&&!action.action)throw Error(action.error||"request failed");
       }catch(err){
         if(!candidate || (signal.aborted && signal.reason!=="use-preview"))throw err;
-        if(!signal.aborted)$("alert").textContent="复查失败，已保留试运行版本。"+err.message;
+        if(!signal.aborted){console.warn("[studio]",err);$("alert").textContent=T("复查没有完成，先用刚才试运行的版本。","The review didn't finish; keeping the version that just ran.");rawLog("复查失败 · "+err.message);}
         break;
       }
-      $("model").textContent=/^mock$/i.test(action.model||"")?"演示回放":action.model;   // 演示态不把工程名「Mock」显示给学生
-      if(action.action==="retry"){error=action.error;log(error);if(i===3&&candidate)throw Error("复查没有完成，已保留上一轮。");continue}
-      if(!["build","keep"].includes(action.action))throw Error(action.error||"无效的模型回复");
+      if(/^mock$/i.test(action.model||""))$("model").textContent=T("演示回放","Demo replay");
+      if(action.action==="retry"){error=action.error;rawLog(error);if(i===3&&candidate)throw human(T("复查没有完成，已保留上一轮。","The review didn't finish; keeping the previous version."));continue}
+      if(!["build","keep"].includes(action.action))throw human(T("这次画的场景还不能用，再试一次。","That scene didn't come out usable. Please try again."));
       if(action.action==="keep"){
         if(phase==="create"&&action.caption.trim()===scene?.caption.trim()){
           error="The reply repeated the old caption verbatim. Answer the latest question directly, address any correction and give the examples requested.";
-          log("回复重复，重新回答当前问题");
+          rawLog("回复重复，重新回答当前问题");
           continue;
         }
         candidate={...scene,title:action.title,caption:action.caption,thread:action.thread};
-        log(phase==="review"?"模型保留了当前画面":"沿用场景");
+        log(T("保留了上一版画面","Kept the previous drawing"));
+        rawLog(phase==="review"?"模型保留了当前画面":"沿用场景");
         break;
       }
-      status="试运行";
+      status=T("试运行","Trying it out");
       $("accept").hidden=true;
       scene={title:action.title,caption:action.caption,thread:action.thread,principle:action.principle,code:action.code,state:book.scene?.state||{},ink,paper:action.paper,animate:action.animate};
       probeImage=probeResult=drawing=undefined;
@@ -236,30 +259,31 @@ async function explore(){
         const snapshot=scene.snapshot;
         delete scene.snapshot;
         if(action.probe && $("review").checked){
-          status="测试互动";
+          status=T("试一试手势","Trying the gesture");
           const result=await preview({...scene,state,resume:true,testing:true},signal,action.probe);
           probeImage=result.image;
           const unchanged=JSON.stringify(state)===JSON.stringify(result.state)&&snapshot===result.image;
           probeResult={gesture:action.probe,state:result.state,unchanged,drawing:result.evidence};
           if(unchanged&&scene.paper&&/拖|点击|按住|轻点|drag|tap|click/i.test(scene.caption))throw Error("Test gesture had no effect on drawing or state. Check hit target, drag flag and first-frame initialization. Supply a meaningful probe.");
-          log("独立测试 · "+action.probe.join(", "));
+          rawLog("独立测试 · "+action.probe.join(", "));
         }
         candidate={...scene,state};
         image=snapshot||screenshot(false);
         display(candidate);
         $("empty").hidden=true;
-        log("已运行 20 帧 · "+scene.title);
+        log(T("画好了：","Drew: ")+scene.title);
+        rawLog("已运行 20 帧 · "+scene.title);
       }catch(err){
         signal.throwIfAborted();
-        phase="repair";error=err.message;log("运行错误 · "+error);continue;
+        phase="repair";error=err.message;rawLog("运行错误 · "+error);log(T("这次没通过，再调整一下","That attempt didn't pass; adjusting"));continue;
       }
       if(!$("review").checked||phase==="review"||i===3)break;
       scene=candidate;
       $("accept").hidden=false;
       phase="review";error="";
     }
-    if(!candidate)throw Error(error||"未生成可运行的场景");
-    if(scene.code!==candidate.code)throw Error("模型尝试纠正画面，但修正版未通过检查。已回到上一轮。");
+    if(!candidate)throw human(T("这次没有成功，请再试一次。","That didn't work. Please try again."));
+    if(scene.code!==candidate.code)throw human(T("刚才的修改没有通过检查，已回到上一轮。","That change didn't pass the check; back to the previous version."));
     checkpoint();
     book={scene:candidate,history:[...book.history,{request:request.slice(0,500),title:candidate.title,thread:candidate.thread,caption:candidate.caption}].slice(-8),
       events:[],ink:[],round:book.round+1};
@@ -271,11 +295,13 @@ async function explore(){
     save();
   }catch(err){
     render(previous);
-    if(!signal.aborted)$("alert").textContent=err.message;
-    log(signal.aborted?"已停止":err.message);
+    console.warn("[studio]",err);
+    if(!signal.aborted)$("alert").textContent=err.user?err.message:friendly(err.message);
+    if(signal.aborted)log(T("已停止","Stopped"));
+    rawLog(signal.aborted?"已停止":err.message);
   }finally{
     clearInterval(clock);
-    $("status").textContent=(accepted?"已完成":"未更改")+" · "+Math.round((Date.now()-started)/1000)+"s";
+    $("status").textContent=(accepted?T("已完成","Done"):T("未更改","Unchanged"))+" · "+Math.round((Date.now()-started)/1000)+"s";
     controller=null;
     $("accept").hidden=true;
     overlay.style.visibility="";
@@ -296,7 +322,19 @@ function setAside(open){
 $("asideToggle").onclick=()=>setAside($("asideBody").hidden);
 if(matchMedia("(max-width:768px)").matches)setAside(false);
 restore(book);
+$("devWrap").hidden=!DEV;
+function applyLang(){
+  document.documentElement.lang=EN?"en":"zh-CN";
+  $("recordSummary").textContent=T("创作记录","Creation notes");
+  $("sourceSummary").textContent=T("当前场景源码","Scene source code");
+  $("reviewLabel").textContent=T("画完后自己再看一眼画面","Review the drawing once before using it");
+  $("studioFoot").textContent=T("每轮最多尝试三次，直到画面能用。会用到当前画面、手写和最近的对话；记录只保存在这台电脑上。","Up to three tries per round until the scene works. It uses the current drawing, your handwriting and recent turns; records stay on this computer.");
+  $("status").textContent=T("准备就绪","Ready");
+  display();
+}
 fetch("/api/config").then(r=>r.json()).then(c=>{
-  $("model").textContent=c.mock?"演示回放":"DeepSeek Flash";   // 与书架横幅、导航壳徽标用同一个说法
-  if(!c.mock&&!c.flashAvailable)$("alert").textContent="自由实验室还没有接通模型：请在电脑上设置 DEEPSEEK_API_KEY（DeepSeek 的 Key）后重新启动 Dynabook。想先看看效果，可以从书架进入演示模式。";
+  EN=c.lang==="en";
+  $("model").textContent=c.mock?T("演示回放","Demo replay"):T("现场创作","Live studio");   // 不显示厂商 / 模型名
+  if(!c.mock&&!c.flashAvailable)$("alert").textContent=T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里填好 Key，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to add a key in Settings, then reopen Dynabook. To see it first, enter the demo from the shelf.");
+  applyLang();
 }).catch(()=>{});
