@@ -47,6 +47,8 @@
 .sw-transfer { border-color: var(--accent); border-width: 2px; background: var(--transfer-bg); }
 .sw-misconception { border-color: var(--red); background: var(--mis-bg); }
 .sw-note { border-color: var(--blue); border-style: dashed; background: var(--note-bg); }
+/* 「未接触」在两个视图里都是虚线（教学视图是虚线卡片，自由网络是虚线环），图例跟着用虚线 */
+.sw-unseen { border-style: dashed; }
 
 .side-column { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 78px; }
 .review-queue { display: flex; flex-direction: column; gap: 10px; }

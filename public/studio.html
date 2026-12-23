@@ -12,12 +12,12 @@
 </head>
 <body data-page="immersive-studio">
 <!-- 沉浸页：不装导航壳（规则见 shell.js 头注释），左上角只留返回书架 -->
-<header><a href="/">‹　Dynabook</a><strong>自由实验室</strong><span id="model"></span><button id="back" disabled>回到上一版</button><button id="fresh">新探索</button></header>
+<header><a href="/">‹　Dynabook</a><strong id="studioName">自由实验室</strong><span id="model"></span><button id="back" disabled>回到上一版</button><button id="fresh">新探索</button></header>
 <main>
 <section>
   <div class="paper">
     <canvas id="world" width="1000" height="620"></canvas>
-    <div id="empty"><i>✦</i><b>从一个念头开始</b>在这里画几笔，或写下想探索的问题</div>
+    <div id="empty"><i>✦</i><b id="emptyTitle">从一个念头开始</b><span id="emptyText">在这里画几笔，或写下想探索的问题</span></div>
     <canvas id="overlay" width="1000" height="620" aria-label="可手写、拖动的实验画布"></canvas>
   </div>
   <p id="alert" role="alert"></p>
@@ -29,7 +29,7 @@
   </div>
 </section>
 <aside id="notes">
-  <button id="asideToggle" class="aside-toggle" type="button" aria-expanded="true" aria-controls="asideBody">探索手记 <span aria-hidden="true">▾</span></button>
+  <button id="asideToggle" class="aside-toggle" type="button" aria-expanded="true" aria-controls="asideBody"><span id="asideToggleText">探索手记</span> <span aria-hidden="true">▾</span></button>
   <div id="asideBody">
     <small id="chapter">探索手记　/　00</small>
     <h1 id="title">想试点什么？</h1>

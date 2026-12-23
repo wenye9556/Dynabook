@@ -1,6 +1,6 @@
 # Dynabook：会思考、会画画的学习笔记本（原型 v0.1）
 
-**文档导航**：[产品规格](docs/产品规格.md) · [架构](docs/架构.md) · [验证矩阵](docs/验证矩阵.md) · [路线图](docs/路线图.md) · [内容审计](docs/内容审计.md) · [打磨清单](docs/打磨清单.md) · [清理清单](docs/清理清单.md) · [改造计划（第一轮）](docs/archive/改造计划-第一轮.md) · [改造计划（第二轮）](docs/改造计划-2.md) · [改造计划（第三轮）](docs/改造计划-3.md) · [桌面安装包评估](docs/桌面安装包评估.md) · [改进建议](docs/改进建议.md) · [测试指南](测试指南.md) · [验收截图](docs/qa/README.md)
+**文档导航**：[产品规格](docs/产品规格.md) · [架构](docs/架构.md) · [验证矩阵](docs/验证矩阵.md) · [路线图](docs/路线图.md) · [内容审计](docs/内容审计.md) · [打磨清单](docs/打磨清单.md) · [清理清单](docs/清理清单.md) · [改造计划（第一轮）](docs/archive/改造计划-第一轮.md) · [改造计划（第二轮）](docs/改造计划-2.md) · [改造计划（第三轮）](docs/改造计划-3.md) · [改造计划（第四轮 · 当前任务书）](docs/改造计划-4.md) · [桌面安装包评估](docs/桌面安装包评估.md) · [改进建议](docs/改进建议.md) · [协作契约 AGENTS.md](AGENTS.md) · [检查者交接文档](docs/验收交接.md) · [测试指南](测试指南.md) · [验收截图](docs/qa/README.md)
 
 ## P0 · 学习地图、证据账本与教师/家长终端（Demo）
 
@@ -193,7 +193,7 @@ iPad 或手写墨水屏可以通过上面的局域网模式连接电脑，浏览
 - `npm test`：`node --test`，21 个测试文件 136 项。第二轮新增 `test/shell.test.mjs`、`test/pwa.test.mjs`、`test/mock-coverage.test.mjs`、`test/p0-demo-seed.test.mjs`、`test/red-lines.test.mjs`，以及内容审计的两个回归文件 `test/content-physics-chem.test.mjs`、`test/content-history.test.mjs`。
 - `npm run lint:vault`：知识库与引导课映射校验。
 - `npm run check`：上面两条一条命令跑完（测试 + vault lint），发版前检查的唯一入口。
-- `npm run check:full`：在 `check` 之后再自建「临时数据目录 + vault 副本 + `--mock`」服务（随机端口），种一份演示数据，跑三端截图与 console 巡检（不碰真实 `data/` 与 `vault/`），产出 `tmp/qa-check/report.json`；有 console 错误时退出码为 2。当前基线：13 个页面 × 3 尺寸 = 39 张，0 console 错误。加 `-- --out docs/qa` 把截图写进 `docs/qa/`，用来刷新基线（说明见 [docs/qa/README.md](docs/qa/README.md)）。
+- `npm run check:full`：在 `check` 之后再自建「临时数据目录 + vault 副本 + `--mock`」服务（随机端口），种一份演示数据，跑三端截图与 console 巡检（不碰真实 `data/` 与 `vault/`），产出 `tmp/qa-check/report.json`；有 console 错误时退出码为 2。当前基线：15 个页面 × 3 尺寸 = 45 张，0 console 错误（含载入本机学习包的教师端 `teacher.html?demo=1` 与自由探索页 `discovery.html`；服务里没有自由探索笔记本时后者自动跳过）。加 `-- --out docs/qa` 把截图写进 `docs/qa/`，用来刷新基线（说明见 [docs/qa/README.md](docs/qa/README.md)）。
 - 单独跑截图脚本：先启动服务（可加 `--mock`），再运行 `node scripts/qa-shots.mjs --base http://127.0.0.1:5178 --out docs/qa`（本机 Edge 无头 + CDP，零依赖；页面用 `map.html` 这种不带前导 `/` 的写法，或在 Git Bash 下加 `MSYS_NO_PATHCONV=1`）。产物：截图 + `report.json`（每页 console/异常）。
 
 ## 结构

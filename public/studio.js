@@ -67,15 +67,15 @@ function display(scene=book.scene){
   $("caption").textContent=scene?.caption||T("写下一个问题，看笔记本一笔笔画出解释。动手试一试，或者接着追问。","Write a question and watch the notebook draw it out step by step. Try it, or ask a follow-up.");
   $("source").textContent=scene?.code||"";
   $("ideas").hidden=!!scene;
-  $("chapter").textContent="探索手记　/　"+String(book.round).padStart(2,"0");
-  $("send").textContent=scene?"接着探索　↗":"开始探索　↗";
+  $("chapter").textContent=T("探索手记","Sketchbook")+"　/　"+String(book.round).padStart(2,"0");
+  $("send").textContent=scene?T("接着探索　↗","Keep exploring　↗"):T("开始探索　↗","Explore　↗");
   $("send").hidden=!!controller;
   $("cancel").hidden=!controller;
   for(const id of ["fresh","question","review","play","pen"])$(id).disabled=!!controller;
   $("back").disabled=!!controller||!past.length;
   $("pause").disabled=!!controller||!scene;
   $("replay").disabled=!!controller||!scene?.paper;
-  $("pause").textContent=paused?"继续播放":"暂停";
+  $("pause").textContent=paused?T("继续播放","Resume"):T("暂停","Pause");
   drawInk();
 }
 function render(frame){
@@ -196,9 +196,9 @@ async function studioReply(response){
     for(const line of parts){
       const msg=JSON.parse(line);
       if(!msg.draft)return msg;
-      $("title").textContent=msg.title||"正在画图";
+      $("title").textContent=msg.title||T("正在画图","Drawing…");
       $("caption").textContent=msg.caption;
-      $("chapter").textContent="初步解释 · 画面生成中";
+      $("chapter").textContent=T("初步解释 · 画面生成中","First sketch · drawing");
       $("ideas").hidden=true;
     }
   }
@@ -328,6 +328,25 @@ restore(book);
 $("devWrap").hidden=!DEV;
 function applyLang(){
   document.documentElement.lang=EN?"en":"zh-CN";
+  // 页面上所有固定的字都在这里跟着语言走（studio.html 里的中文只是初始值，英文模式下不能留中文）
+  document.title=T("自由实验室 · Dynabook","Open studio · Dynabook");
+  $("studioName").textContent=T("自由实验室","Open studio");
+  $("back").textContent=T("回到上一版","Previous version");
+  $("fresh").textContent=T("新探索","New exploration");
+  $("emptyTitle").textContent=T("从一个念头开始","Start with an idea");
+  $("emptyText").textContent=T("在这里画几笔，或写下想探索的问题","Sketch here, or write a question to explore");
+  $("overlay").setAttribute("aria-label",T("可手写、拖动的实验画布","Experiment canvas you can draw on and drag"));
+  $("play").textContent=T("互动","Interact");
+  $("pen").textContent="✎ "+T("手写","Draw");
+  $("undo").textContent=T("撤一笔","Undo stroke");
+  $("replay").textContent=T("重看落笔","Replay strokes");
+  $("asideToggleText").textContent=T("探索手记","Sketchbook");
+  const ideas=[["换一座山的位置，能让沙漠下雨吗？","If a mountain moved, could it rain in the desert?"],["两枚硬币为什么更容易一正一反？","Why do two coins so often land as one heads, one tails?"],["为什么两个节拍会忽然重合？","Why do two rhythms suddenly line up?"]];
+  [...$("ideas").querySelectorAll("button")].forEach((b,i)=>{if(ideas[i])b.textContent=T(ideas[i][0],ideas[i][1])});
+  $("question").placeholder=T("写下问题，或留空从刚才的发现继续…","Write a question, or leave it blank to continue from your last discovery…");
+  $("question").setAttribute("aria-label",T("你的想法","Your idea"));
+  $("accept").textContent=T("使用试运行版本","Use the trial version");
+  $("cancel").textContent=T("停止生成","Stop");
   $("recordSummary").textContent=T("创作记录","Creation notes");
   $("sourceSummary").textContent=T("当前场景源码","Scene source code");
   $("reviewLabel").textContent=T("画完后自己再看一眼画面","Review the drawing once before using it");

@@ -244,7 +244,8 @@ body.eink dialog.p0-dialog::backdrop { background: var(--eink-backdrop); }
 /* ---------- 自由网络视图（T2，graph-view.js） ---------- */
 .graph-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .graph-mode { display: inline-flex; }
-.gv-free-hint { margin: 2px 4px 6px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+/* 放大 / 平移时图谱从这段说明下面经过：给说明一层纸色底并压在最上面，字不会被节点盖住 */
+.gv-free-hint { position: relative; z-index: 1; margin: 0; padding: 2px 4px 6px; background: var(--paper); color: var(--muted); font-size: 12px; line-height: 1.55; }
 .graph-canvas.gv-free { background: var(--paper); }
 .gv-free-svg { user-select: none; }
 .gv-fnode { cursor: pointer; outline: none; }

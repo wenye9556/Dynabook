@@ -896,7 +896,13 @@ export function bindGraphZoom(container, options = {}) {
       svg.style.transformOrigin = "0 0";
       svg.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
     }
-    container.classList.toggle("gv-labels-hidden", state.scale < 0.72);
+    // 标签藏不藏，按屏幕上的实际字号算：手机上整张图缩进屏宽时标签只有 6px 左右、相互压住，
+    // 和桌面上缩小到 72% 以下一样先藏起来，放大到看得清再出现。容器不可见时不动（宽度为 0 算不出比例）
+    const vbWidth = svg?.viewBox?.baseVal?.width;
+    if (!vbWidth || container.clientWidth > 0) {
+      const fit = vbWidth ? container.clientWidth / vbWidth : 1;
+      container.classList.toggle("gv-labels-hidden", state.scale * fit < 0.72);
+    }
     if (typeof options.onChange === "function") options.onChange({ ...state });
   };
   const reset = () => { state.scale = 1; state.x = 0; state.y = 0; apply(); };
@@ -982,6 +988,9 @@ export function bindGraphZoom(container, options = {}) {
     ev.preventDefault();
     zoomAt(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * 0.0025));
   }, { passive: false });
+
+  // 窗口尺寸变了（转屏、拖窗口）→ 容器宽度变 → 实际字号变，重算一次标签藏不藏。每个容器只绑定一次缩放，所以监听不会叠加
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("resize", apply);
 
   const api = { reset, zoomBy, zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(0.8), get state() { return { ...state }; }, apply };
   container._gvZoom = api;

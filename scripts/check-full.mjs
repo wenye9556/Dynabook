@@ -61,6 +61,14 @@ try {
     const r = await fetch(base + "/api/demo/seed", { method: "POST", signal: AbortSignal.timeout(8000) });
     console.log(`演示数据：POST /api/demo/seed -> ${r.status}`);
   } catch { console.log("演示数据：/api/demo/seed 不可用，按空数据截图"); }
+  // 自由探索页（discovery.html）要带笔记本 id 才有内容：演示种子里没有，就在临时数据目录里建一本空的
+  try {
+    const list = await (await fetch(base + "/api/notebooks", { signal: AbortSignal.timeout(5000) })).json();
+    if (!Array.isArray(list) || !list.some((n) => n.mode === "discovery")) {
+      const r = await fetch(base + "/api/notebooks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "discovery", purpose: "演示：画一个能动手玩的场景" }), signal: AbortSignal.timeout(5000) });
+      console.log(`自由探索笔记本：POST /api/notebooks -> ${r.status}`);
+    }
+  } catch { console.log("自由探索笔记本：建不了，discovery 页按「笔记本不在」截图"); }
 
   const shots = [process.execPath, "scripts/qa-shots.mjs", "--base", base, "--out", OUT];
   for (const k of ["--sizes", "--pages", "--wait"]) if (argOf(k)) shots.push(k, argOf(k));

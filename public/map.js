@@ -963,12 +963,6 @@ $("btnLang").addEventListener("click", () => switchLang());
 $("btnZoomIn").addEventListener("click", () => zoom.zoomIn());
 $("btnZoomOut").addEventListener("click", () => zoom.zoomOut());
 $("btnZoomReset").addEventListener("click", () => zoom.reset());
-$("btnGraphToggle").addEventListener("click", () => {
-  const open = $("mapPanel").classList.toggle("graph-open");
-  $("btnGraphToggle").setAttribute("aria-expanded", String(open));
-  $("btnGraphToggle").textContent = open ? t("map.graphToggleHide") : t("map.graphToggleShow");
-  if (!open) zoom.reset();
-});
 $("btnEink").addEventListener("click", () => {
   const on = eink.toggle();
   $("btnEink").textContent = on ? t("eink.btnOn") : t("eink.btn");

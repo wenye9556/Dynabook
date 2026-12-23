@@ -90,7 +90,6 @@ h3 { font-size: 16px; }
 .faq dt { font-weight: 700; }
 .faq dd { margin: 0 0 6px; color: var(--ink-soft); font-size: 14px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
 .help-foot { text-align: center; color: var(--muted); font-size: 13px; padding: 0 16px 32px; }
-.help-foot code { background: var(--paper-3); padding: 1px 5px; border-radius: 5px; }
 
 body.eink { --bg: var(--white); --paper: var(--white); --paper-2: var(--white); --paper-3: var(--panel-bg); --shadow-sm: none; box-shadow: none; }
 body.eink .card, body.eink .steps li, body.eink .video-card { box-shadow: none; border-width: 1.5px; }

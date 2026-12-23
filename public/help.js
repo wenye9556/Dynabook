@@ -48,7 +48,7 @@ const STR = {
     q4: "历史课的图是史料吗？", a4: "不是。那是为教学画的手绘示意图（图里的台词是拟写的），用来帮你理解；课里出现的年份和事件都核对过史书，节点里附了来源。",
     q5: "数据存在哪里？换电脑怎么办？", a5: "全部保存在这台电脑上，不会同步到任何云端。换电脑前到「设置」里“备份数据”，在新电脑上“恢复数据”即可。",
     q6: "在别的设备上打不开？", a6: "默认只接受本机访问。要在平板或手机上用，请在电脑上用局域网模式启动（「npm run lan」），设备连同一个 Wi-Fi 并输入窗口里的 6 位口令；打不开时检查防火墙是否放行。",
-    foot1: "Dynabook · 所有数据都留在这台电脑上 · 更多说明见",
+    foot1: "Dynabook · 所有数据都留在这台电脑上",
     playHint: "点击播放",
   },
   en: {
@@ -84,14 +84,15 @@ const STR = {
     q4: "Are the history pictures primary sources?", a4: "No. They are hand-drawn teaching illustrations (the speech in them is imagined) to help you understand; the years and events in the lessons were checked against the sources, which are listed in each topic.",
     q5: "Where is my data? Moving computers?", a5: "Everything stays on this computer; nothing syncs to a cloud. Use Backup before you move and Restore on the new machine.",
     q6: "Cannot open it from another device?", a6: "By default only this computer can open it. For a tablet or phone, start the computer in LAN mode (“npm run lan”), join the same Wi-Fi and enter the 6-digit passcode shown in its window; if it still fails, check the firewall.",
-    foot1: "Dynabook · all data stays on this computer · more in",
+    foot1: "Dynabook · all data stays on this computer",
     playHint: "Click to play",
   },
 };
 
-let lang = "zh";
+let lang = "zh", langChosen = false;   // langChosen：这台设备上明确选过语言（本地存储或地址参数）
 try {
-  if (localStorage.getItem("dyna.lang") === "en" || new URLSearchParams(location.search).get("lang") === "en") lang = "en";
+  const stored = localStorage.getItem("dyna.lang");
+  if (stored === "en" || stored === "zh" || new URLSearchParams(location.search).get("lang") === "en") { lang = stored === "zh" ? "zh" : "en"; langChosen = true; }
 } catch {}
 
 function applyLang() {
@@ -150,3 +151,5 @@ try {
 } catch {}
 
 applyLang();
+// 没在这台设备上明确选过语言时，跟着「设置」里的界面语言走（与书架、地图一致；原先这里只认本地存储和地址参数）
+if (!langChosen) fetch("/api/config", { cache: "no-store" }).then((r) => r.json()).then((c) => { if (c && c.lang === "en") { lang = "en"; applyLang(); } }).catch(() => {});

@@ -32,14 +32,27 @@ const normPage = (p) => {
   if (mangled >= 0) return "/" + s.slice(s.lastIndexOf("/") + 1);
   return "/" + s;
 };
+// 默认清单（15 页 × 3 尺寸 = 45 张）。teacher.html?demo=1 自动载入本机学习包，图谱与分析才有内容；
+// discovery 页要带笔记本 id：写成 id=seed-discovery，截图前换成服务里第一本自由探索笔记本（没有就跳过这一页、不报错）——脚本始终只读。
+const DISCOVERY_SLOT = "id=seed-discovery";
 const PAGES = argOf("--pages", [
-  "index.html", "index.html?onboard=1", "map.html", "teacher.html",
+  "index.html", "index.html?onboard=1", "map.html", "teacher.html", "teacher.html?demo=1",
   "lab.html", "lab.html#gravity", "lab.html#chemistry", "lab.html#history",
-  "studio.html", "help.html",
+  "studio.html", "discovery.html?" + DISCOVERY_SLOT, "help.html",
   "guide.html?id=seed-history", "guide.html?id=seed-gravity",
   "report.html",
 ].join(",")).split(",").map(normPage).filter(Boolean);
 const WAIT_MS = Number(argOf("--wait", "2200"));
+// 把占位 id 换成真实的自由探索笔记本；没有就返回 null
+async function resolvePage(page) {
+  if (!page.includes(DISCOVERY_SLOT)) return page;
+  try {
+    const list = await (await fetch(BASE + "/api/notebooks", { signal: AbortSignal.timeout(5000) })).json();
+    const nb = Array.isArray(list) ? list.find((n) => n && n.mode === "discovery") : null;
+    if (nb?.id) return page.replace(DISCOVERY_SLOT, "id=" + encodeURIComponent(nb.id));
+  } catch {}
+  return null;
+}
 
 const EDGE_CANDIDATES = [
   process.env.EDGE_PATH,
@@ -116,9 +129,11 @@ try {
 
   for (const size of SIZES) {
     for (const page of PAGES) {
+      const url = await resolvePage(page);
+      if (!url) { console.log(`skip ${page}（服务里没有自由探索笔记本）`); continue; }
       current = { errors: [], page, size: `${size.w}x${size.h}` };
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.w, height: size.h, deviceScaleFactor: 1, mobile: size.w < 768 });
-      await cdp.send("Page.navigate", { url: BASE + page });
+      await cdp.send("Page.navigate", { url: BASE + url });
       await sleep(WAIT_MS);
       const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
       const file = path.join(OUT, `${slugOf(page)}-${size.w}.png`);

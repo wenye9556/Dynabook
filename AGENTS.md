@@ -33,7 +33,7 @@
 ```bash
 npm start                 # node server.mjs，http://localhost:5178（本机模式）
 npm run check             # 发版前唯一入口：node --test（全量，只增不减）+ vault lint（0 错 0 警）
-npm run check:full        # check + 自建临时服务（mock）跑 13 页 × 3 尺寸 = 39 张截图与 console 巡检，产物 tmp/qa-check
+npm run check:full        # check + 自建临时服务（mock）跑 15 页 × 3 尺寸 = 45 张截图与 console 巡检，产物 tmp/qa-check
 npm run lint:vault        # 只跑 vault 与 guide-map 校验
 npm run demo:seed         # 幂等种演示数据（临时目录用 DYNA_DATA_DIR / DYNA_VAULT_DIR 隔离）
 node scripts/qa-shots.mjs --base http://127.0.0.1:5178 --out <dir>   # 对已启动服务截图（可选 --sizes "1440x900,1024x1366,390x844"）
@@ -52,7 +52,7 @@ node scripts/qa-shots.mjs --base http://127.0.0.1:5178 --out <dir>   # 对已启
 5. **本地优先**：不做账号、不做云同步；API Key 只存 `data/config.json`；备份导出不含 Key。
 6. **双语**：map/teacher 相关新增文案走 `public/i18n-p0.js`，中英都给；切换语言不得出现残留。
 7. **三端 + 墨水屏不回归**：电脑 ≥1280 / 平板 769–1279 / 手机 ≤768；`body.eink` 下无持续动画、颜色不作为唯一信息载体。
-8. **每任务交付门槛**：`npm run check` 全绿（测试 + vault lint）；改动涉及页面的，另跑 `npm run check:full`（39 截图 0 console error），并把截图产物存到 `tmp/qa-r4/` 供检查者查看。测试数量只增不减；**禁止修改既有测试断言来让测试通过**，需要改行为时新增测试并在执行记录里说明理由。
+8. **每任务交付门槛**：`npm run check` 全绿（测试 + vault lint）；改动涉及页面的，另跑 `npm run check:full`（15 页 × 3 尺寸 = 45 截图 0 console error；2026-12-23 起补入 `teacher.html?demo=1` 与 `discovery.html`），并把截图产物存到 `tmp/qa-r4/` 供检查者查看。测试数量只增不减；**禁止修改既有测试断言来让测试通过**，需要改行为时新增测试并在执行记录里说明理由。
 9. **范围纪律**：一个任务一个分支一次提交（分支名 `r4/t1-audit` 等）；禁止顺手重构、禁止改任务白名单之外的文件；发现相邻问题记进执行记录的「遗留」节，不顺手修。
 10. **不确定就停**：需求含糊、发现与 README 矛盾、需要动红线时，停下来提问，不要猜。
 11. **界面纯净性（代码是代码，项目是项目）**：学习者可见的界面（含全部对话框、横幅、toast、错误提示、title/aria 文案）**不得出现任何与学习无关的技术内容**——代码片段、协议/字段名（JSON、evidence、sourceType、localStorage 等）、文件名与路径、HTTP 状态码、原始报错与堆栈、模型与厂商名（DeepSeek/MiniMax/Claude）、调试入口、TODO/占位文本。错误文案用学习者语言 + 下一步指引，技术细节进 console 与执行记录。允许保留的例外（且必须用学习者语言表述）：设置页的服务商/Key/接口配置（属配置必需）、帮助页的设备安装与配对说明（属操作文档）、「演示回放」「待核实」「教学示意」类产品语义标注。新增任何用户可见文案必须中英双语，并在执行记录附**新增/改写文案清单**（位置 + 文案 + 语气说明）交检查者逐条核。

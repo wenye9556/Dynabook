@@ -2,9 +2,11 @@ import {startStage} from "./stage.js";
 import {showGoneNote} from "./nb-gone.js";
 
 const $=id=>document.getElementById(id);
-const endpoint="/api/notebooks/"+encodeURIComponent(new URLSearchParams(location.search).get("id"));
+const notebookId=new URLSearchParams(location.search).get("id");
+const endpoint="/api/notebooks/"+encodeURIComponent(notebookId);
 let nb=null;
-try{nb=await fetch(endpoint).then(r=>r.json())}catch{}
+// 地址里没带 id：不必去问服务（问了也是 404，还会在控制台留一条记录），直接按「笔记本不在了」处理
+try{nb=notebookId?await fetch(endpoint).then(r=>r.json()):{error:"missing id"}}catch{}
 if(!nb||nb.mode!=="discovery"){
   // 笔记本不在了（被删除 / 链接过期）或连不上服务：说清楚再走（见 nb-gone.js）
   if(showGoneNote(nb))setTimeout(()=>location.replace("/"),1800);
