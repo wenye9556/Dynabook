@@ -59,15 +59,21 @@ async function guideTurn(req,res){
 }
 
 async function studioTurn(req,res) {
-  // language 只用来挑报错文案，不进给模型的上下文（上下文内容保持原样）
-  const {image,probeImage,language, ...context}=await readBody(req, 3*1024*1024);
-  const discovery=context.engine==="discovery";
+  const body=await readBody(req, 3*1024*1024);
+  const image=body.image, probeImage=body.probeImage;
+  const discovery=body.engine==="discovery";
+  const language=body.language;
+  // 给模型 / 回放的上下文：图片不进；自由实验室页（studio）这次新加的 language 只用来挑报错文案，也不进——给模型看的内容保持原样。
+  // 自由探索页（discovery）的请求本来就带 language，它是上下文的一部分、靠它定回答语言，必须原样保留（键的顺序也不变）。
+  const context = discovery
+    ? Object.fromEntries(Object.entries(body).filter(([k]) => k !== "image" && k !== "probeImage"))
+    : Object.fromEntries(Object.entries(body).filter(([k]) => k !== "image" && k !== "probeImage" && k !== "language"));
   if (isMock()&&!discovery) return sendJson(res,200,{...demoScene(context),model:"Mock"});
   if (isMock()) return sendJson(res,200,{...demoDiscovery(context),model:"Mock"});
   const flash=flashEndpoint();
   if (!flash) throw httpError(400,"自由实验室现在还不能用：请让这台电脑的主人到「设置」里选「自定义接口」，把接口地址、模型和 Key 填好");
   // 这条通道不经过 SDK，报错文案在这里就地给（页面会带 language；没带按中文）
-  const lang = language === "English" ? "en" : "zh", L = ERR[lang];
+  const lang = (discovery ? context.language : language) === "English" ? "en" : "zh", L = ERR[lang];
   const own = (message) => Object.assign(new Error(message), { own: true });
   const studioHttpMessage = (status) => (status === 401 || status === 403) ? L.badKey : status === 404 ? L.modelNotFound : status === 429 ? L.rate : L.api;
   const STUDIO_TEXT = lang === "en"

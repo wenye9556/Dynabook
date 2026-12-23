@@ -69,7 +69,8 @@ function startFakeModel() {
     req.on("end", () => {
       if (req.url === "/__mode") { current = JSON.parse(raw || "{}").mode || "ok"; res.end("ok"); return; }
       const mode = current;
-      seen.push({ url: req.url, mode, auth: req.headers["x-api-key"] || req.headers.authorization, body: raw.length });
+      let parsed = null; try { parsed = JSON.parse(raw || "null"); } catch {}
+      seen.push({ url: req.url, mode, auth: req.headers["x-api-key"] || req.headers.authorization, body: raw.length, json: parsed && typeof parsed === "object" ? parsed : null });
       res.setHeader("Content-Type", "application/json");
       if (mode === "http-401") { res.statusCode = 401; return res.end(JSON.stringify({ error: { message: "invalid api key sk-leaked-key-123", type: "new_api_error" } })); }
       if (mode === "http-404") { res.statusCode = 404; return res.end(JSON.stringify({ error: { message: "Model nope is not configured for any group available to this request", type: "new_api_error" } })); }
@@ -193,6 +194,19 @@ test("真起服务 + 假模型接口：各调用点回给界面的都是人话�
         assert.equal(out.error.includes("DeepSeek"), false, "不带厂商名");
       }
     }
+    // 给模型的上下文：自由探索页请求里的 language 属于上下文（靠它定回答语言，键的位置也不变）；
+    // 自由实验室页新加的 language 只用来挑报错文案，不进上下文
+    await fake.set("ok");
+    await post(base, "/api/ai/studio", { engine: "discovery", language: "English", opening: "How shadows form", motivation: "", depth: "", history: [], request: "How shadows form", phase: "create" });
+    await post(base, "/api/ai/studio", { phase: "create", request: "画一个自由落体", language: "Chinese", scene: { title: "t" } });
+    // 假接口收到的是 OpenAI 协议的请求：Dynabook 的上下文在 messages[1].content[0].text 里（一段 JSON 文本）
+    const sent = fake.seen.filter((s) => s.url.startsWith("/v1/chat/completions") && s.json).map((s) => { try { return JSON.parse(s.json.messages[1].content[0].text); } catch { return null; } }).filter(Boolean);
+    const disc = sent.find((j) => j.engine === "discovery"), stud = sent.find((j) => !j.engine && "scene" in j);
+    assert.ok(disc && stud, "两种页面的请求都到了模型接口");
+    assert.deepEqual(Object.keys(disc).slice(0, 3), ["engine", "language", "opening"], "language 在上下文里、位置不变");
+    assert.equal(disc.language, "English");
+    assert.ok(stud, "自由实验室请求到了模型接口");
+    assert.equal("language" in stud, false, "自由实验室的 language 不进给模型的上下文");
     // 假接口确实被按两种协议调用过，且 Key 是从配置里带上的
     const seenBrief = JSON.stringify(fake.seen.map((s) => `${s.url} ${s.mode} ${String(s.auth).slice(0, 18)}`));
     assert.ok(fake.seen.some((s) => s.url.startsWith("/v1/messages") && String(s.auth).includes("sk-test-key")), "Anthropic 协议：Key 来自配置（SDK 放在鉴权头里）· " + seenBrief);
