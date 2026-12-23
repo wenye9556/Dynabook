@@ -32,6 +32,8 @@ function rawLog(message){
 // 红线 11：把技术性错误映射成学习者语言；原始 message 只进 console 与开发日志（?dev=1）
 function friendly(raw){
   const s=String(raw||"");
+  // 服务端已经翻成学习者语言的几句（Key 不对 / 找不到模型或接口 / 没写出完整的场景 / 等得太久）：原样显示
+  if(/Key 不能用|key doesn’t work|找不到这个模型或接口|model or endpoint|没有写出完整的场景|didn’t finish this time|等得太久|took too long/i.test(s))return s;
   if(/没有配置|没有 Key|还没有填 Key|no key|api key/i.test(s))return T("还没有填 Key：请到「设置」里填一个，或先看演示。","No key yet: add one in Settings, or try the demo.");
   if(/DEEPSEEK_API_KEY|自由实验室需要|自由实验室现在还不能用|还没有接通/i.test(s))return T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里选「自定义接口」，把接口地址、模型和 Key 填好，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to choose “Custom endpoint” in Settings and fill in the address, model and key, then reopen Dynabook. To see it first, enter the demo from the shelf.");
   if(/超时|timeout|timed out/i.test(s))return T("这次等得太久了，请再试一次。","That took too long. Please try again.");
@@ -225,7 +227,7 @@ async function explore(){
       let action;
       try{
         const response=await fetch("/api/ai/studio",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/x-ndjson"},signal,
-          body:JSON.stringify({phase,request,scene:phase==='create'&&scene?{...scene,code:undefined,hasProgram:true}:scene,image,ink,history:book.history,events:book.events,error,probeImage,probeResult,drawing})});
+          body:JSON.stringify({phase,request,language:EN?"English":"Chinese",scene:phase==='create'&&scene?{...scene,code:undefined,hasProgram:true}:scene,image,ink,history:book.history,events:book.events,error,probeImage,probeResult,drawing})});
         action=await studioReply(response);
         if(!response.ok||action.error&&!action.action)throw Error(action.error||"request failed");
       }catch(err){

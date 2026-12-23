@@ -444,10 +444,14 @@ test("prompt() 抛错或 userChoice 拒绝：不向外抛、不留未处理的 r
   assert.equal(s.shell().querySelector(".shell-install"), null, "不可用的事件：入口撤掉");
   assert.notEqual(s.storage.get("dyna.installDismissed"), "1", "没点过「以后再说」就不记");
   const s2 = await fresh(), rejects = bipp("accepted");
-  rejects.userChoice = new Promise((_, rej) => setTimeout(() => rej(new Error("boom")), 5));   // 先挂上处理再拒绝（真实事件不会在挂处理前就拒绝）
+  // 点击之后再拒绝（真实事件不会在挂处理前就拒绝）。不能写成「5 毫秒后拒绝」的计时器：机器忙时渲染超过 4 毫秒，拒绝就跑到了点击前面，
+  // 这条用例会偶发失败（8 路并行复现过 1/32）；断言不变。
+  let rejectChoice;
+  rejects.userChoice = new Promise((_, rej) => { rejectChoice = rej; });
   await s2.emit("beforeinstallprompt", rejects);
   click(s2, slotInstall(s2).querySelector(".shell-install-btn"));
-  await new Promise((r) => setTimeout(r, 30));
+  rejectChoice(new Error("boom"));
+  await s2.tick(); await s2.tick();
   process.off("unhandledRejection", onReject);
   assert.deepEqual(errors, []);
   assert.notEqual(s2.storage.get("dyna.installDismissed"), "1");

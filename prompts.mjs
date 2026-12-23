@@ -267,6 +267,8 @@ export const ERR = {
     // 自定义接口（设置里的第三个服务商）
     customIncomplete: "自定义接口还没填全：请到「设置」里把接口地址、模型和 Key 都填好。",
     modelNotFound: "找不到这个模型或接口：请到「设置」里检查「模型」和接口地址有没有填对。",
+    timeout: "这次等得太久了，请再试一次。",
+    empty: "这次什么都没有画出来，再试一次。",
     refusal: "这次它没有作答，换个问法再试试。",
     truncated: "这次的回答太长，没有写完。把「思考深度」调低一点再试。",
     noJson: "这次没听懂它的回答，再试一次。", badProfile: "这次没能整理你的学习档案，稍后再试。",
@@ -280,6 +282,8 @@ export const ERR = {
     noKey: "No key yet: add one in Settings, or try the demo.",
     customIncomplete: "The custom endpoint isn’t complete yet: fill in the address, model and key in Settings.",
     modelNotFound: "That model or endpoint can’t be found. Check the model name and the endpoint address in Settings.",
+    timeout: "That took too long. Please try again.",
+    empty: "Nothing was drawn this time. Please try again.",
     refusal: "It declined to answer this time. Try asking in a different way.",
     truncated: "The answer was too long to finish. Try a lower thinking depth.",
     noJson: "That reply couldn't be understood. Please try again.", badProfile: "Your learning profile couldn't be updated this time. Please try again later.",
