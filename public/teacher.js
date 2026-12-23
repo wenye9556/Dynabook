@@ -1,6 +1,6 @@
 import { renderGraph } from "./graph-view.js";
 import {
-  h, api, fmtDate, downloadJson, readFileJson, toast, randomId,
+  h, api, fmtDate, downloadJson, readFileJson, toast, randomId, errMsg, loadFailedBox,
   STATE_LABELS, OUTCOME_LABELS, SUBJECT_LABELS, TYPE_LABELS, TASK_LABELS,
   stateChip, sourceText, outcomeText, stateText, initEink, scorePercent,
 } from "./p0-ui.js";
@@ -394,7 +394,8 @@ async function loadProposals() {
     proposalsLoaded = true;
     renderProposals();
   } catch (e) {
-    $("proposalList").replaceChildren(h("div", { class: "empty" }, t("lib.loadFailed", e.message)));
+    console.warn("[teacher] proposals failed:", e?.offline ? "offline" : "", e?.message || e);
+    $("proposalList").replaceChildren(loadFailedBox("lib.loadFailed", e, () => loadProposals()));
   }
 }
 
@@ -458,7 +459,7 @@ async function reviewProposal(p, action, btn) {
     toast(action === "approve" ? t("lib.toastApproved") : t("lib.toastRejected"), "ok", 3600);
     await loadProposals();
   } catch (e) {
-    toast(e.message, "error", 4600);
+    toast(errMsg(e), "error", 4600);
     if (btn) btn.disabled = false;
   }
 }
@@ -590,7 +591,7 @@ $("fileReport").addEventListener("change", async (e) => {
     await acceptReport(pkg);
     toast(t("teacher.imported", report.learner.name), "ok");
   } catch (err) {
-    toast(err.message, "error", 4600);
+    toast(errMsg(err), "error", 4600);
   } finally {
     e.target.value = "";
   }
@@ -603,7 +604,7 @@ $("btnLoadLocal").addEventListener("click", async (ev) => {
     await acceptReport(pkg);
     toast(t("teacher.loadedLocal"), "ok", 4200);
   } catch (err) {
-    toast(err.message, "error", 4600);
+    toast(errMsg(err), "error", 4600);
   } finally {
     btn.disabled = false;
   }

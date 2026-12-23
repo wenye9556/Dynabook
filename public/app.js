@@ -51,18 +51,23 @@ const page = () => nb.pages[nb.pageIndex];
 function friendlyError(raw) {
   const s = String(raw || "");
   console.warn("[error]", s);
+  if (/failed to fetch|fetch failed|networkerror|load failed|ERR_/i.test(s)) return t("offlineHint");   // 连不上服务（没启动 / 瞬断）：与 api 的 catch 同一句
   if (/没有配置|没有 Key|还没有填 Key|no key|api key|apikey/i.test(s)) return t("errNeedKey");
   if (/笔记本不存在|notebook not found|noNotebook/i.test(s)) return t("errNoNotebook");
   if (/请求太大|内容太多|too large|too big/i.test(s)) return t("errTooLarge");
   if (/超时|timeout|timed out/i.test(s)) return t("errTimeout");
   return t("failGeneric");
 }
+// 已经是学习者语言、可以原样显示的报错（user 标记）
+const userError = (message) => Object.assign(new Error(message), { user: true });
+// 要显示给学习者的那句话：api() 与页面自己翻译过的（user 标记）原样用；其余（浏览器原始报错、代码缺陷）走 friendlyError
+const shown = (e) => (e && e.user ? e.message : friendlyError(e?.message || e));
 async function api(path, opts = {}) {
   let res;
   try { res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts, body: opts.body && JSON.stringify(opts.body) }); }
-  catch { throw new Error(t("offlineHint")); }   // 连不上服务（服务没启动）：给人看得懂的一句话，而不是「Failed to fetch」
+  catch { throw userError(t("offlineHint")); }   // 连不上服务（服务没启动）：给人看得懂的一句话，而不是「Failed to fetch」
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(friendlyError(data.error || res.statusText));
+  if (!res.ok) throw userError(friendlyError(data.error || res.statusText));
   return data;
 }
 
@@ -728,7 +733,7 @@ const M = () => MSG[nb?.lang === "en" ? "en" : "zh"];
 // ---------------- 流式读取 ----------------
 // 读 SSE 流，把 delta 拼成一行一行交给 onLine
 async function readLines(res, onLine) {
-  if (!res.ok || !res.body) throw new Error(t("stNoServer", res.status));
+  if (!res.ok || !res.body) throw userError(t("stNoServer", res.status));
   const reader = res.body.getReader(), dec = new TextDecoder();
   let sse = "", buf = "", failed = null;
   for (;;) {
@@ -766,7 +771,7 @@ function startIllustration(op) {
   const timer = setTimeout(() => { if (!q.length && !st.got) { st.error = t("drawSlow"); ctl.abort(); } }, 90000);   // 90 秒还没第一笔就放弃
   fetch("/api/ai/draw", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notebookId: nb.id, subject: String(op.subject || op.label || ""), w, h }) })
     .then((res) => readLines(res, (line) => { const o = parseOp(line); if (o) { st.got = true; push(o); } }))
-    .then((err) => { st.error ||= err; }, (e) => { st.error ||= e.message; })
+    .then((err) => { st.error ||= err; }, (e) => { st.error ||= shown(e); })
     .finally(() => { clearTimeout(timer); st.done = true; wake.splice(0).forEach((r) => r()); });
   return {
     w, h, st,
@@ -891,13 +896,13 @@ function makeDraft(action, focus, strokes, occupied) {
 async function requestRoam(body, signal, onStage) {
   const res = await fetch("/api/ai/roam", { method:"POST", signal,
     headers:{"Content-Type":"application/json","Accept":"application/x-ndjson"},body:JSON.stringify(body) });
-  if (!res.ok) throw new Error(res.statusText);
+  if (!res.ok) { const data = await res.json().catch(() => ({})); throw userError(friendlyError(data.error || res.statusText)); }
   if (!res.body || !res.headers.get("content-type")?.includes("ndjson")) return res.json();
   const reader = res.body.getReader(), decoder = new TextDecoder();
   let buffer = "";
   for (;;) {
     const {value,done} = await reader.read();
-    if (done) throw new Error("Missing response");
+    if (done) throw userError(t("failGeneric"));
     buffer += decoder.decode(value,{stream:true});
     const lines = buffer.split("\n");
     buffer = lines.pop();
@@ -1058,7 +1063,7 @@ async function aiTurn(trigger) {
     failed = await readLines(res, handleLine);
     await chain;
   } catch (e) {
-    failed = e.message;
+    failed = shown(e);
   }
   nb.lastSeenAt = turnStart;
   busy = false;
@@ -1708,7 +1713,7 @@ async function deleteNotebook(b) {
     const kept = writeTrash([item, ...readTrash().filter((x) => x.id !== item.id)]);
     if (!kept.some((x) => x.id === item.id)) toast(t("trashFull"), 6000);
     await api(`/api/notebooks/${b.id}`, { method: "DELETE" });
-  } catch (e) { toast(e.message, 5000); }
+  } catch (e) { toast(shown(e), 5000); }
   loadShelf();
 }
 $("#sortSel").onchange = () => { localStorage.setItem("dyna.shelfSort", $("#sortSel").value); loadShelf(); };
@@ -1857,7 +1862,7 @@ $("#btnClose").onclick = async () => {
     const r = await api(`/api/notebooks/${nb.id}/reflect`, { method: "POST" });
     toast(t("profileUpdated") + "\n" + r.changes.map((c) => "· " + c).join("\n"), 7000);
   } catch (e) {
-    toast(t("profileFailed") + e.message, 6000);
+    toast(t("profileFailed") + shown(e), 6000);
   }
   backToShelf();
 };
@@ -1868,7 +1873,7 @@ $("#btnRoam").onclick = async () => {
     const book = await api("/api/notebooks", { method:"POST",
       body:{ mode:"roam", lang:getLang(), title:t("roam"), purpose:t("roamSub") } });
     await openNotebook(book.id);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(shown(e)); }
 };
 const guideMatch=matchGuide;
 $("#dlgNew [name=purpose]").oninput=e=>{
@@ -1899,7 +1904,7 @@ $("#dlgNew").addEventListener("close", async () => {
     const guide=f.get("guide")==="yes"?guideMatch(f.get("purpose")):"";
     const created = await api("/api/notebooks", { method: "POST", body: { mode:f.get("guide")==="agent"?"discovery":undefined, guide, purpose: f.get("purpose"), motivation: f.get("motivation"), depth: f.get("depth"), lang: (guide||f.get("guide")==="agent")?(/^[a-z]/i.test(f.get("purpose").trim())?"en":"zh"):getLang() } });
     openNotebook(created.id);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(shown(e)); }
 });
 
 $("#btnProfile").onclick = async () => {
@@ -2001,7 +2006,7 @@ async function enterDemo() {
     const r = await api("/api/demo/enter", { method: "POST" });
     await loadShelf();
     toast(t(r.firstTime ? "demoEnteredFirst" : "demoEntered"), 6000);
-  } catch (e) { toast(t("demoEnterFailed", e.message), 5000); }
+  } catch (e) { toast(t("demoEnterFailed", shown(e)), 5000); }
 }
 // 退出演示：只关掉演示态；演示数据（三本引导课、示例证据）保留——账本只追加，提示里把这一点说清
 async function exitDemo(msgKey = "demoExited") {
@@ -2010,7 +2015,7 @@ async function exitDemo(msgKey = "demoExited") {
     await loadShelf();
     toast(t(msgKey), 6000);
     return true;
-  } catch (e) { toast(t("demoExitFailed", e.message), 5000); }
+  } catch (e) { toast(t("demoExitFailed", shown(e)), 5000); }
 }
 $("#btnExitDemo").onclick = () => exitDemo();
 $("#btnTryDemo").onclick = () => enterDemo();

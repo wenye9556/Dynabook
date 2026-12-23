@@ -80,6 +80,11 @@ export const STR = {
     "err.fileTooLarge": "文件太大，无法导入。",
     "err.readFile": "无法读取文件",
     "err.badJson": "文件内容不对，请重新选择。",
+    // 连不上本地服务（服务没启动，或连接瞬断、自动重试后仍连不上）。装成应用后页面本身还能从缓存里打开，所以要点明「先把服务打开」
+    "err.offline": "连不上 Dynabook：请先在电脑上双击「启动Dynabook.bat」，再刷新这一页。",
+    // 页面自己出的意外（浏览器原始报错不进界面，原文进 console）
+    "err.unexpected": "这一步没有完成，请刷新页面再试一次。",
+    "common.retry": "重试",
 
     // ---------- graph-view ----------
     "gv.aria": "Dynabook 学习地图",
@@ -573,6 +578,7 @@ export const STR = {
     "diag.errNoKey": "还没有填 Key：请到「设置」里填一个，再回来看看；也可以先看演示。",
     "diag.errTimeout": "这次想得太久，AI 同桌没有看完。再试一次，或者先去复习一会儿。",
     "diag.errFailed": "这次没能完成诊断，什么都没有改动。稍后再试一次。",
+    "diag.errNetwork": "连不上 Dynabook：请先在电脑上双击「启动Dynabook.bat」，再试一次。",
     "diag.retry": "再试一次",
   },
 
@@ -649,7 +655,10 @@ export const STR = {
     "err.noFile": "No file selected",
     "err.fileTooLarge": "File too large to import.",
     "err.readFile": "Could not read the file",
-    "err.badJson": "That file isn't valid. Please choose it again.",
+    "err.badJson": "That file isn’t valid. Please choose it again.",
+    "err.offline": "Can’t reach Dynabook: start it on the computer first, then reload this page.",
+    "err.unexpected": "That step didn’t finish. Please refresh the page and try again.",
+    "common.retry": "Retry",
 
     // ---------- graph-view ----------
     "gv.aria": "Dynabook learning map",
@@ -1143,6 +1152,7 @@ export const STR = {
     "diag.errNoKey": "No key yet: add one in Settings, then come back; or try the demo.",
     "diag.errTimeout": "That took too long, and the AI deskmate did not finish looking. Try again, or do some review first.",
     "diag.errFailed": "The check-in did not complete this time; nothing was changed. Try again later.",
+    "diag.errNetwork": "Can’t reach Dynabook. Start it on the computer first, then try again.",
     "diag.retry": "Try again",
   },
 };

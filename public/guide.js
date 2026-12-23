@@ -225,11 +225,15 @@ async function ask(question,finish=false){
     await save();
     const result=await fetch("/api/ai/guide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,question,step:j.page,finish})});
     const reply=await result.json();
-    if(!result.ok)throw Error(reply.error||"暂时无法回答");
+    if(!result.ok)throw Object.assign(Error(reply.error||tr("暂时无法回答","Couldn’t answer right now.")),{user:true});
     j.chat.push({...reply,question,step:j.page,finish});
     if(!finish)$("query").value="";
     await save();
-  }catch(e){error=e.message}
+  }catch(e){
+    // 界面上只放学习者语言：带 user 标记的（服务端给的人话）原样用；fetch 直接受阻是连不上服务；其余是浏览器 / 代码原始报错，换成人话、原文进 console
+    error=e.user?e.message:e instanceof TypeError?tr("连不上 Dynabook：请先在电脑上双击「启动Dynabook.bat」，再刷新这一页。","Can’t reach Dynabook: start it on the computer first, then reload this page."):tr("这次没有完成，请刷新页面再试一次。","That didn’t finish. Please refresh the page and try again.");
+    if(!e.user)console.warn("[guide]",e);
+  }
   finally{busy=false;render(false);$("notice").textContent=error}
 }
 $("chat").onsubmit=e=>{e.preventDefault();ask($("query").value)};

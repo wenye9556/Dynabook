@@ -18,19 +18,65 @@ export function h(tag, attrs = {}, ...children) {
   return node;
 }
 
+// 取数据统一走这里，两层兜底（红线 11）：
+//   ① 连不上服务——服务没启动，或连接瞬断。装成应用后服务没启动时页面本身还能从缓存里打开，但取数据必然失败。
+//      只读请求（GET / HEAD）自动重试两次，瞬断时使用者感觉不到；会改数据的请求不重试（不知道上一次有没有生效）。
+//   ② 报错永远是学习者语言：浏览器原始的「Failed to fetch」不进界面，换成「先把 Dynabook 打开再重来」。
+const RETRY_DELAYS = [150, 400];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function offlineError(url, cause) {
+  console.warn("[api] 连不上服务：", url, cause?.message || cause || "");
+  return Object.assign(new Error(t("err.offline")), { offline: true });
+}
+
 export async function api(url, options = {}) {
   const opts = { ...options, headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) } };
   if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
-  const res = await fetch(url, opts);
-  let data = null;
-  try { data = await res.json(); } catch {}
-  if (!res.ok) {
-    console.warn("[api]", url, res.status, data?.error || "");
-    const e = new Error(t("err.requestFailed"));
-    e.status = res.status;
-    throw e;
+  const readonly = !opts.method || /^(GET|HEAD)$/i.test(opts.method);
+  for (let attempt = 0; ; attempt++) {
+    const retry = readonly && attempt < RETRY_DELAYS.length;
+    let res;
+    try { res = await fetch(url, opts); }
+    catch (e) {
+      if (e?.name === "AbortError" || e?.name === "TimeoutError") throw e;   // 调用方自己取消 / 自己限时，不归这里管
+      if (!retry) throw offlineError(url, e);
+      await sleep(RETRY_DELAYS[attempt]);
+      continue;
+    }
+    let text;
+    // 先整个读成文字：读到一半断了属于「连不上」（重试）；读完了但不是 JSON 才算内容不对（不重试，照旧当空内容）
+    try { text = await res.text(); }
+    catch (e) {
+      if (!retry) throw offlineError(url, e);
+      await sleep(RETRY_DELAYS[attempt]);
+      continue;
+    }
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch {}
+    if (!res.ok) {
+      console.warn("[api]", url, res.status, data?.error || "");
+      const e = new Error(t("err.requestFailed"));
+      e.status = res.status;
+      throw e;
+    }
+    return data;
   }
-  return data;
+}
+
+// 给学习者看的一句话：api() 与页面自己抛出的报错（普通 Error）原样用；浏览器 / 代码的原始报错（TypeError、DOMException 等）
+// 换成一句人话，原文进 console——界面上不许出现「Failed to fetch」「Cannot read properties of …」这类话。
+export function errMsg(e) {
+  if (e instanceof Error && e.constructor === Error) return e.message;
+  console.warn("[ui] 原始报错：", e);
+  return t("err.unexpected");
+}
+
+// 取数据失败时的占位框：一句话加一个「重试」。连不上服务时那句话本身已经说明了下一步（先打开 Dynabook），不再套「加载失败：」
+export function loadFailedBox(prefixKey, e, retry) {
+  return h("div", { class: "empty load-failed" },
+    h("div", {}, e?.offline ? e.message : t(prefixKey, errMsg(e))),
+    h("button", { class: "btn ghost small", type: "button", onclick: retry }, t("common.retry")),
+  );
 }
 
 export function randomId(prefix = "id_") {

@@ -1,6 +1,6 @@
 import { renderGraph, bindGraphZoom } from "./graph-view.js";
 import {
-  h, api, fmtDate, downloadJson, readFileJson, toast,
+  h, api, fmtDate, downloadJson, readFileJson, toast, errMsg, loadFailedBox,
   STATE_LABELS, SOURCE_LABELS, OUTCOME_LABELS, SUBJECT_LABELS, TYPE_LABELS, TASK_LABELS,
   stateChip, sourceText, outcomeText, initEink, openDialog, closeDialog, scorePercent,
 } from "./p0-ui.js";
@@ -338,7 +338,7 @@ async function refreshDetail() {
     currentDetail = detail;
     renderOfficialDrawer(detail);
   } catch (e) {
-    toast(e.message, "error");
+    toast(errMsg(e), "error");
   }
 }
 
@@ -358,7 +358,7 @@ async function handleSelect(id) {
     currentDetail = detail;
     renderOfficialDrawer(detail);
   } catch (e) {
-    drawerContent.replaceChildren(h("div", { class: "drawer-loading" }, e.message));
+    drawerContent.replaceChildren(h("div", { class: "drawer-loading" }, errMsg(e)));
   }
 }
 
@@ -369,7 +369,7 @@ async function confirmEvidence(evidenceId, decision, btn) {
     toast(decision === "confirm" ? t("evidence.confirmToast") : t("evidence.rejectToast"), "ok");
     await loadGraph({ silent: true });
   } catch (e) {
-    toast(e.message, "error");
+    toast(errMsg(e), "error");
     if (btn) btn.disabled = false;
   }
 }
@@ -411,7 +411,7 @@ async function proposeNote(note, btn) {
     await api(`/api/personal-notes/${encodeURIComponent(note.id)}/propose`, { method: "POST", body: { rationale: "学生根据个人笔记提议收录到官方知识库。" } });
     toast(t("note.proposedToast"), "ok", 4200);
   } catch (e) {
-    toast(e.message, "error", 4200);
+    toast(errMsg(e), "error", 4200);
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -424,7 +424,7 @@ async function deleteNote(note) {
     toast(t("note.deleted"), "ok");
     closeDrawer();
     await loadGraph({ silent: true });
-  } catch (e) { toast(e.message, "error"); }
+  } catch (e) { toast(errMsg(e), "error"); }
 }
 
 function openNoteDialog({ note = null, linkId = null } = {}) {
@@ -472,7 +472,7 @@ async function submitNote(ev) {
     await loadGraph({ silent: true });
     if (activeId) handleSelect(activeId);
   } catch (e) {
-    toast(e.message, "error", 4200);
+    toast(errMsg(e), "error", 4200);
   }
 }
 
@@ -548,7 +548,7 @@ async function submitReview(ev) {
     reviewCtx = null;
     await loadGraph({ silent: true });
   } catch (e) {
-    toast(e.message, "error", 4200);
+    toast(errMsg(e), "error", 4200);
     btn.disabled = false;
   }
 }
@@ -559,7 +559,7 @@ async function submitReview(ev) {
 // 失败时服务端回 { ok:false, reason, error }，这里按 reason 挑学习者语言的中英文案，原始报错只进 console。
 const DIAG_DAYS = 7;
 const DIAG_CLIENT_TIMEOUT_MS = 75000;
-const DIAG_ERR_KEY = { noKey: "diag.errNoKey", timeout: "diag.errTimeout", failed: "diag.errFailed" };
+const DIAG_ERR_KEY = { noKey: "diag.errNoKey", timeout: "diag.errTimeout", network: "diag.errNetwork", failed: "diag.errFailed" };
 const diagOpenEvidence = new Set();   // 展开着的证据块（按知识点记），重画卡片时保持展开
 let diag = { status: "idle", result: null, error: null, added: false, kept: false };
 let diagTicker = null;
@@ -582,9 +582,17 @@ async function requestDiagnose() {
   diagAbort = ac;
   const timer = setTimeout(() => ac.abort(new DOMException("timeout", "TimeoutError")), DIAG_CLIENT_TIMEOUT_MS);
   try {
-    const res = await fetch("/api/agent/diagnose", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days: DIAG_DAYS, lang: getLang() }), signal: ac.signal,
-    });
+    let res;
+    try {
+      res = await fetch("/api/agent/diagnose", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days: DIAG_DAYS, lang: getLang() }), signal: ac.signal,
+      });
+    } catch (e) {
+      if (e?.name === "AbortError") throw e;   // 收起卡片时自己取消的
+      // 连不上服务（多半是没启动）：与地图其余部分同一句话，浏览器原始报错只进 console
+      console.warn("[diagnose] 连不上服务：", e?.message || e);
+      throw Object.assign(new Error(t("err.offline")), { reason: "network" });
+    }
     let data = null;
     try { data = await res.json(); } catch {}
     if (!res.ok || !data || data.ok !== true) {
@@ -817,7 +825,7 @@ async function exportReport() {
     downloadJson(`dynabook-learning-report-${new Date().toISOString().slice(0, 10)}.json`, pkg);
     toast(t("map.exportedToast"), "ok", 4200);
   } catch (e) {
-    toast(e.message, "error");
+    toast(errMsg(e), "error");
   } finally {
     btn.disabled = false;
   }
@@ -833,7 +841,7 @@ async function importAssignmentFile(file) {
     toast(t("map.imported", res.imported, res.skipped || 0), "ok");
     await loadGraph({ silent: true });
   } catch (e) {
-    toast(e.message, "error", 4600);
+    toast(errMsg(e), "error", 4600);
   }
 }
 
@@ -854,8 +862,9 @@ async function loadGraph({ silent = false } = {}) {
     }
     if (view === "timeline") ensureTimeline(false);
   } catch (e) {
-    graphCanvas.replaceChildren(h("div", { class: "empty" }, t("map.loadFailed", e.message)));
-    toast(e.message, "error");
+    graphCanvas.replaceChildren(loadFailedBox("map.loadFailed", e, () => loadGraph()));
+    // 连不上服务时占位框里已经写清下一步（先打开 Dynabook）并带「重试」，不再同时弹提示条
+    if (!e?.offline) toast(errMsg(e), "error");
   }
 }
 
@@ -898,7 +907,7 @@ async function ensureTimeline(force) {
     timelineStale = false;
     renderTimelineView();
   } catch (e) {
-    timelineSection.replaceChildren(h("div", { class: "empty" }, t("tl.loadFailed", e.message)));
+    timelineSection.replaceChildren(loadFailedBox("tl.loadFailed", e, () => ensureTimeline(true)));
   }
 }
 

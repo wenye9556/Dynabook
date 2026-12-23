@@ -134,6 +134,7 @@ dialog.p0-dialog::backdrop { background: var(--dialog-backdrop); }
 .note-links label { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-2); font-size: 12px; cursor: pointer; }
 .note-links input { accent-color: var(--ink); }
 .empty { padding: 18px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--muted); font-size: 13px; text-align: center; line-height: 1.7; }
+.load-failed .btn { margin-top: 8px; }
 
 /* SVG 学习地图（graph-view.js） */
 .graph-canvas { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 4px 8px 2px; overflow: hidden; }
