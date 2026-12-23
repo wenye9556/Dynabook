@@ -391,3 +391,9 @@ Output one JSON object and nothing else, no code fences:
 {"summary":"one or two sentences of overview","weakPoints":[{"conceptId":"...","severity":"high|medium|low","reason":"...","evidenceIds":["ev_..."]}],"misconceptions":[{"conceptId":"mis...","status":"active|resolved|suspected","reason":"...","evidenceIds":["ev_..."]}],"reviewSequence":[{"conceptId":"...","taskType":"explain","title":"...","prompt":"...","successCriteria":"...","why":"..."}]}
 Output an empty array for a list with nothing in it.`,
 };
+
+// ======================================================================
+// 提示词与模板的版本号（T4 评测报告引用它）。改动上面任何一个提示词常量（SYSTEM / REFLECT / CTX / ROAM /
+// ILLUSTRATOR / DIAGNOSE …）时，手动把这里递增一位，并同步更新 scripts/eval-golden.mjs 的 golden 期望。
+// ======================================================================
+export const PROMPT_VERSION = "prompts-v1";

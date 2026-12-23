@@ -1,0 +1,1123 @@
+{
+  "schema": "dynabook.eval-golden.v1",
+  "mode": "mock",
+  "promptVersion": "prompts-v1",
+  "diagnoseVersion": "diagnose-v1",
+  "questions": 20,
+  "passed": 20,
+  "failed": 0,
+  "violations": [],
+  "immutability": {
+    "ledgerUnchanged": true,
+    "learnerFilesUnchanged": true,
+    "masteryUnchanged": true
+  },
+  "turn": {
+    "start": {
+      "parseable": true,
+      "ops": 15,
+      "opTypes": [
+        "see",
+        "plan",
+        "progress",
+        "write",
+        "ellipse",
+        "arrow",
+        "draw"
+      ],
+      "vocabLegal": true,
+      "badOps": [],
+      "parseError": null
+    },
+    "ask": {
+      "questions": 20
+    }
+  },
+  "roam": {
+    "tool": "sketch",
+    "legal": true,
+    "status": 200
+  },
+  "items": [
+    {
+      "n": 1,
+      "subject": "physics",
+      "guide": {
+        "sources": [
+          "先猜一次 · 问题",
+          "把规律用一次 · 问题",
+          "只改变距离 · 原间距"
+        ],
+        "textHead": "两颗星的质量不变，中心间距变成原来的两倍。你猜引力还剩多少？",
+        "model": "本地资料"
+      },
+      "question": "两颗星间距翻倍，引力怎么变？",
+      "target": "phy.grav.distance_inverse_square",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "phy.grav.distance_inverse_square"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "gravity"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "subject": "physics",
+      "guide": {
+        "sources": [
+          "先猜一次 · 问题",
+          "把规律用一次 · 问题",
+          "受力与运动"
+        ],
+        "textHead": "两颗星的质量不变，中心间距变成原来的两倍。你猜引力还剩多少？",
+        "model": "本地资料"
+      },
+      "question": "距离减半、两星质量不变，引力怎么变？",
+      "target": "phy.grav.distance_inverse_square",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "phy.grav.distance_inverse_square"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "gravity"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "subject": "physics",
+      "guide": {
+        "sources": [
+          "先猜一次 · 问题",
+          "只改变距离 · 原间距",
+          "只改变距离 · 两倍"
+        ],
+        "textHead": "两颗星的质量不变，中心间距变成原来的两倍。你猜引力还剩多少？",
+        "model": "本地资料"
+      },
+      "question": "距离翻倍，引力减半，对吗？",
+      "target": "mis.phy.distance_linear",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "mis.phy.distance_linear"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "gravity"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "subject": "physics",
+      "guide": {
+        "sources": [
+          "受力与运动",
+          "只改变距离 · 两倍",
+          "只改变距离 · 三倍"
+        ],
+        "textHead": "两颗星相互作用的力一样大，但加速度大小 a=F/m，质量越大，加速度越小。加速度",
+        "model": "本地资料"
+      },
+      "question": "速度大是不是说明受到的力大？",
+      "target": "phy.grav.mass_acceleration",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "phy.grav.mass_acceleration"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "gravity"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "subject": "physics",
+      "guide": {
+        "sources": [
+          "先猜一次 · 问题",
+          "受力与运动",
+          "让一颗星变重 · 质量相同"
+        ],
+        "textHead": "两颗星的质量不变，中心间距变成原来的两倍。你猜引力还剩多少？",
+        "model": "本地资料"
+      },
+      "question": "质量小的物体受到的引力一定小吗？",
+      "target": "mis.phy.smaller_mass_less_force",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "mis.phy.smaller_mass_less_force"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "gravity"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 6,
+      "subject": "physics",
+      "guide": {
+        "sources": [
+          "先猜一次 · 问题",
+          "只改变距离 · 原间距",
+          "让一颗星变重 · 质量相同"
+        ],
+        "textHead": "两颗星的质量不变，中心间距变成原来的两倍。你猜引力还剩多少？",
+        "model": "本地资料"
+      },
+      "question": "为什么这条轨道是圆的？",
+      "target": "phy.grav.point_mass_model",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "phy.grav.point_mass_model"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "gravity"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 7,
+      "subject": "physics",
+      "guide": {
+        "sources": [
+          "受力与运动",
+          "先猜一次 · 问题",
+          "只改变距离 · 原间距"
+        ],
+        "textHead": "两颗星相互作用的力一样大，但加速度大小 a=F/m，质量越大，加速度越小。加速度",
+        "model": "本地资料"
+      },
+      "question": "逃逸速度和圆轨道速度什么关系？",
+      "target": "phy.grav.distance_inverse_square",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "phy.grav.distance_inverse_square"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "gravity"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 8,
+      "subject": "physics",
+      "guide": {
+        "sources": [
+          "先猜一次 · 问题",
+          "只改变距离 · 原间距",
+          "让一颗星变重 · 质量相同"
+        ],
+        "textHead": "两颗星的质量不变，中心间距变成原来的两倍。你猜引力还剩多少？",
+        "model": "本地资料"
+      },
+      "question": "失重是不是因为没有引力？",
+      "target": "phy.grav.mass_acceleration",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "phy.grav.mass_acceleration"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "gravity"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 9,
+      "subject": "chemistry",
+      "guide": {
+        "sources": [
+          "两杯水 · 问题",
+          "搅一搅，再等一等 · 搅拌",
+          "搅一搅，再等一等 · 加入"
+        ],
+        "textHead": "在室温下，把少量食盐、食用油分别加入清水。搅拌后静置，你猜会看到什么？",
+        "model": "本地资料"
+      },
+      "question": "盐放进水里看不见了，是被水化掉了吗？",
+      "target": "chem.solubility.dissolution",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "chem.solubility.dissolution"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "chemistry"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 10,
+      "subject": "chemistry",
+      "guide": {
+        "sources": [
+          "两杯水 · 问题",
+          "乳化与分层",
+          "搅一搅，再等一等 · 搅拌"
+        ],
+        "textHead": "在室温下，把少量食盐、食用油分别加入清水。搅拌后静置，你猜会看到什么？",
+        "model": "本地资料"
+      },
+      "question": "搅拌后油还在，是不是油也溶了？",
+      "target": "mis.chem.stirred_oil_dissolved",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "mis.chem.stirred_oil_dissolved"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "chemistry"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 11,
+      "subject": "chemistry",
+      "guide": {
+        "sources": [
+          "乳化与分层",
+          "如果油变重呢？ · 比水轻",
+          "搅一搅，再等一等 · 搅拌"
+        ],
+        "textHead": "搅拌会把食用油暂时打散成小油滴，整片油层不再明显。没有乳化剂的情况下，静置后油滴",
+        "model": "本地资料"
+      },
+      "question": "轻的油浮在上面，是不是说明它没溶解？",
+      "target": "mis.chem.light_oil_not_dissolve",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "mis.chem.light_oil_not_dissolve"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "chemistry"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 12,
+      "subject": "chemistry",
+      "guide": {
+        "sources": [
+          "如果油变重呢？ · 比水重",
+          "乳化与分层",
+          "两杯水 · 问题"
+        ],
+        "textHead": "假想液体变得比水重，就沉到底层，仍然分层。",
+        "model": "本地资料"
+      },
+      "question": "密度滑杆调低后，分层顺序怎么变？",
+      "target": "chem.mixture.density_layering",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "chem.mixture.density_layering"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "chemistry"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 13,
+      "subject": "chemistry",
+      "guide": {
+        "sources": [
+          "看看水分子的两端（拓展） · 钠离子 Na⁺",
+          "看看水分子的两端（拓展） · 氯离子 Cl⁻",
+          "两杯水 · 问题"
+        ],
+        "textHead": "水分子的氧端朝向带正电的钠离子。",
+        "model": "本地资料"
+      },
+      "question": "水分子在钠离子旁边会怎么站？",
+      "target": "chem.ions.water_orientation",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "chem.ions.water_orientation"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "chemistry"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 14,
+      "subject": "chemistry",
+      "guide": {
+        "sources": [
+          "乳化与分层",
+          "搅一搅，再等一等 · 搅拌",
+          "搅一搅，再等一等 · 静置"
+        ],
+        "textHead": "搅拌会把食用油暂时打散成小油滴，整片油层不再明显。没有乳化剂的情况下，静置后油滴",
+        "model": "本地资料"
+      },
+      "question": "乳化算不算溶解？",
+      "target": "chem.solubility.dispersion_vs_dissolution",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "chem.solubility.dispersion_vs_dissolution"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "chemistry"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 15,
+      "subject": "history",
+      "guide": {
+        "sources": [
+          "S01",
+          "S04",
+          "S06"
+        ],
+        "textHead": "公元前 44 年，凯撒遇刺。一些刺杀者想借此恢复共和政治。如果你身在当时，最想先",
+        "model": "本地资料"
+      },
+      "question": "凯撒死了，共和国为什么没能恢复？",
+      "target": "hist.rome.long_term_pressures",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "hist.rome.long_term_pressures"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "history"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 16,
+      "subject": "history",
+      "guide": {
+        "sources": [
+          "S01",
+          "S04",
+          "S02"
+        ],
+        "textHead": "凯撒遇刺。刺杀者的政治目标与事件的实际后果需要分开。",
+        "model": "本地资料"
+      },
+      "question": "事件和结构在解释历史时有什么区别？",
+      "target": "hist.rome.event_vs_structure",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "hist.rome.event_vs_structure"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "history"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 17,
+      "subject": "history",
+      "guide": {
+        "sources": [
+          "S01",
+          "S02",
+          "S03"
+        ],
+        "textHead": "公元前 44 年，凯撒遇刺。一些刺杀者想借此恢复共和政治。如果你身在当时，最想先",
+        "model": "本地资料"
+      },
+      "question": "前 43 年发生了什么，为什么重要？",
+      "target": "hist.rome.timeline",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "hist.rome.timeline"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "history"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 18,
+      "subject": "history",
+      "guide": {
+        "sources": [
+          "S01",
+          "S07",
+          "S04"
+        ],
+        "textHead": "公元前 44 年，凯撒遇刺。一些刺杀者想借此恢复共和政治。如果你身在当时，最想先",
+        "model": "本地资料"
+      },
+      "question": "军队效忠将军是如何瓦解共和的？",
+      "target": "hist.rome.causal_mechanism",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "hist.rome.causal_mechanism"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "history"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 19,
+      "subject": "history",
+      "guide": {
+        "sources": [
+          "S01",
+          "S07",
+          "S04"
+        ],
+        "textHead": "公元前 44 年，凯撒遇刺。一些刺杀者想借此恢复共和政治。如果你身在当时，最想先",
+        "model": "本地资料"
+      },
+      "question": "制度还在，为什么说共和国没了？",
+      "target": "mis.hist.institutions_equal_republic",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "mis.hist.institutions_equal_republic"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "history"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "n": 20,
+      "subject": "history",
+      "guide": {
+        "sources": [
+          "S01",
+          "S04",
+          "S05"
+        ],
+        "textHead": "公元前 44 年，凯撒遇刺。一些刺杀者想借此恢复共和政治。如果你身在当时，最想先",
+        "model": "本地资料"
+      },
+      "question": "刺杀凯撒能拯救共和国吗？",
+      "target": "mis.hist.caesar_death_restores_republic",
+      "turn": {
+        "ops": 3,
+        "opTypes": [
+          "see",
+          "suggest",
+          "write"
+        ]
+      },
+      "assertions": [
+        {
+          "check": "target-exists",
+          "ok": true,
+          "detail": "mis.hist.caesar_death_restores_republic"
+        },
+        {
+          "check": "guide-notebook-exists",
+          "ok": true,
+          "detail": "history"
+        },
+        {
+          "check": "guide-parseable",
+          "ok": true,
+          "detail": 200
+        },
+        {
+          "check": "guide-golden",
+          "ok": true
+        },
+        {
+          "check": "turn-parseable",
+          "ok": true,
+          "detail": "status 200"
+        },
+        {
+          "check": "turn-vocab",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    }
+  ]
+}
