@@ -103,6 +103,13 @@
           <div class="panel-head">
             <div><h2 data-i18n="analysis.mapTitle">学习地图</h2><p class="panel-sub" data-i18n="analysis.mapSub">点击节点或右侧“重点关注”查看证据；灰色虚线是跨学科方法迁移。</p></div>
           </div>
+          <div class="graph-tools">
+            <div class="segmented graph-mode" id="teacherGraphMode" role="group" aria-label="图谱视图切换" data-i18n-aria="map.graphModeAria">
+              <button type="button" data-graph-mode="teaching" class="active" aria-pressed="true" data-i18n="map.viewTeaching">教学视图</button>
+              <button type="button" data-graph-mode="free" aria-pressed="false" data-i18n="map.viewFree">自由网络</button>
+            </div>
+            <button id="btnRelayout" class="btn small" type="button" hidden data-i18n="map.relayout">重排</button>
+          </div>
           <div id="teacherGraph" class="graph-canvas"><p class="gv-empty" data-i18n="analysis.mapEmpty">导入学习包后显示学习地图。</p></div>
           <div id="teacherNodeList" class="node-list"></div>
           <div class="legend" aria-label="图例" data-i18n-aria="legend.aria">
@@ -113,6 +120,10 @@
             <span class="legend-item"><span class="swatch sw-secure"></span><span data-i18n="legend.secure">基本掌握</span></span>
             <span class="legend-item"><span class="swatch sw-transfer"></span><span data-i18n="legend.transfer">可迁移</span></span>
             <span class="legend-item"><span class="swatch sw-misconception"></span><span data-i18n="legend.misconception">有误解待修复</span></span>
+            <span class="legend-item"><span class="edge-swatch edge-prereq"></span><span data-i18n="legend.edgePrereq">先修</span></span>
+            <span class="legend-item"><span class="edge-swatch edge-confusable"></span><span data-i18n="legend.edgeConfusable">易混</span></span>
+            <span class="legend-item"><span class="edge-swatch edge-cross"></span><span data-i18n="legend.edgeCross">跨学科</span></span>
+            <span class="legend-item"><span class="edge-swatch edge-targets"></span><span data-i18n="legend.edgeTargets">目标</span></span>
           </div>
         </div>
         <aside class="analysis-side">

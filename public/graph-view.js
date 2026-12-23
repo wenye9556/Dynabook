@@ -1,5 +1,6 @@
-// 共享 SVG 学习地图：固定三列 + 跨学科方法带 + 误解 + 个人笔记层；不做力导向。
+// 共享 SVG 学习地图：固定三列（教学视图，默认）+ Obsidian 风格力导向自由网络（自由网络视图）。
 // 单学科筛选时改用单列紧凑布局（较窄 viewBox，便于平板竖屏阅读）；平板/手机可配合 bindGraphZoom 捏合缩放与拖动平移。
+// 自由网络的布局算法与纯函数（forceLayout / edgeStyleOf / nodeRadiusOf）也在本文件，便于 node --test 直接单测。
 import { t } from "./i18n-p0.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -46,12 +47,188 @@ function curve(x1, y1, x2, y2, bend = 0.5) {
   return `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`;
 }
 
+// ---------------- 自由网络（T2）：边型映射 / 节点半径 / 确定性力导向布局 ----------------
+// 四种关系线型是颜色之外的第二通道（墨水屏依赖它）：先修=实线+箭头、易混=红色短虚线、跨学科=虚线、目标=点线。
+export const EDGE_STYLE = {
+  prerequisite: { cls: "prerequisite", dash: "", arrow: true, color: "line", ideal: 155, opacity: 0.62 },
+  confusable: { cls: "confusable", dash: "3 4", arrow: false, color: "red", ideal: 112, opacity: 0.5 },
+  cross: { cls: "cross", dash: "7 6", arrow: true, color: "teal", ideal: 240, opacity: 0.55 },
+  targets: { cls: "targets", dash: "1 5", arrow: true, color: "red", ideal: 148, opacity: 0.5 },
+  personal_link: { cls: "personal_link", dash: "5 4", arrow: false, color: "blue", ideal: 150, opacity: 0.55 },
+};
+export function edgeStyleOf(type) { return EDGE_STYLE[type] || EDGE_STYLE.prerequisite; }
+
+// 节点半径 = 基础值 + 证据数加权（上限 29）
+export function nodeRadiusOf(node, state) {
+  const base = node?.type === "method" ? 17 : node?.type === "note" ? 13 : 15;
+  const ev = Math.min(7, Math.max(0, Number(state?.evidenceCount) || 0));
+  return Math.min(29, base + ev * 2);
+}
+
+// 稳定哈希 → [0,1)：初始位置完全确定，刷新页面 / 测试重跑结果一致
+function hash01(str) {
+  let h = 2166136261;
+  const s = String(str || "");
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+const FORCE = { repulsion: 7600, spring: 0.018, center: 0.0012, anchor: 0.0015, damping: 0.85, decay: 0.985 };
+
+// 初始位置：按学科扇形散布（方法靠中心、笔记在外圈），避免首帧堆叠
+function initialPlacement(list, W, H, margin) {
+  const cx = W / 2, cy = H / 2;
+  const sectors = { physics: -Math.PI / 2, chemistry: Math.PI / 6, history: Math.PI * 5 / 6, cross: Math.PI / 2 };
+  const groups = new Map();
+  for (const n of list) {
+    const key = n.type === "method" ? "__method" : n.type === "note" ? "__note" : (sectors[n.subject] !== undefined ? n.subject : "cross");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(n);
+  }
+  for (const [key, arr] of groups) {
+    arr.forEach((n, i) => {
+      const jitter = hash01(n.id);
+      let ang, rad;
+      if (key === "__method") {
+        ang = (i / Math.max(1, arr.length)) * Math.PI * 2 + 0.35;
+        rad = 46 + jitter * 26;
+      } else if (key === "__note") {
+        ang = (i / Math.max(1, arr.length)) * Math.PI * 2 + 0.9;
+        rad = Math.min(W, H) * 0.42 + jitter * 36;
+      } else {
+        const m = arr.length;
+        ang = sectors[key] + (i - (m - 1) / 2) * 0.24;
+        rad = 190 + (i % 2) * 92 + jitter * 40;
+      }
+      n.x = Math.max(margin + n.r, Math.min(W - margin - n.r, cx + Math.cos(ang) * rad));
+      n.y = Math.max(margin + n.r, Math.min(H - margin - n.r, cy + Math.sin(ang) * rad));
+    });
+  }
+}
+
+function makeSimulation(items, links, options = {}) {
+  const W = options.width ?? 1000, H = options.height ?? 720;
+  const margin = options.margin ?? 52, gap = options.gap ?? 8;
+  const cx = W / 2, cy = H / 2;
+  const maxSteps = options.steps ?? 320;
+  const list = items.map((n) => ({ ...n, r: Number(n.radius) || 15 }));
+  initialPlacement(list, W, H, margin);
+  const byId = new Map(list.map((n) => [n.id, n]));
+  const st = list.map((n) => ({ ...n, vx: 0, vy: 0, ix: n.x, iy: n.y, pinned: false }));
+  const index = new Map(st.map((n, i) => [n.id, i]));
+  const edgeIdx = [];
+  for (const e of links || []) {
+    if (!index.has(e.from) || !index.has(e.to) || e.from === e.to) continue;
+    const style = edgeStyleOf(e.type);
+    edgeIdx.push({ a: index.get(e.from), b: index.get(e.to), ideal: style.ideal });
+  }
+  let alpha = 1, iterations = 0, kinetic = 0, done = false;
+
+  const clampNode = (a) => {
+    a.x = Math.max(margin + a.r, Math.min(W - margin - a.r, a.x));
+    a.y = Math.max(margin + a.r, Math.min(H - margin - a.r, a.y));
+  };
+  const collide = (passes = 1) => {
+    for (let pass = 0; pass < passes; pass++) {
+      for (let i = 0; i < st.length; i++) {
+        for (let j = i + 1; j < st.length; j++) {
+          const a = st[i], b = st[j];
+          let dx = b.x - a.x, dy = b.y - a.y;
+          let d = Math.hypot(dx, dy);
+          const minD = a.r + b.r + gap;
+          if (d >= minD) continue;
+          if (d < 0.01) { dx = hash01(a.id + b.id) - 0.5 || 0.5; dy = hash01(b.id + a.id) - 0.5 || 0.5; d = Math.hypot(dx, dy) || 1; }
+          const push = (minD - d) / 2, ux = dx / d, uy = dy / d;
+          if (!a.pinned) { a.x -= ux * push; a.y -= uy * push; }
+          if (!b.pinned) { b.x += ux * push; b.y += uy * push; }
+        }
+      }
+      for (const a of st) if (!a.pinned) clampNode(a);
+    }
+  };
+  function step() {
+    if (done) return;
+    const n = st.length;
+    const fx = new Float64Array(n), fy = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = st[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = st[j];
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d2 = dx * dx + dy * dy;
+        if (d2 < 1) { dx = (hash01(a.id + b.id) - 0.5) || 0.5; dy = (hash01(b.id + a.id) - 0.5) || 0.5; d2 = dx * dx + dy * dy; }
+        const d = Math.sqrt(d2);
+        const f = (FORCE.repulsion / d2) * alpha, ux = dx / d, uy = dy / d;
+        fx[i] -= ux * f; fy[i] -= uy * f;
+        fx[j] += ux * f; fy[j] += uy * f;
+      }
+    }
+    for (const l of edgeIdx) {
+      const a = st[l.a], b = st[l.b];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const f = FORCE.spring * (d - l.ideal) * alpha, ux = dx / d, uy = dy / d;
+      fx[l.a] += ux * f; fy[l.a] += uy * f;
+      fx[l.b] -= ux * f; fy[l.b] -= uy * f;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = st[i];
+      if (a.pinned) { a.vx = 0; a.vy = 0; continue; }
+      fx[i] += (cx - a.x) * FORCE.center * alpha + (a.ix - a.x) * FORCE.anchor * alpha;
+      fy[i] += (cy - a.y) * FORCE.center * alpha + (a.iy - a.y) * FORCE.anchor * alpha;
+      a.vx = (a.vx + fx[i]) * FORCE.damping;
+      a.vy = (a.vy + fy[i]) * FORCE.damping;
+      a.x += a.vx; a.y += a.vy;
+    }
+    collide(1);
+    iterations++;
+    kinetic = 0;
+    for (const a of st) kinetic += a.vx * a.vx + a.vy * a.vy;
+    alpha *= FORCE.decay;
+    if (iterations >= maxSteps || alpha < 0.01 || (iterations > 12 && kinetic < 0.01 * Math.max(1, n))) {
+      collide(10);
+      done = true;
+    }
+  }
+  function run() { while (!done) step(); }
+  return {
+    state: st, byId, step, run,
+    get done() { return done; },
+    get alpha() { return alpha; },
+    get iterations() { return iterations; },
+    get kinetic() { return kinetic; },
+    bounds: { W, H, margin, gap },
+  };
+}
+
 /**
- * @param {HTMLElement} container
+ * 纯函数力导向布局（确定性、可单测）：返回 { positions, iterations, kinetic, converged }。
+ * positions: { [id]: { x, y, r } }。
+ */
+export function forceLayout(items, edges, options = {}) {
+  const sim = makeSimulation(items, edges, options);
+  sim.run();
+  const positions = {};
+  for (const a of sim.state) positions[a.id] = { x: Math.round(a.x * 100) / 100, y: Math.round(a.y * 100) / 100, r: a.r };
+  return { positions, iterations: sim.iterations, kinetic: sim.kinetic, converged: sim.done };
+}
+
+/** @param {HTMLElement} container
  * @param {{nodes:Array, edges:Array, states:Object, personalNotes?:Array}} data
  * @param {{activeId?:string|null, subject?:string, stateFilter?:string, now?:Date, onSelect?:(id:string)=>void, readOnly?:boolean}} options
  */
 export function renderGraph(container, data, options = {}) {
+  container._gvLast = { data, options };
+  const mode = options.mode || graphModeOf();
+  if (mode === "free") {
+    container.classList.add("gv-free");
+    renderFreeGraph(container, data, options);
+    return;
+  }
+  container.classList.remove("gv-free");
+  if (container._gvFree?.raf) cancelAnimationFrame(container._gvFree.raf);
+  if (container._gvFree?.escCleanup) container._gvFree.escCleanup();
+  container._gvFree = null;
   const nodes = Array.isArray(data.nodes) ? data.nodes : [];
   const edges = Array.isArray(data.edges) ? data.edges : [];
   const states = data.states || {};
@@ -371,9 +548,310 @@ export function renderGraph(container, data, options = {}) {
   container.replaceChildren(svg);
 }
 
+// ---------------- 自由网络视图（T2）：Obsidian 风格力导向布局 ----------------
+function renderFreeGraph(container, data, options = {}) {
+  const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+  const edges = Array.isArray(data.edges) ? data.edges : [];
+  const states = data.states || {};
+  const notes = Array.isArray(data.personalNotes) ? data.personalNotes : [];
+  const activeId = options.activeId || null;
+  const subjectFilter = options.subject || "all";
+  const stateFilter = options.stateFilter || "all";
+  const readOnly = !!options.readOnly;
+  const now = options.now ? new Date(options.now) : new Date();
+  const onSelect = typeof options.onSelect === "function" ? options.onSelect : () => {};
+
+  const visibleSubjects = subjectFilter === "all" ? SUBJECT_ORDER : subjectFilter === "cross" ? [] : [subjectFilter];
+  const visibleOfficial = new Set();
+  for (const n of nodes) {
+    if (n.type === "method") visibleOfficial.add(n.id);
+    else if (visibleSubjects.includes(n.subject)) visibleOfficial.add(n.id);
+  }
+  const visibleNotes = subjectFilter === "cross" ? [] : notes.filter((n) => {
+    if (subjectFilter === "all") return true;
+    if (n.subject === subjectFilter) return true;
+    return (n.links || []).some((id) => visibleOfficial.has(id));
+  });
+  const allNodes = new Map();
+  for (const n of nodes) if (visibleOfficial.has(n.id)) allNodes.set(n.id, n);
+  for (const n of visibleNotes) {
+    allNodes.set("note:" + n.id, {
+      id: "note:" + n.id, noteId: n.id, type: "note", title: n.title, subject: n.subject || "cross",
+      summary: String(n.content || "").slice(0, 120), body: n.content || "", links: n.links || [], layer: "personal",
+    });
+  }
+  if (!allNodes.size) {
+    const p = document.createElement("p");
+    p.className = "gv-empty";
+    p.textContent = t("gv.empty");
+    container.replaceChildren(p);
+    return;
+  }
+
+  const stateOf = (id) => {
+    const n = allNodes.get(id);
+    if (!n) return "unseen";
+    if (n.type === "method") return "method";
+    if (n.type === "note") return "personal";
+    return states[id]?.state || "unseen";
+  };
+  const stateName = (id, st) => {
+    if (STATE_KEYS.has(st)) return t(`state.${st}`);
+    return states[id]?.label || st;
+  };
+  const stateShort = (st) => {
+    if (!STATE_KEYS.has(st)) return st;
+    const k = `state.short.${st}`;
+    const v = t(k);
+    return v === k ? t(`state.${st}`) : v;
+  };
+  const matchesFilter = (id) => {
+    if (stateFilter === "all") return true;
+    const st = stateOf(id);
+    if (stateFilter === "attention") return ["misconception", "insufficient", "emerging"].includes(st);
+    if (stateFilter === "mastered") return ["secure", "transfer"].includes(st);
+    if (stateFilter === "due") {
+      const s = states[id];
+      if (st === "misconception") return true;
+      return !!(s?.dueAt && new Date(s.dueAt) <= now);
+    }
+    return true;
+  };
+
+  const renderedEdges = edges.filter((e) => allNodes.has(e.from) && allNodes.has(e.to));
+  const neighbors = new Map();
+  for (const e of renderedEdges) {
+    if (!neighbors.has(e.from)) neighbors.set(e.from, new Set());
+    if (!neighbors.has(e.to)) neighbors.set(e.to, new Set());
+    neighbors.get(e.from).add(e.to);
+    neighbors.get(e.to).add(e.from);
+  }
+  const items = [...allNodes.values()].map((n) => ({ id: n.id, type: n.type, subject: n.subject || "cross", radius: nodeRadiusOf(n, states[n.id]) }));
+  const narrow = typeof matchMedia === "function" && matchMedia("(max-width: 768px)").matches;
+  const W = narrow ? 680 : 1000, H = narrow ? 820 : 720;
+  const sig = `${W}x${H}|` + items.map((n) => n.id).sort().join("|") + "::" + renderedEdges.map((e) => e.id || `${e.from}->${e.to}:${e.type}`).sort().join("|");
+  const forceRelayout = !!(options.forceRelayout || container._gvRelayout);
+  container._gvRelayout = false;
+  const old = container._gvFree;
+  const reuse = !!(old && old.sig === sig && !forceRelayout);
+  if (old?.raf) cancelAnimationFrame(old.raf);
+  if (old?.escCleanup) old.escCleanup();
+  const pinned = reuse ? old.pinned : new Set();
+  let localRoot = reuse ? old.localRoot : null;
+  let hoverId = null;
+  let suppressClick = false;
+
+  if (!container.classList.contains("zoomable")) bindGraphZoom(container);
+
+  const svg = el("svg", {
+    viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img",
+    "aria-label": t("gv.freeAria"), class: readOnly ? "gv-svg gv-free-svg gv-readonly" : "gv-svg gv-free-svg",
+    preserveAspectRatio: "xMidYMid meet",
+  });
+  svg.append(txt("title", {}, t("gv.freeAria")));
+  svg.append(txt("desc", {}, t("gv.freeDesc")));
+  const defs = el("defs");
+  const marker = el("marker", { id: "gv-farrow", viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" });
+  marker.append(el("path", { d: "M2 1L8 5L2 9", fill: "none", stroke: "context-stroke", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  defs.append(marker);
+  svg.append(defs);
+  const edgeLayer = el("g", { class: "gv-fedges" });
+  const nodeLayer = el("g", { class: "gv-fnodes" });
+  svg.append(edgeLayer, nodeLayer);
+
+  let positions;
+  let sim = null;
+  if (reuse) {
+    positions = old.pos;
+    for (const n of items) if (!positions[n.id]) positions[n.id] = { x: W / 2, y: H / 2, r: n.radius };
+  } else {
+    sim = makeSimulation(items, renderedEdges, { width: W, height: H });
+    positions = {};
+    for (const a of sim.state) positions[a.id] = { x: a.x, y: a.y, r: a.r };
+  }
+  const cache = { sig, pos: positions, pinned, localRoot, hoverId: null, raf: 0, escCleanup: null };
+  container._gvFree = cache;
+
+  const edgeEls = new Map();
+  for (const e of renderedEdges) {
+    const style = edgeStyleOf(e.type);
+    const key = e.id || `${e.from}->${e.to}:${e.type}`;
+    const path = el("path", { d: "", class: `gv-fedge gv-fedge-${style.cls}`, "data-edge": key, "marker-end": style.arrow ? "url(#gv-farrow)" : undefined });
+    if (e.rationale) path.append(txt("title", {}, e.rationale));
+    edgeLayer.append(path);
+    edgeEls.set(key, { el: path, e });
+  }
+
+  const dimByFilter = new Set();
+  for (const id of allNodes.keys()) if (!matchesFilter(id)) dimByFilter.add(id);
+
+  function edgeD(e) {
+    const a = positions[e.from], b = positions[e.to];
+    if (!a || !b) return "";
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.01) return `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} L ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+    const ux = dx / d, uy = dy / d;
+    const ra = (positions[e.from]?.r ?? 15) + 2, rb = (positions[e.to]?.r ?? 15) + 2;
+    const sx = a.x + ux * ra, sy = a.y + uy * ra, ex = b.x - ux * rb, ey = b.y - uy * rb;
+    return `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+  }
+
+  const nodeEls = new Map();
+  for (const n of allNodes.values()) {
+    const p = positions[n.id];
+    if (!p) continue;
+    const st = stateOf(n.id);
+    const stLabel = st === "method" ? t("gv.methodState") : st === "personal" ? t("gv.personalState") : stateName(n.id, st);
+    const cls = ["gv-fnode", `gv-fnode-${n.type}`, `gv-fstate-${st}`];
+    if (n.type === "misconception") cls.push("gv-fmis");
+    if (activeId === n.id) cls.push("active");
+    const attrs = { class: cls.join(" "), "data-node-id": n.id, "aria-label": t("gv.nodeAria", typeLabel(n.type), n.title, stLabel), transform: `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})` };
+    if (!readOnly) { attrs.tabindex = "0"; attrs.role = "button"; }
+    const g = el("g", attrs);
+    g.append(el("circle", { class: "gv-fcircle", r: p.r }));
+    const label = txt("text", { class: "gv-flabel", y: p.r + 15, "text-anchor": "middle" }, truncate(n.title, 13));
+    g.append(label);
+    if (n.summary) g.append(txt("title", {}, `${n.title}\n${n.summary}`));
+    nodeLayer.append(g);
+    nodeEls.set(n.id, { el: g, n, label, r: p.r });
+  }
+
+  function applyHighlight() {
+    const focus = hoverId || localRoot || activeId;
+    const near = focus ? new Set([focus, ...(neighbors.get(focus) || [])]) : null;
+    for (const [id, { el: g }] of nodeEls) {
+      const dim = dimByFilter.has(id) || (near && !near.has(id));
+      g.classList.toggle("gv-fdim", !!dim);
+      g.classList.toggle("active", id === activeId);
+      g.classList.toggle("gv-flocal", !!localRoot && id === localRoot);
+    }
+    for (const [, { el: path, e }] of edgeEls) {
+      const touches = !!focus && (e.from === focus || e.to === focus);
+      const dim = dimByFilter.has(e.from) || dimByFilter.has(e.to) || (!!focus && !touches);
+      path.classList.toggle("gv-fedge-active", touches);
+      path.classList.toggle("gv-fedge-dim", dim);
+    }
+  }
+  function drawPositions() {
+    for (const [id, { el: g, label }] of nodeEls) {
+      const p = positions[id];
+      if (!p) continue;
+      g.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
+      label.setAttribute("y", String((p.r ?? 15) + 15));
+    }
+    for (const [, { el: path, e }] of edgeEls) path.setAttribute("d", edgeD(e));
+  }
+
+  let clickTimer = null;
+  const toggleLocal = (id) => {
+    localRoot = localRoot === id ? null : id;
+    cache.localRoot = localRoot;
+    applyHighlight();
+  };
+  const startDrag = (ev, id) => {
+    if (readOnly) return;
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    ev.stopPropagation();
+    const p = positions[id];
+    if (!p) return;
+    const g = ev.currentTarget;
+    const rect = svg.getBoundingClientRect();
+    const k = rect.width ? W / rect.width : 1;
+    const drag = { sx: ev.clientX, sy: ev.clientY, ox: p.x, oy: p.y, moved: false };
+    try { g.setPointerCapture(ev.pointerId); } catch {}
+    const move = (e2) => {
+      const dx = (e2.clientX - drag.sx) * k, dy = (e2.clientY - drag.sy) * k;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+      if (!drag.moved) return;
+      p.x = Math.max(20, Math.min(W - 20, drag.ox + dx));
+      p.y = Math.max(20, Math.min(H - 20, drag.oy + dy));
+      pinned.add(id);
+      const s = sim?.byId.get(id);
+      if (s) { s.x = p.x; s.y = p.y; s.pinned = true; }
+      drawPositions();
+    };
+    const up = () => {
+      try { g.releasePointerCapture(ev.pointerId); } catch {}
+      g.removeEventListener("pointermove", move);
+      g.removeEventListener("pointerup", up);
+      g.removeEventListener("pointercancel", up);
+      if (drag.moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 140); }
+    };
+    g.addEventListener("pointermove", move);
+    g.addEventListener("pointerup", up);
+    g.addEventListener("pointercancel", up);
+  };
+
+  for (const [id, { el: g }] of nodeEls) {
+    g.addEventListener("pointerenter", () => { hoverId = id; applyHighlight(); });
+    g.addEventListener("pointerleave", () => { if (hoverId === id) { hoverId = null; applyHighlight(); } });
+    if (!readOnly) {
+      g.addEventListener("pointerdown", (ev) => startDrag(ev, id));
+      g.addEventListener("focus", () => { hoverId = id; applyHighlight(); });
+      g.addEventListener("blur", () => { if (hoverId === id) { hoverId = null; applyHighlight(); } });
+      g.addEventListener("click", (ev) => {
+        if (suppressClick) return;
+        ev.stopPropagation();
+        if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; return; }
+        clickTimer = setTimeout(() => { clickTimer = null; onSelect(id); }, 230);
+      });
+      g.addEventListener("dblclick", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+        toggleLocal(id);
+      });
+      g.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onSelect(id); }
+      });
+    }
+  }
+
+  const onKey = (ev) => {
+    if (ev.key !== "Escape" || !localRoot) return;
+    if (document.querySelector("dialog[open]")) return;
+    if (document.querySelector("#nodeDrawer:not(.hidden)")) return;
+    localRoot = null;
+    cache.localRoot = null;
+    applyHighlight();
+  };
+  document.addEventListener("keydown", onKey);
+  cache.escCleanup = () => document.removeEventListener("keydown", onKey);
+
+  const hint = document.createElement("p");
+  hint.className = "gv-free-hint";
+  hint.textContent = t("gv.freeHint");
+  container.replaceChildren(hint, svg);
+  applyHighlight();
+  syncGraphModeUI();
+
+  if (reuse) { drawPositions(); return; }
+  const eink = typeof document !== "undefined" && document.body.classList.contains("eink");
+  const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (eink || reduce || options.instant) {
+    sim.run();
+    for (const a of sim.state) positions[a.id] = { x: a.x, y: a.y, r: a.r };
+    drawPositions();
+    applyHighlight();
+    return;
+  }
+  drawPositions();
+  let frames = 0;
+  const tick = () => {
+    if (container._gvFree !== cache) return;
+    for (let k = 0; k < 3 && !sim.done; k++) sim.step();
+    for (const a of sim.state) positions[a.id] = { x: a.x, y: a.y, r: a.r };
+    drawPositions();
+    if (!sim.done && frames++ < 600) cache.raf = requestAnimationFrame(tick);
+    else { cache.raf = 0; applyHighlight(); }
+  };
+  cache.raf = requestAnimationFrame(tick);
+}
+
 /**
  * 图谱缩放 / 平移（Pointer Events，零依赖）。
- * - 单指/鼠标拖动平移；双指捏合缩放（以两指中点为锚）；Ctrl+滚轮（触控板捏合）缩放。
+ * - 单指/鼠标拖动平移；双指捏合缩放（以两指中点为锚）；Ctrl+滚轮（触控板捏合）缩放；自由网络视图下普通滚轮也缩放。
  * - CSS 容器设置 touch-action: pan-y：单指竖向仍是页面滚动，双指才进入缩放。
  * - 拖动结束后吞掉紧随其后的 click，避免误触节点。
  * @param {HTMLElement} container
@@ -398,6 +876,7 @@ export function bindGraphZoom(container, options = {}) {
       svg.style.transformOrigin = "0 0";
       svg.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
     }
+    container.classList.toggle("gv-labels-hidden", state.scale < 0.72);
     if (typeof options.onChange === "function") options.onChange({ ...state });
   };
   const reset = () => { state.scale = 1; state.x = 0; state.y = 0; apply(); };
@@ -422,6 +901,7 @@ export function bindGraphZoom(container, options = {}) {
   container.addEventListener("pointerdown", (ev) => {
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     if (!svgOf()) return;
+    if (ev.target && typeof ev.target.closest === "function" && ev.target.closest(".gv-fnode")) return;   // 自由网络：拖节点 = 钉住该点，不平移画布
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pointers.size === 1) {
       gesture = { type: "pan", startX: ev.clientX, startY: ev.clientY, baseX: state.x, baseY: state.y, moved: false };
@@ -478,12 +958,14 @@ export function bindGraphZoom(container, options = {}) {
     if (suppressClick) { ev.stopPropagation(); ev.preventDefault(); suppressClick = false; }
   }, true);
   container.addEventListener("wheel", (ev) => {
-    if (!ev.ctrlKey) return;
+    if (!ev.ctrlKey && !container.classList.contains("gv-free")) return;
     ev.preventDefault();
     zoomAt(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * 0.0025));
   }, { passive: false });
 
-  return { reset, zoomBy, zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(0.8), get state() { return { ...state }; }, apply };
+  const api = { reset, zoomBy, zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(0.8), get state() { return { ...state }; }, apply };
+  container._gvZoom = api;
+  return api;
 }
 
 export function subjectLabel(s) {
@@ -495,4 +977,87 @@ export function typeLabel(type) {
   const k = `gv.type.${type}`;
   const v = t(k);
   return v === k ? type : v;
+}
+
+// ---------------- 视图切换：教学视图（默认）/ 自由网络，选择记在 localStorage ----------------
+const GRAPH_MODE_KEY = "dyna.graphMode";
+
+export function graphModeOf() {
+  try {
+    if (typeof location !== "undefined") {
+      const forced = new URLSearchParams(location.search).get("graph");
+      if (forced === "free" || forced === "teaching") return forced;
+    }
+    return localStorage.getItem(GRAPH_MODE_KEY) === "free" ? "free" : "teaching";
+  } catch { return "teaching"; }
+}
+
+export function syncGraphModeUI() {
+  if (typeof document === "undefined") return;
+  const mode = graphModeOf();
+  document.querySelectorAll("[data-graph-mode]").forEach((btn) => {
+    const on = btn.dataset.graphMode === mode;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+  document.querySelectorAll("[data-graph-relayout], #btnRelayout").forEach((btn) => { btn.hidden = mode !== "free"; });
+  const narrow = typeof matchMedia === "function" && matchMedia("(max-width: 768px)").matches;
+  document.querySelectorAll(".graph-canvas").forEach((c) => {
+    c.classList.toggle("gv-free", mode === "free");
+    if (c.id === "graphCanvas") {
+      const panel = c.closest(".map-panel");
+      if (panel) {
+        panel.classList.toggle("graph-open", narrow && mode === "free");
+        panel.classList.toggle("gv-free-panel", mode === "free");
+      }
+    }
+  });
+}
+
+function setGraphMode(mode) {
+  const next = mode === "free" ? "free" : "teaching";
+  try { localStorage.setItem(GRAPH_MODE_KEY, next); } catch {}
+  syncGraphModeUI();
+  if (typeof document === "undefined") return;
+  for (const container of document.querySelectorAll(".graph-canvas")) {
+    const last = container._gvLast;
+    if (!last) continue;
+    if (next === "teaching" && container._gvFree) {
+      if (container._gvFree.raf) cancelAnimationFrame(container._gvFree.raf);
+      if (container._gvFree.escCleanup) container._gvFree.escCleanup();
+      container._gvFree = null;
+    }
+    renderGraph(container, last.data, last.options);
+    container._gvZoom?.reset();
+  }
+}
+
+function initGraphModeControls() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll("[data-graph-mode]").forEach((btn) => {
+    if (btn._gvBound) return;
+    btn._gvBound = true;
+    btn.addEventListener("click", () => setGraphMode(btn.dataset.graphMode));
+  });
+  document.querySelectorAll("[data-graph-relayout], #btnRelayout").forEach((btn) => {
+    if (btn._gvBound) return;
+    btn._gvBound = true;
+    btn.addEventListener("click", () => {
+      const scope = btn.closest(".panel") || document;
+      const container = scope.querySelector(".graph-canvas");
+      if (!container || !container._gvLast) return;
+      if (container._gvFree?.raf) cancelAnimationFrame(container._gvFree.raf);
+      if (container._gvFree?.escCleanup) container._gvFree.escCleanup();
+      container._gvFree = null;
+      container._gvRelayout = true;
+      renderGraph(container, container._gvLast.data, container._gvLast.options);
+      container._gvZoom?.reset();
+    });
+  });
+  syncGraphModeUI();
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initGraphModeControls);
+  else initGraphModeControls();
 }

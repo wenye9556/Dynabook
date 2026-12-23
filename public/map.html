@@ -72,7 +72,12 @@
         </div>
       </div>
       <div class="graph-tools">
-        <button id="btnGraphToggle" class="btn small graph-toggle" type="button" aria-expanded="false" data-i18n="map.graphToggleShow">查看图谱</button>
+        <button id="btnGraphToggle" class="btn small" type="button" hidden aria-hidden="true" tabindex="-1">查看图谱</button>
+        <div class="segmented graph-mode" id="graphModeSwitch" role="group" aria-label="图谱视图切换" data-i18n-aria="map.graphModeAria">
+          <button type="button" data-graph-mode="teaching" class="active" aria-pressed="true" data-i18n="map.viewTeaching">教学视图</button>
+          <button type="button" data-graph-mode="free" aria-pressed="false" data-i18n="map.viewFree">自由网络</button>
+        </div>
+        <button id="btnRelayout" class="btn small" type="button" hidden data-i18n="map.relayout">重排</button>
         <div class="zoom-controls" id="zoomControls" role="group" aria-label="图谱缩放" data-i18n-aria="map.zoomAria">
           <button id="btnZoomOut" class="btn small" type="button" aria-label="缩小" data-i18n-aria="map.zoomOut">−</button>
           <button id="btnZoomReset" class="btn small" type="button" data-i18n="map.zoomReset">重置缩放</button>
@@ -94,6 +99,10 @@
         <span class="legend-item"><span class="swatch sw-transfer"></span><span data-i18n="legend.transfer">可迁移</span></span>
         <span class="legend-item"><span class="swatch sw-misconception"></span><span data-i18n="legend.misconception">有误解待修复</span></span>
         <span class="legend-item"><span class="swatch sw-note"></span><span data-i18n="legend.note">我的笔记</span></span>
+        <span class="legend-item"><span class="edge-swatch edge-prereq"></span><span data-i18n="legend.edgePrereq">先修</span></span>
+        <span class="legend-item"><span class="edge-swatch edge-confusable"></span><span data-i18n="legend.edgeConfusable">易混</span></span>
+        <span class="legend-item"><span class="edge-swatch edge-cross"></span><span data-i18n="legend.edgeCross">跨学科</span></span>
+        <span class="legend-item"><span class="edge-swatch edge-targets"></span><span data-i18n="legend.edgeTargets">目标</span></span>
       </div>
     </div>
 
