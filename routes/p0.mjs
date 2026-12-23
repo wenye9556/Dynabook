@@ -10,6 +10,8 @@ import {
 import { importAssignmentPack, recordReview } from "../lib/assignments.mjs";
 import { exportReportData } from "../lib/report.mjs";
 import { listMasteryHistory } from "../lib/mastery-history.mjs";
+import { runDiagnose } from "../lib/agent-diagnose.mjs";
+import { loadConfig, hasCredentials, isMock } from "../lib/store.mjs";
 import { PACKAGE_MAX_BYTES } from "../public/p0-validate.js";
 
 export async function handleP0(req, res, url, p, m) {
@@ -62,6 +64,24 @@ export async function handleP0(req, res, url, p, m) {
     const body = bodyObject(await readBody(req, PACKAGE_MAX_BYTES));
     const result = importAssignmentPack(body);
     sendJson(res, 200, { ok: true, imported: result.imported, skipped: result.skipped });
+    return true;
+  }
+  // ---------- 学情诊断（第四轮 T3）：状态机在 lib/agent-diagnose.mjs，这里只读参数、传配置、发结果 ----------
+  if (p === "/api/agent/diagnose" && m === "POST") {
+    const body = bodyObject(await readBody(req, 64 * 1024));
+    const cfg = loadConfig();
+    const ac = new AbortController();
+    res.on("close", () => { if (!res.writableEnded) ac.abort(); });   // 下游断开就不再等模型
+    try {
+      // 语言跟随界面：前端把它当前的语言传上来（界面语言可以与配置里的不同），没传就用配置里的
+      const lang = body.lang === "en" || body.lang === "zh" ? body.lang : cfg.lang;
+      const result = await runDiagnose({ days: body.days, lang, cfg, mock: isMock(), hasKey: hasCredentials(cfg), signal: ac.signal });
+      sendJson(res, 200, result);
+    } catch (e) {
+      if (res.destroyed) return true;
+      if (e.detail) console.warn("[diagnose]", e.reason || "failed", e.detail?.message || e.detail);   // 原始报错只进控制台
+      sendJson(res, e.status || 500, { ok: false, reason: e.reason || "failed", error: e.message, step: e.step || null, steps: e.steps || [], stepCount: (e.steps || []).length });
+    }
     return true;
   }
   if (p === "/api/export/report" && m === "GET") {

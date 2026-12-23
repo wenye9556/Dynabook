@@ -32,6 +32,7 @@
         <button id="btnExport" class="btn primary" type="button"><span data-i18n="map.btnExport">导出学习包</span> <span class="arrow">↓</span></button>
         <button id="btnImportAssignment" class="btn" type="button"><span data-i18n="map.btnImportAssignment">导入老师任务</span> <span class="arrow">↑</span></button>
         <button id="btnNewNote" class="btn" type="button" data-i18n="map.btnNewNote">写一条笔记</button>
+        <button id="btnDiagnose" class="btn diag-btn" type="button" data-i18n="diag.btn">帮我看看这周卡在哪</button>
         <input id="fileAssignment" type="file" accept=".json,application/json" hidden>
       </div>
     </div>
@@ -42,6 +43,9 @@
       <path d="M20 92 C52 84, 96 92, 138 84" stroke-dasharray="4 6" />
     </svg>
   </section>
+
+  <!-- 学情诊断卡：点「帮我看看这周卡在哪」后出现，内容全部由 map.js 渲染；平时隐藏，不占布局 -->
+  <section id="diagPanel" class="panel diag-panel hidden" aria-live="polite" aria-labelledby="diagTitle" tabindex="-1"></section>
 
   <div class="segmented view-tabs" id="viewSwitch" role="group" aria-label="视图切换" data-i18n-aria="map.viewAria">
     <button type="button" data-view="map" class="active" aria-pressed="true" data-i18n="map.viewMap">知识地图</button>

@@ -5,7 +5,7 @@ import {
   stateChip, sourceText, outcomeText, initEink, openDialog, closeDialog, scorePercent,
 } from "./p0-ui.js";
 import { validateAssignmentPack, PACKAGE_MAX_BYTES } from "./p0-validate.js";
-import { t, resolveLangFromConfig, applyI18n, switchLang } from "./i18n-p0.js";
+import { t, getLang, resolveLangFromConfig, applyI18n, switchLang } from "./i18n-p0.js";
 import { renderTimeline } from "./timeline-view.js";
 
 const $ = (id) => document.getElementById(id);
@@ -553,6 +553,261 @@ async function submitReview(ev) {
   }
 }
 
+// ---------------- 学情诊断（AI 同桌） ----------------
+// 点按钮 → 请服务端跑一遍诊断（汇总记录 → 诊断 → 逐条核对依据 → 排复习顺序）→ 在首屏下方画一张卡。
+// 卡片只展示：点了「加入任务清单」，才把服务端给的任务包交给现有的任务导入接口；「仅保留本次报告」什么都不动。
+// 失败时服务端回 { ok:false, reason, error }，这里按 reason 挑学习者语言的中英文案，原始报错只进 console。
+const DIAG_DAYS = 7;
+const DIAG_CLIENT_TIMEOUT_MS = 75000;
+const DIAG_ERR_KEY = { noKey: "diag.errNoKey", timeout: "diag.errTimeout", failed: "diag.errFailed" };
+const diagOpenEvidence = new Set();   // 展开着的证据块（按知识点记），重画卡片时保持展开
+let diag = { status: "idle", result: null, error: null, added: false, kept: false };
+let diagTicker = null;
+let diagAbort = null;
+let diagRun = 0;
+
+function diagHead(title, demo) {
+  return h("div", { class: "diag-head" },
+    h("div", { class: "diag-head-text" },
+      h("p", { class: "eyebrow" }, t("diag.eyebrow")),
+      h("h2", { class: "diag-title", id: "diagTitle" }, title),
+      demo ? h("span", { class: "mini-tag diag-demo-tag" }, t("diag.demoTag")) : null,
+    ),
+    h("button", { class: "icon-btn", type: "button", "aria-label": t("diag.close"), title: t("diag.close"), onclick: closeDiag }, "×"),
+  );
+}
+
+async function requestDiagnose() {
+  const ac = new AbortController();
+  diagAbort = ac;
+  const timer = setTimeout(() => ac.abort(new DOMException("timeout", "TimeoutError")), DIAG_CLIENT_TIMEOUT_MS);
+  try {
+    const res = await fetch("/api/agent/diagnose", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days: DIAG_DAYS, lang: getLang() }), signal: ac.signal,
+    });
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (!res.ok || !data || data.ok !== true) {
+      console.warn("[diagnose]", res.status, data?.reason || "", data?.error || "");
+      const e = new Error(data?.error || "diagnose failed");
+      e.reason = data?.reason || "failed";
+      throw e;
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+    if (diagAbort === ac) diagAbort = null;
+  }
+}
+
+function stopDiagTicker() {
+  if (diagTicker) { clearInterval(diagTicker); diagTicker = null; }
+}
+
+async function startDiagnose() {
+  if (diag.status === "loading") return;
+  const run = ++diagRun;
+  const btn = $("btnDiagnose");
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  diagOpenEvidence.clear();
+  diag = { status: "loading", result: null, error: null, added: false, kept: false };
+  renderDiag();
+  diagPanel().focus({ preventScroll: true });
+  diagPanel().scrollIntoView({ block: "start", behavior: prefersMotion() ? "smooth" : "auto" });
+  try {
+    const result = await requestDiagnose();
+    if (run !== diagRun) return;
+    diag = { status: "done", result, error: null, added: false, kept: false };
+  } catch (e) {
+    if (run !== diagRun) return;
+    console.warn("[diagnose] failed:", e?.name || "", e?.reason || "", e?.message || "");
+    const reason = e?.name === "TimeoutError" ? "timeout" : (typeof e?.reason === "string" && e.reason in DIAG_ERR_KEY ? e.reason : "failed");
+    diag = { status: "error", result: null, error: { reason }, added: false, kept: false };
+  } finally {
+    // 只有最新的一次诊断才收尾：中途收起（或收起后又点了一次）时，按钮与计时器已由 closeDiag / 新一次诊断接管
+    if (run === diagRun) {
+      stopDiagTicker();
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      renderDiag();
+    }
+  }
+}
+
+function prefersMotion() {
+  return !eink.on && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+}
+
+function closeDiag() {
+  diagRun++;
+  stopDiagTicker();
+  diagAbort?.abort();
+  diagAbort = null;
+  diag = { status: "idle", result: null, error: null, added: false, kept: false };
+  const btn = $("btnDiagnose");
+  btn.disabled = false;
+  btn.removeAttribute("aria-busy");
+  renderDiag();
+}
+
+function diagPanel() { return $("diagPanel"); }
+
+function renderDiag() {
+  const panel = diagPanel();
+  if (!panel) return;
+  if (diag.status === "idle") { panel.classList.add("hidden"); panel.replaceChildren(); return; }
+  panel.classList.remove("hidden");
+  const title = t("diag.title", DIAG_DAYS);
+  if (diag.status === "loading") panel.replaceChildren(diagHead(t("diag.loading", DIAG_DAYS)), diagLoadingBody());
+  // 没 Key 时重试没有意义（先去设置或看演示），所以只有超时 / 没能完成才给「再试一次」
+  else if (diag.status === "error") panel.replaceChildren(diagHead(title), diagStateBody(t(DIAG_ERR_KEY[diag.error?.reason] || DIAG_ERR_KEY.failed), diag.error?.reason !== "noKey"));
+  else if (diag.result?.empty) panel.replaceChildren(diagHead(title), diagStateBody(t("diag.empty", DIAG_DAYS), false));
+  else panel.replaceChildren(diagHead(title, diag.result.demo), diagResultBody(diag.result));
+}
+
+function diagLoadingBody() {
+  const elapsed = eink.on ? null : h("span", { class: "diag-elapsed" }, t("diag.elapsed", 0));
+  if (elapsed) {
+    const started = Date.now();
+    diagTicker = setInterval(() => { elapsed.textContent = t("diag.elapsed", Math.round((Date.now() - started) / 1000)); }, 1000);
+  }
+  return h("div", { class: "diag-progress" },
+    h("span", { class: "diag-pulse", "aria-hidden": "true" }),
+    h("div", {},
+      h("p", { class: "diag-progress-text" }, t("diag.loadingSteps")),
+      h("p", { class: "diag-progress-wait" }, t("diag.loadingWait"), " ", elapsed),
+    ),
+  );
+}
+
+// 失败态 / 空态：一句话 + 下一步（失败可重试；没 Key 时重试没有意义，只给关闭）
+function diagStateBody(text, retry) {
+  return h("div", { class: "diag-state" },
+    h("p", { class: "diag-state-text" }, text),
+    h("div", { class: "diag-actions" },
+      retry ? h("button", { class: "btn primary", type: "button", onclick: startDiagnose }, t("diag.retry")) : null,
+      h("button", { class: "btn", type: "button", onclick: closeDiag }, t("common.close")),
+    ),
+  );
+}
+
+function diagNodeButton(conceptId, title) {
+  return h("button", { class: "diag-node", type: "button", onclick: () => handleSelect(conceptId) }, title);
+}
+
+// 证据引用：默认收起，点开看原文（复用节点抽屉里的 evidenceItem）；待确认的建议原样标「待确认」，不提供确认按钮（去节点里确认）
+function diagEvidenceBlock(entry) {
+  const evs = entry.evidence || [];
+  const key = entry.conceptId;
+  const details = h("details", { class: "diag-evidence", open: diagOpenEvidence.has(key) },
+    h("summary", {},
+      h("span", {}, t("diag.evidenceCount", evs.length)),
+      entry.suggestedCount > 0 ? h("span", { class: "diag-ev-mixed" }, t("diag.evidenceMixed", entry.confirmedCount, entry.suggestedCount)) : null,
+    ),
+    entry.onlyPending ? h("p", { class: "diag-only-pending" }, t("diag.onlyPending")) : null,
+    h("div", { class: "evidence-list" }, ...evs.map((e) => evidenceItem(e, { allowConfirm: false }))),
+  );
+  details.addEventListener("toggle", () => { if (details.open) diagOpenEvidence.add(key); else diagOpenEvidence.delete(key); });
+  return details;
+}
+
+function diagWeakItem(w, n) {
+  return h("li", { class: "diag-item diag-weak-item" },
+    h("div", { class: "diag-item-top" },
+      h("span", { class: "diag-num", "aria-hidden": "true" }, String(n)),
+      diagNodeButton(w.conceptId, w.title),
+      h("span", { class: `chip diag-sev diag-sev-${w.severity}` }, t(`diag.severity.${w.severity}`)),
+    ),
+    h("p", { class: "diag-reason" }, w.reason),
+    diagEvidenceBlock(w),
+  );
+}
+
+function diagMisItem(m) {
+  const label = m.title.replace(/^误解：/, "");
+  return h("li", { class: `diag-item diag-mis-item diag-misstate-${m.status}` },
+    h("div", { class: "diag-item-top" },
+      h("span", { class: "diag-mis-mark", "aria-hidden": "true" }, "!"),
+      diagNodeButton(m.conceptId, label),
+      h("span", { class: `chip diag-mis-chip diag-mis-${m.status}` }, t(`diag.mis.${m.status}`)),
+    ),
+    h("p", { class: "diag-reason" }, m.reason),
+    diagEvidenceBlock(m),
+  );
+}
+
+function diagSeqItem(s, n) {
+  return h("li", { class: "diag-item diag-seq-item" },
+    h("div", { class: "diag-item-top" },
+      h("span", { class: "diag-num", "aria-hidden": "true" }, String(n)),
+      h("span", { class: "diag-seq-title" }, s.title),
+      h("span", { class: "chip plain" }, TASK_LABELS[s.taskType] || t("review.taskFallback")),
+    ),
+    h("p", { class: "diag-seq-prompt" }, s.prompt),
+    s.successCriteria ? h("p", { class: "diag-seq-criteria" }, t("review.successCriteria", s.successCriteria)) : null,
+    s.why ? h("p", { class: "diag-seq-why" }, s.why) : null,
+    h("button", { class: "link-btn diag-view-node", type: "button", onclick: () => handleSelect(s.conceptId) }, t("diag.viewNode")),
+  );
+}
+
+function diagResultBody(r) {
+  const weak = r.weakPoints || [], mis = r.misconceptions || [], seq = r.reviewSequence || [];
+  return h("div", { class: "diag-body" },
+    r.summary ? h("p", { class: "diag-overview" }, r.summary) : null,
+    h("div", { class: "diag-grid" },
+      h("div", { class: "diag-col" },
+        h("p", { class: "section-title" }, t("diag.weakTitle")),
+        weak.length ? h("ol", { class: "diag-list" }, ...weak.map((w, i) => diagWeakItem(w, i + 1))) : h("div", { class: "empty" }, t("diag.weakEmpty")),
+        mis.length ? h("p", { class: "section-title diag-sub-title" }, t("diag.misTitle")) : null,
+        mis.length ? h("ul", { class: "diag-list diag-mis-list" }, ...mis.map(diagMisItem)) : null,
+      ),
+      h("div", { class: "diag-col" },
+        h("p", { class: "section-title" }, t("diag.seqTitle")),
+        seq.length ? h("ol", { class: "diag-list" }, ...seq.map((s, i) => diagSeqItem(s, i + 1))) : h("div", { class: "empty" }, t("diag.seqEmpty")),
+      ),
+    ),
+    h("div", { class: "diag-foot" },
+      r.filtered > 0 ? h("p", { class: "diag-filtered" }, t("diag.filtered", r.filtered)) : null,
+      h("p", { class: "diag-note" }, t("diag.note")),
+      h("div", { class: "diag-actions" }, ...diagActions(r)),
+    ),
+  );
+}
+
+function diagActions(r) {
+  if (diag.added) return [h("span", { class: "diag-done" }, t("diag.addedLabel"))];
+  if (diag.kept) return [h("span", { class: "diag-done" }, t("diag.kept"))];
+  return [
+    r.assignmentPack ? h("button", { class: "btn primary", type: "button", onclick: addDiagTasks }, t("diag.add")) : null,
+    r.assignmentPack ? h("button", { class: "btn", type: "button", onclick: keepDiagReport }, t("diag.keep")) : null,
+  ];
+}
+
+function keepDiagReport() {
+  diag.kept = true;
+  renderDiag();
+}
+
+// 把任务包交给现有的任务导入接口：校验、去重、保存都在那边；这里只负责刷新地图与提示
+async function addDiagTasks(ev) {
+  const pack = diag.result?.assignmentPack;
+  if (!pack) return;
+  const btn = ev?.currentTarget;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api("/api/assignments/import", { method: "POST", body: pack });
+    diag.added = true;
+    toast(t("diag.added", res.imported, res.skipped || 0), "ok", 4600);
+    await loadGraph({ silent: true });
+    renderDiag();
+  } catch (e) {
+    console.warn("[diagnose] add tasks failed:", e?.status || "", e?.message || "");
+    toast(t("diag.addFailed"), "error", 4200);
+    if (btn) btn.disabled = false;
+  }
+}
+
 // ---------------- 导出 / 导入 ----------------
 async function exportReport() {
   const btn = $("btnExport");
@@ -684,6 +939,7 @@ $("fileAssignment").addEventListener("change", async (e) => {
   e.target.value = "";
 });
 $("btnNewNote").addEventListener("click", () => openNoteDialog());
+$("btnDiagnose").addEventListener("click", startDiagnose);
 $("noteForm").addEventListener("submit", submitNote);
 $("noteCancel").addEventListener("click", () => closeDialog(noteDialog));
 $("noteClose").addEventListener("click", () => closeDialog(noteDialog));

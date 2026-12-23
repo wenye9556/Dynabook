@@ -270,3 +270,82 @@ body.eink .tl-point-hit { fill: transparent; }
 body.eink .tl-dot-mastered .tl-point-dot { stroke: var(--black); stroke-width: 2; }
 body.eink .tl-grid { stroke: var(--black); }
 body.eink .tl-axis, body.eink .tl-tip, body.eink .tl-note { fill: var(--black); color: var(--black); }
+
+/* ---------- 学情诊断卡（AI 同桌；逻辑在 map.js 的 startDiagnose 一节） ---------- */
+/* 按钮：虚线描边，和实线的普通按钮区分开；墨水屏下随变量变黑白 */
+.diag-btn { border-style: dashed; border-color: var(--accent); color: var(--accent); background: var(--paper); }
+.diag-btn:hover { border-color: var(--ink); color: var(--ink); }
+.diag-btn[aria-busy="true"] { border-style: solid; opacity: .6; cursor: progress; }
+.diag-panel { margin: 0 0 18px; padding: 20px 22px 18px; scroll-margin-top: 78px; border-color: var(--chip-transfer-line); }
+.diag-panel:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring-strong); }
+.diag-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.diag-head-text { min-width: 0; }
+.diag-head .eyebrow { margin-bottom: 6px; }
+.diag-title { margin: 0; font: 700 24px/1.3 var(--font-hand); overflow-wrap: anywhere; }
+.diag-demo-tag { display: inline-block; margin-top: 6px; }
+.diag-overview { margin: 0 0 14px; color: var(--ink-soft); font-size: 14px; line-height: 1.75; }
+.diag-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr); gap: 12px 24px; align-items: start; }
+.diag-sub-title { margin-top: 14px; }
+.diag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.diag-item { padding: 12px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.diag-item-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.diag-num { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.4px solid var(--ink); font: 700 12px/1 var(--font-hand); }
+.diag-node { border: 0; background: none; padding: 2px 0; text-align: left; font-weight: 600; font-size: 14px; line-height: 1.45; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.diag-node:hover { text-decoration-color: var(--ink); }
+.diag-reason { margin: 8px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink-soft); overflow-wrap: anywhere; }
+.diag-sev { margin-left: auto; }
+.diag-sev-high { color: var(--red); border-color: var(--chip-mis-line); background: var(--chip-mis-bg); }
+.diag-sev-medium { color: var(--amber); border-color: var(--amber-line); background: var(--pending-soft-bg); }
+.diag-sev-low { color: var(--muted); }
+.diag-mis-mark { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--paper-2); font: 700 13px/1 var(--font-sans); }
+.diag-mis-chip { margin-left: auto; }
+.diag-mis-active { color: var(--red); border-color: var(--chip-mis-line); background: var(--chip-mis-bg); }
+.diag-mis-resolved { color: var(--green); border-color: var(--chip-secure-line); background: var(--chip-secure-bg); }
+.diag-mis-suspected { color: var(--muted); border-style: dashed; }
+.diag-evidence { margin-top: 8px; }
+.diag-evidence summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; padding: 4px 0; color: var(--muted); font-size: 12px; list-style: none; }
+.diag-evidence summary::-webkit-details-marker { display: none; }
+.diag-evidence summary::before { content: "▸"; color: var(--muted); font-size: 12px; }
+.diag-evidence[open] summary::before { content: "▾"; }
+.diag-evidence summary:hover { color: var(--ink); }
+.diag-ev-mixed { color: var(--ink-soft); }
+.diag-only-pending { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; border: 1px dashed var(--amber-line); color: var(--ink-soft); font-size: 12px; line-height: 1.6; background: var(--pending-bg); }
+.diag-evidence .evidence-list { margin-top: 8px; }
+.diag-seq-title { flex: 1 1 160px; font-weight: 600; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.diag-seq-item .chip { flex: none; }
+.diag-seq-prompt { margin: 8px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink); }
+.diag-seq-criteria, .diag-seq-why { margin: 5px 0 0; font-size: 12px; line-height: 1.65; color: var(--muted); overflow-wrap: anywhere; }
+.diag-view-node { margin-top: 8px; display: inline-flex; align-items: center; min-height: 28px; }
+.diag-foot { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-strong); display: flex; flex-direction: column; gap: 10px; }
+.diag-filtered { margin: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--amber-line); background: var(--pending-bg); color: var(--ink-soft); font-size: 12.5px; line-height: 1.6; }
+.diag-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.diag-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.diag-done { color: var(--green); font-size: 13px; font-weight: 600; }
+.diag-state { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); display: flex; flex-direction: column; gap: 12px; }
+.diag-state-text { margin: 0; font-size: 14px; line-height: 1.75; color: var(--ink-soft); }
+.diag-progress { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.diag-pulse { flex: none; width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; background: var(--ink); animation: diag-pulse 1.2s ease-in-out infinite; }
+.diag-progress-text { margin: 0; font-size: 13.5px; line-height: 1.7; color: var(--ink); }
+.diag-progress-wait { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.diag-elapsed { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+@keyframes diag-pulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .diag-pulse { animation: none; } }
+body.eink .diag-pulse { animation: none; opacity: 1; }
+/* 墨水屏下严重度 / 误解状态不只靠颜色：文字本身不同，线型也不同（高 = 粗实线，中 = 虚线，低 = 点线） */
+body.eink .diag-sev-high, body.eink .diag-mis-active { border-width: 2px; border-style: solid; }
+body.eink .diag-sev-medium, body.eink .diag-mis-resolved { border-style: dashed; }
+body.eink .diag-sev-low, body.eink .diag-mis-suspected { border-style: dotted; }
+/* 墨水屏：卡片里的「待确认」标签与提示条也回到纯黑白（待确认靠文字「待确认」本身表达） */
+body.eink .diag-panel .mini-tag.pending, body.eink .diag-only-pending, body.eink .diag-filtered { background: var(--white); border-color: var(--black); }
+body.eink .diag-panel .evidence-suggestion { border-color: var(--black); }
+@media (max-width: 1279px), (pointer: coarse) {
+  .diag-node { display: inline-flex; align-items: center; min-height: 44px; }
+  .diag-evidence summary { min-height: 44px; }
+  .diag-view-node { min-height: 44px; }
+}
+@media (max-width: 1040px) { .diag-grid { grid-template-columns: 1fr; } }
+@media (max-width: 768px) {
+  .diag-panel { padding: 16px 14px 14px; border-radius: 14px; scroll-margin-top: 72px; }
+  .diag-title { font-size: 21px; }
+  .diag-actions .btn { flex: 1 1 auto; }
+}
