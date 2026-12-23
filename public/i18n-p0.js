@@ -104,7 +104,7 @@ export const STR = {
     "gv.methodState": "跨学科方法",
     "gv.personalState": "个人笔记",
     "gv.freeAria": "Dynabook 学习地图 · 自由网络",
-    "gv.freeDesc": "按力导向排布的知识网络：节点颜色表示掌握状态，连线线型表示关系类型。",
+    "gv.freeDesc": "自动排布的知识网络：节点颜色表示掌握状态，连线线型表示关系类型。",
     "gv.freeHint": "拖拽节点可钉住它；拖动空白平移，滚轮或双指缩放；双击节点只看它的相邻网络，按 Esc 回到全局；「重排」重新计算位置。",
 
     // ---------- map 页面 ----------
@@ -577,7 +577,7 @@ export const STR = {
     "gv.methodState": "Cross-subject method",
     "gv.personalState": "Personal note",
     "gv.freeAria": "Dynabook learning map · Free network",
-    "gv.freeDesc": "A force-directed network of knowledge nodes: node colour shows mastery state, and line style shows the relation type.",
+    "gv.freeDesc": "An automatically arranged network of knowledge nodes: node colour shows mastery state, and line style shows the relation type.",
     "gv.freeHint": "Drag a node to pin it; drag empty space to pan; scroll or pinch to zoom; double-click a node to see only its neighbours; press Esc to return to the whole map; Re-layout recalculates positions.",
 
     // ---------- map page ----------

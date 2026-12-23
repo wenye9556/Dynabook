@@ -193,6 +193,7 @@ function makeSimulation(items, links, options = {}) {
   function run() { while (!done) step(); }
   return {
     state: st, byId, step, run,
+    collide,   // 只做碰撞推开、不算力：复用上一次位置时靠它保住间距
     get done() { return done; },
     get alpha() { return alpha; },
     get iterations() { return iterations; },
@@ -211,6 +212,26 @@ export function forceLayout(items, edges, options = {}) {
   const positions = {};
   for (const a of sim.state) positions[a.id] = { x: Math.round(a.x * 100) / 100, y: Math.round(a.y * 100) / 100, r: a.r };
   return { positions, iterations: sim.iterations, kinetic: sim.kinetic, converged: sim.done };
+}
+
+/**
+ * 复用上一次布局的位置（纯函数、确定性、可单测）：返回 { [id]: { x, y, r } }。
+ * 坐标照旧；半径跟随最新数据（证据数变了半径才会变）；半径变大后靠得太近的节点对沿连线推开，仍保持「半径和 + 间距」；
+ * 钉住的节点不动；上次没有的节点先放在画布中央。
+ */
+export function reusePositions(prev, items, pinned = new Set(), options = {}) {
+  const sim = makeSimulation(items, [], options);
+  const { W, H } = sim.bounds;
+  for (const a of sim.state) {
+    const p = prev[a.id];
+    a.x = p ? p.x : W / 2;
+    a.y = p ? p.y : H / 2;
+    a.pinned = pinned.has(a.id);
+  }
+  sim.collide(10);
+  const positions = {};
+  for (const a of sim.state) positions[a.id] = { x: a.x, y: a.y, r: a.r };
+  return positions;
 }
 
 /** @param {HTMLElement} container
@@ -662,8 +683,7 @@ function renderFreeGraph(container, data, options = {}) {
   let positions;
   let sim = null;
   if (reuse) {
-    positions = old.pos;
-    for (const n of items) if (!positions[n.id]) positions[n.id] = { x: W / 2, y: H / 2, r: n.radius };
+    positions = reusePositions(old.pos, items, pinned, { width: W, height: H });   // 坐标照旧；半径跟随最新数据，挤到的推开
   } else {
     sim = makeSimulation(items, renderedEdges, { width: W, height: H });
     positions = {};
