@@ -17,7 +17,8 @@ cross_links:
     relation: applies
     rationale: 比较“刚搅拌”和“静置后”的现象，用证据判断油去了哪里。
 sources:
-  - 人教版化学九年级下册 第九单元 溶液
+  - 人教版化学九年级下册 第九单元 课题1 溶液的形成（乳浊液；洗涤剂的乳化作用）
+  - IUPAC Gold Book · emulsion（液体小液滴分散在另一种液体中的体系）
   - 化学剧本 · Solubility · 溶解与分层
 rubric:
   - level: explain

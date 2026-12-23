@@ -3,55 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dynabook · 教师 / 家长分析终端</title>
+<meta name="theme-color" content="#ece8de">
+<title data-i18n="docTitle.teacher">Dynabook · 教师 / 家长分析终端</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="p0.css">
 <link rel="stylesheet" href="teacher.css">
+<link rel="stylesheet" href="shell.css">
 </head>
-<body class="p0-page teacher-page">
+<body class="p0-page teacher-page" data-page="teacher">
+<div id="lanBanner" class="lan-banner hidden" role="note" data-i18n="banner.lan"></div>
+<!-- 主导航（书架 / 学习地图 / 教师端）与回书架的品牌已统一到左侧导航壳（shell.js），顶栏只留页面自己的操作 -->
 <header class="topbar">
-  <a class="brand" href="/" aria-label="返回书架">
-    <span class="brand-mark">D</span>
-    <span class="brand-name">Dynabook</span>
-    <span class="brand-sub">教师 / 家长分析终端 · P0 Demo</span>
-  </a>
-  <nav class="topnav" aria-label="主导航">
-    <a href="/">书架</a>
-    <a href="/map.html">学习地图</a>
-    <a href="/teacher.html" class="active" aria-current="page">教师 / 家长端</a>
-  </nav>
   <div class="top-actions">
-    <div class="segmented" id="roleSwitch" role="group" aria-label="角色视图">
-      <button type="button" data-role="teacher" class="active">教师视图</button>
-      <button type="button" data-role="parent">家长视图</button>
+    <div class="segmented" id="roleSwitch" role="group" aria-label="角色视图" data-i18n-aria="role.aria">
+      <button type="button" data-role="teacher" class="active" data-i18n="role.teacher">教师视图</button>
+      <button type="button" data-role="parent" data-i18n="role.parent">家长视图</button>
     </div>
-    <button id="btnEink" class="btn ghost small" type="button" aria-pressed="false">墨水屏</button>
+    <button id="btnLang" class="btn ghost small lang-btn" type="button" aria-label="切换语言" data-i18n-aria="lang.aria"><span data-i18n="lang.switch">English</span></button>
+    <button id="btnEink" class="btn ghost small" type="button" aria-pressed="false" data-i18n="eink.btn">墨水屏</button>
   </div>
 </header>
 
 <main class="page">
   <section id="importView" class="import-view">
     <div class="import-hero">
-      <p class="eyebrow">先看证据，再谈下一步</p>
-      <h1>一张学习包，<br>看懂孩子卡在哪里。</h1>
-      <p class="lede">学生在自己的设备上导出学习包，老师在另一台设备导入。这里只展示学习证据、地图与摘要——不包含手写原稿、聊天全文，也不做排名。</p>
+      <p class="eyebrow" data-i18n="import.eyebrow">先看证据，再谈下一步</p>
+      <h1><span data-i18n="import.h1a">一张学习包，</span><br><span data-i18n="import.h1b">看懂孩子卡在哪里。</span></h1>
+      <p class="lede" data-i18n="import.lede">学生在自己的设备上导出学习包，老师在另一台设备导入。这里只展示学习证据、地图与摘要——不包含手写原稿、聊天全文，也不做排名。</p>
       <div class="import-actions">
-        <button id="btnChooseReport" class="btn primary" type="button">导入学生学习包 <span class="arrow">↑</span></button>
-        <button id="btnLoadLocal" class="btn" type="button">载入本机学习包（演示）</button>
+        <button id="btnChooseReport" class="btn primary" type="button"><span data-i18n="import.choose">导入学生学习包</span> <span class="arrow">↑</span></button>
+        <button id="btnLoadLocal" class="btn" type="button" data-i18n="import.loadLocal">载入本机学习包（演示）</button>
         <input id="fileReport" type="file" accept=".json,application/json" hidden>
       </div>
-      <p class="import-hint">学习包由学生端“导出学习包”生成；也可以在另一台设备上打开本页，导入学生发来的 JSON。</p>
+      <p class="import-hint" data-i18n="import.hint">学习包由学生端“导出学习包”生成；也可以在另一台设备上打开本页，导入学生发来的 JSON。</p>
     </div>
     <div class="import-points">
-      <div class="import-point"><span class="point-no">01</span><h3>看见概念缺口</h3><p>三科 27 个节点，按“未接触 / 证据不足 / 初步理解 / 基本掌握 / 可迁移 / 有误解待修复”呈现。</p></div>
-      <div class="import-point"><span class="point-no">02</span><h3>定位误解，而不是只扣分</h3><p>每个判断都能展开证据原文；待确认的开放解释单独列出，不冒充最终结论。</p></div>
-      <div class="import-point"><span class="point-no">03</span><h3>布置复习，再回传</h3><p>从薄弱节点直接生成复习任务包，学生导入完成后再次导出学习包，形成闭环。</p></div>
+      <div class="import-point"><span class="point-no">01</span><h3 data-i18n="import.point1Title">看见概念缺口</h3><p data-i18n="import.point1Text">三科 27 个节点，按“未接触 / 证据不足 / 初步理解 / 基本掌握 / 可迁移 / 有误解待修复”呈现。</p></div>
+      <div class="import-point"><span class="point-no">02</span><h3 data-i18n="import.point2Title">定位误解，而不是只扣分</h3><p data-i18n="import.point2Text">每个判断都能展开证据原文；待确认的开放解释单独列出，不冒充最终结论。</p></div>
+      <div class="import-point"><span class="point-no">03</span><h3 data-i18n="import.point3Title">布置复习，再回传</h3><p data-i18n="import.point3Text">从薄弱节点直接生成复习任务包，学生导入完成后再次导出学习包，形成闭环。</p></div>
     </div>
   </section>
 
   <section id="reportView" class="hidden">
     <section class="report-head panel">
       <div>
-        <p class="eyebrow">学生学习报告</p>
+        <p class="eyebrow" data-i18n="report.eyebrow">学生学习报告</p>
         <div class="report-title-row">
           <h1 id="reportLearner">—</h1>
           <span class="chip plain" id="reportMeta">—</span>
@@ -59,45 +57,71 @@
         <p class="panel-sub" id="reportHeadline">—</p>
       </div>
       <div class="report-actions">
-        <button id="btnReplaceReport" class="btn" type="button">更换学习包</button>
-        <button id="btnPrint" class="btn" type="button">打印 / 保存 PDF</button>
+        <button id="btnReplaceReport" class="btn" type="button" data-i18n="report.replace">更换学习包</button>
+        <button id="btnPrint" class="btn" type="button" data-i18n="report.print">打印 / 保存 PDF</button>
       </div>
     </section>
 
-    <section class="teacher-stats" id="teacherStats" aria-label="学习概览"></section>
+    <section class="teacher-stats" id="teacherStats" aria-label="学习概览" data-i18n-aria="map.heroStatsAria"></section>
 
-    <nav class="teacher-tabs" id="teacherTabs" aria-label="报告分区">
-      <button type="button" data-tab="analysis" class="active">学习分析</button>
-      <button type="button" data-tab="assign">布置复习</button>
-      <button type="button" data-tab="librarian">知识库维护</button>
-      <button type="button" data-tab="parent">家长视图</button>
+    <nav class="teacher-tabs" id="teacherTabs" aria-label="报告分区" data-i18n-aria="report.tabsAria">
+      <button type="button" data-tab="summary" class="summary-tab" data-i18n="tab.summary">摘要</button>
+      <button type="button" data-tab="analysis" class="active" data-i18n="tab.analysis">学习分析</button>
+      <button type="button" data-tab="assign" data-i18n="tab.assign">布置复习</button>
+      <button type="button" data-tab="librarian" data-i18n="tab.librarian">知识库维护</button>
+      <button type="button" data-tab="parent" data-i18n="tab.parent">家长视图</button>
     </nav>
+
+    <section id="panel-summary" class="tab-panel hidden">
+      <div class="summary-grid">
+        <section class="panel summary-parent">
+          <div class="panel-head compact">
+            <div><h2 data-i18n="report.parentTitle">家长摘要</h2><p class="panel-sub" data-i18n="summary.parentSub">优先展示给家长看的一页摘要；图谱与完整分析在“学习分析”里。</p></div>
+          </div>
+          <p class="summary-headline" id="summaryHeadline">—</p>
+          <div class="parent-grid summary-parent-grid">
+            <section class="parent-card"><h3 data-i18n="parent.strengths">已经比较稳的地方</h3><ul id="summaryStrengths"></ul></section>
+            <section class="parent-card focus"><h3 data-i18n="parent.focus">接下来值得关注</h3><ul id="summaryFocus"></ul></section>
+            <section class="parent-card"><h3 data-i18n="parent.starters">可以这样和孩子聊</h3><ul id="summaryStarters"></ul></section>
+            <section class="parent-card"><h3 data-i18n="parent.independence">学习独立性</h3><p id="summaryIndependence"></p></section>
+          </div>
+        </section>
+        <aside class="summary-side">
+          <section class="panel">
+            <div class="panel-head compact">
+              <div><h2 data-i18n="summary.todoTitle">待办与待审核</h2><p class="panel-sub" data-i18n="summary.todoSub">未完成任务、待确认建议与待审核提案。</p></div>
+            </div>
+            <div id="summaryTodo" class="summary-todo-list"></div>
+          </section>
+        </aside>
+      </div>
+    </section>
 
     <section id="panel-analysis" class="tab-panel">
       <div class="analysis-grid">
         <div class="panel map-panel">
           <div class="panel-head">
-            <div><h2>学习地图</h2><p class="panel-sub">点击节点或右侧“重点关注”查看证据；灰色虚线是跨学科方法迁移。</p></div>
+            <div><h2 data-i18n="analysis.mapTitle">学习地图</h2><p class="panel-sub" data-i18n="analysis.mapSub">点击节点或右侧“重点关注”查看证据；灰色虚线是跨学科方法迁移。</p></div>
           </div>
-          <div id="teacherGraph" class="graph-canvas"><p class="gv-empty">导入学习包后显示学习地图。</p></div>
+          <div id="teacherGraph" class="graph-canvas"><p class="gv-empty" data-i18n="analysis.mapEmpty">导入学习包后显示学习地图。</p></div>
           <div id="teacherNodeList" class="node-list"></div>
-          <div class="legend" aria-label="图例">
-            <span class="legend-label">图例</span>
-            <span class="legend-item"><span class="swatch sw-unseen"></span>未接触</span>
-            <span class="legend-item"><span class="swatch sw-insufficient"></span>证据不足</span>
-            <span class="legend-item"><span class="swatch sw-emerging"></span>初步理解</span>
-            <span class="legend-item"><span class="swatch sw-secure"></span>基本掌握</span>
-            <span class="legend-item"><span class="swatch sw-transfer"></span>可迁移</span>
-            <span class="legend-item"><span class="swatch sw-misconception"></span>有误解待修复</span>
+          <div class="legend" aria-label="图例" data-i18n-aria="legend.aria">
+            <span class="legend-label" data-i18n="legend.label">图例</span>
+            <span class="legend-item"><span class="swatch sw-unseen"></span><span data-i18n="legend.unseen">未接触</span></span>
+            <span class="legend-item"><span class="swatch sw-insufficient"></span><span data-i18n="legend.insufficient">证据不足</span></span>
+            <span class="legend-item"><span class="swatch sw-emerging"></span><span data-i18n="legend.emerging">初步理解</span></span>
+            <span class="legend-item"><span class="swatch sw-secure"></span><span data-i18n="legend.secure">基本掌握</span></span>
+            <span class="legend-item"><span class="swatch sw-transfer"></span><span data-i18n="legend.transfer">可迁移</span></span>
+            <span class="legend-item"><span class="swatch sw-misconception"></span><span data-i18n="legend.misconception">有误解待修复</span></span>
           </div>
         </div>
         <aside class="analysis-side">
           <section class="panel">
-            <div class="panel-head compact"><div><h2>重点关注</h2><p class="panel-sub">按误解、证据不足、初步理解排序。</p></div></div>
+            <div class="panel-head compact"><div><h2 data-i18n="analysis.focusTitle">重点关注</h2><p class="panel-sub" data-i18n="analysis.focusSub">按误解、证据不足、初步理解排序。</p></div></div>
             <div id="focusList" class="focus-list"></div>
           </section>
           <section class="panel">
-            <div class="panel-head compact"><div><h2>证据片段</h2><p class="panel-sub" id="evidenceSub">点击节点查看。</p></div></div>
+            <div class="panel-head compact"><div><h2 data-i18n="analysis.evidenceTitle">证据片段</h2><p class="panel-sub" id="evidenceSub" data-i18n="analysis.evidenceSubDefault">点击节点查看。</p></div></div>
             <div id="evidencePanel" class="teacher-evidence"></div>
           </section>
         </aside>
@@ -108,46 +132,46 @@
       <div class="assign-grid">
         <div class="panel">
           <div class="panel-head">
-            <div><h2>布置一次复习</h2><p class="panel-sub">选薄弱节点 → 写清任务与成功标准 → 导出任务包发给学生。</p></div>
+            <div><h2 data-i18n="assign.title">布置一次复习</h2><p class="panel-sub" data-i18n="assign.sub">选薄弱节点 → 写清任务与成功标准 → 导出任务包发给学生。</p></div>
           </div>
           <div class="field">
-            <span>1. 选择知识点（可多选，最多 8 个）<b id="assignSelectedCount" class="count-pill">0</b></span>
+            <span><span data-i18n="assign.step1">1. 选择知识点（可多选，最多 8 个）</span><b id="assignSelectedCount" class="count-pill">0</b></span>
             <div id="assignConcepts" class="assign-concepts"></div>
           </div>
           <div class="form-row">
-            <label class="field"><span>任务类型</span>
+            <label class="field"><span data-i18n="assign.type">任务类型</span>
               <select id="assignType" class="select">
-                <option value="explain">解释</option>
-                <option value="compare">对比</option>
-                <option value="experiment">实验</option>
-                <option value="quiz">小测</option>
+                <option value="explain" data-i18n="task.explain">解释</option>
+                <option value="compare" data-i18n="task.compare">对比</option>
+                <option value="experiment" data-i18n="task.experiment">实验</option>
+                <option value="quiz" data-i18n="task.quiz">小测</option>
               </select>
             </label>
-            <label class="field"><span>截止日期（可选）</span><input id="assignDue" class="input" type="date"></label>
+            <label class="field"><span data-i18n="assign.due">截止日期（可选）</span><input id="assignDue" class="input" type="date"></label>
           </div>
-          <label class="field"><span>任务标题</span><input id="assignTitle" class="input" maxlength="100" placeholder="例如：用自己的话解释分散 ≠ 溶解"></label>
-          <label class="field"><span>任务提示 <button type="button" id="btnFillTemplate" class="link-btn">按所选节点填入模板</button></span>
-            <textarea id="assignPrompt" class="textarea" rows="4" maxlength="1000" placeholder="写清要学生做什么，例如：请用自己的话解释……并举一个证据。"></textarea>
+          <label class="field"><span data-i18n="assign.titleLabel">任务标题</span><input id="assignTitle" class="input" maxlength="100" placeholder="例如：用自己的话解释分散 ≠ 溶解" data-i18n-ph="assign.titlePh"></label>
+          <label class="field"><span><span data-i18n="assign.prompt">任务提示</span> <button type="button" id="btnFillTemplate" class="link-btn" data-i18n="assign.fillTemplate">按所选节点填入模板</button></span>
+            <textarea id="assignPrompt" class="textarea" rows="4" maxlength="1000" placeholder="写清要学生做什么，例如：请用自己的话解释……并举一个证据。" data-i18n-ph="assign.promptPh"></textarea>
           </label>
-          <label class="field"><span>成功标准（可选）</span>
-            <textarea id="assignCriteria" class="textarea" rows="2" maxlength="600" placeholder="例如：提到静置后重新分层，并区分分散与溶解。"></textarea>
+          <label class="field"><span data-i18n="assign.criteria">成功标准（可选）</span>
+            <textarea id="assignCriteria" class="textarea" rows="2" maxlength="600" placeholder="例如：提到静置后重新分层，并区分分散与溶解。" data-i18n-ph="assign.criteriaPh"></textarea>
           </label>
           <div class="form-row">
-            <label class="field"><span>布置人</span><input id="teacherName" class="input" maxlength="40" value="老师"></label>
-            <div class="field field-end"><button id="btnAddAssignment" class="btn primary" type="button">加入任务清单</button></div>
+            <label class="field"><span data-i18n="assign.teacherName">布置人</span><input id="teacherName" class="input" maxlength="40" value="老师"></label>
+            <div class="field field-end"><button id="btnAddAssignment" class="btn primary" type="button" data-i18n="assign.add">加入任务清单</button></div>
           </div>
         </div>
         <div class="assign-side">
           <section class="panel">
-            <div class="panel-head compact"><div><h2>本次任务清单</h2><p class="panel-sub">导出后是一个 JSON 任务包。</p></div><span class="badge" id="draftCount">0</span></div>
+            <div class="panel-head compact"><div><h2 data-i18n="assign.draftTitle">本次任务清单</h2><p class="panel-sub" data-i18n="assign.draftSub">导出后是一个 JSON 任务包。</p></div><span class="badge" id="draftCount">0</span></div>
             <div id="draftList" class="draft-list"></div>
             <div class="export-row">
-              <button id="btnExportPack" class="btn primary" type="button">导出任务包 <span class="arrow">↓</span></button>
+              <button id="btnExportPack" class="btn primary" type="button"><span data-i18n="assign.exportPack">导出任务包</span> <span class="arrow">↓</span></button>
             </div>
-            <p class="side-hint">把导出的任务包发给学生，学生在“学习地图 → 导入老师任务”中导入并完成。</p>
+            <p class="side-hint" data-i18n="assign.sideHint">把导出的任务包发给学生，学生在“学习地图 → 导入老师任务”中导入并完成。</p>
           </section>
           <section class="panel">
-            <div class="panel-head compact"><h2>报告里的已有任务</h2></div>
+            <div class="panel-head compact"><h2 data-i18n="assign.reportList">报告里的已有任务</h2></div>
             <div id="reportAssignments" class="draft-list"></div>
           </section>
         </div>
@@ -158,30 +182,30 @@
       <div class="panel">
         <div class="panel-head">
           <div>
-            <h2>知识库维护 · Librarian 提案</h2>
-            <p class="panel-sub">学生把个人笔记“提议收录”后，先进入待审核区；通过时重新校验整库并原子发布。这里读取的是本机 vault 的提案，跨设备提案流转不在 P0 范围内。</p>
+            <h2 data-i18n="lib.title">知识库维护 · Librarian 提案</h2>
+            <p class="panel-sub" data-i18n="lib.sub">学生把个人笔记“提议收录”后，先进入待审核区；通过时重新校验整库并原子发布。这里读取的是本机 vault 的提案，跨设备提案流转不在 P0 范围内。</p>
           </div>
           <div class="librarian-actions">
-            <label class="field inline-field"><span>审核人</span><input id="reviewerName" class="input" maxlength="40" value="老师"></label>
-            <button id="btnRefreshProposals" class="btn small" type="button">刷新提案</button>
+            <label class="field inline-field"><span data-i18n="lib.reviewer">审核人</span><input id="reviewerName" class="input" maxlength="40" value="老师"></label>
+            <button id="btnRefreshProposals" class="btn small" type="button" data-i18n="lib.refresh">刷新提案</button>
           </div>
         </div>
-        <div id="proposalList" class="proposal-list"><div class="empty">正在读取提案…</div></div>
+        <div id="proposalList" class="proposal-list"><div class="empty" data-i18n="lib.loading">正在读取提案…</div></div>
       </div>
     </section>
 
     <section id="panel-parent" class="tab-panel hidden">
       <div class="parent-sheet">
         <div class="parent-head">
-          <p class="eyebrow">给家长的一页学习观察</p>
+          <p class="eyebrow" data-i18n="parent.eyebrow">给家长的一页学习观察</p>
           <h2 id="parentHeadline">—</h2>
-          <p class="parent-note">这是一份基于学习证据的观察，不是成绩单，也不是排名。自评和待确认建议不会单独被当作“基本掌握”的结论。</p>
+          <p class="parent-note" data-i18n="parent.note">这是一份基于学习证据的观察，不是成绩单，也不是排名。自评和待确认建议不会单独被当作“基本掌握”的结论。</p>
         </div>
         <div class="parent-grid">
-          <section class="parent-card"><h3>已经比较稳的地方</h3><ul id="parentStrengths"></ul></section>
-          <section class="parent-card focus"><h3>接下来值得关注</h3><ul id="parentFocus"></ul></section>
-          <section class="parent-card"><h3>可以这样和孩子聊</h3><ul id="parentStarters"></ul></section>
-          <section class="parent-card"><h3>学习独立性</h3><p id="parentIndependence"></p></section>
+          <section class="parent-card"><h3 data-i18n="parent.strengths">已经比较稳的地方</h3><ul id="parentStrengths"></ul></section>
+          <section class="parent-card focus"><h3 data-i18n="parent.focus">接下来值得关注</h3><ul id="parentFocus"></ul></section>
+          <section class="parent-card"><h3 data-i18n="parent.starters">可以这样和孩子聊</h3><ul id="parentStarters"></ul></section>
+          <section class="parent-card"><h3 data-i18n="parent.independence">学习独立性</h3><p id="parentIndependence"></p></section>
         </div>
       </div>
     </section>
@@ -190,5 +214,7 @@
 
 <div id="toast" class="p0-toast hidden" role="status" aria-live="polite"></div>
 <script type="module" src="teacher.js"></script>
+<!-- 应用壳：按 <body data-page="teacher"> 装左侧 / 底部导航，高亮「教师」 -->
+<script type="module" src="shell.js"></script>
 </body>
 </html>

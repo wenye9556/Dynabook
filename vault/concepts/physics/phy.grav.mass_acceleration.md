@@ -18,6 +18,7 @@ cross_links:
     rationale: 加速度同时取决于受力大小和物体质量。
 sources:
   - 人教版物理必修第二册 第七章 万有引力与宇宙航行
+  - 人教版物理必修第一册 第四章 运动和力的关系（牛顿第二定律 a = F/m）
 rubric:
   - level: explain
     criterion: 能用 a = F/m 解释为什么质量小的星加速度更大。

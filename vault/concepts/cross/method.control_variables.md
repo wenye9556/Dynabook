@@ -13,6 +13,7 @@ confusable_with: []
 cross_links: []
 sources:
   - 三门引导课共同方法层（P0 教学设计）
+  - "Britannica《scientific method》：实验中故意改变的量称自变量，其余变量须受控 https://www.britannica.com/science/scientific-method"
 rubric:
   - level: explain
     criterion: 能说出为什么比较实验要固定其他条件。

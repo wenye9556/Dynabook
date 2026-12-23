@@ -305,6 +305,10 @@
             },
             "不能，还要看谁实际掌权": {
               "note": "正确：制度形式与实际权力要分开看。"
+            },
+            "能，凯撒一死，共和就已经恢复了": {
+              "misconceptionId": "mis.hist.caesar_death_restores_republic",
+              "note": "把刺杀当成共和复兴的充分条件：这是刺杀者的目标，不是结果。"
             }
           }
         }

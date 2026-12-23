@@ -19,6 +19,12 @@ cross_links:
     rationale: 把事件放回长期压力中，解释为什么刺杀没有带来共和复兴。
 sources:
   - 罗马共和国微课 · 简笔分镜 S00–S09（教学示意）
+  - "Appian《Bella Civilia》4.7（刺杀次年后三头同盟依法获得非常权力；Loeb/White 英译，LacusCurtius）https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Appian/Civil_Wars/4*.html"
+  - "Suetonius《Divus Julius》80–82（遇刺；Loeb/Rolfe 英译，LacusCurtius）https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Suetonius/12Caesars/Julius*.html"
+  - "Britannica《Ides of March》：凯撒于公元前 44 年遇刺 https://www.britannica.com/topic/Ides-of-March"
+  - "Britannica《Augustus》：前 43 年 11 月 27 日三人获五年独裁权 https://www.britannica.com/biography/Augustus-Roman-emperor"
+  - "C. Pelling《The triumviral period》，CAH² vol. X (1996) https://www.cambridge.org/core/books/cambridge-ancient-history/triumviral-period/5F816A71A7ADD196AB9985A2C5FA09C4"
+  - "历史解释（有争议）：B. Campbell 评 Rosenstein《Rome at War》，Electronic Antiquity 8.2 https://scholar.lib.vt.edu/ejournals/ElAnt/V8N2/Rosenstein.pdf"
 rubric:
   - level: explain
     criterion: 能区分凯撒遇刺这一事件与土地、暴力、军队效忠等长期压力。
@@ -33,6 +39,9 @@ rubric:
 
 ## 例子
 刺杀者想借凯撒之死恢复共和，但凯撒死后次年，后三头同盟就获得了非常权力；土地财富集中、政治暴力和军队私人效忠仍在继续。事件改变了局势，却没有自动解决结构问题。
+
+## 性质说明
+凯撒遇刺（前 44 年 3 月 15 日）与“次年（前 43 年 11 月 27 日）后三头同盟获得非常权力”是史实；“凯撒之死没有消除长期结构压力”是以这些史实和其他证据为依据的一种历史解释，不是唯一答案。
 
 ## 常见误解
 “凯撒死了，共和自然就恢复了。”这是把事件当成结构变化的充分条件。

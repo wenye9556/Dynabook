@@ -15,6 +15,9 @@ targets:
 cross_links: []
 sources:
   - 罗马共和国微课 · 简笔分镜 S00–S09（教学示意）
+  - "Suetonius《Divus Augustus》7（“奥古斯都”称号的由来；Loeb/Rolfe 英译，LacusCurtius）https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Suetonius/12Caesars/Augustus*.html"
+  - "Cassius Dio 53.16–17（官职保留而实权取决于掌权者；Loeb/Cary 英译，LacusCurtius）https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Cassius_Dio/53*.html"
+  - "Britannica《principate》：元首制自前 27 年起，共和形式只是外衣 https://www.britannica.com/topic/principate"
 rubric:
   - level: repair
     criterion: 能比较“共和机构仍在”和“谁实际掌权”两类证据。
@@ -29,6 +32,8 @@ rubric:
 
 ## 纠正证据
 前 27 年，屋大维获得“奥古斯都”称号；共和机构仍在，实际权力却进一步集中。判断共和是否恢复，要看谁掌握军队、财政和决策权，而不能只看机构是否存在。
+
+说明：“前 27 年获称奥古斯都、共和机构仍在”是史实（Suetonius《Divus Augustus》7；Cassius Dio 53.17）；由“谁掌握实权”来判断共和是否恢复，是一种历史解释。
 
 ## 关联
 - [[hist.rome.form_vs_power|形式与实权]]

@@ -1,45 +1,122 @@
+@import url("tokens.css");
 *{box-sizing:border-box}
-body{color:#202020;background:#fafaf8;max-width:1480px;margin:auto;padding:0 4vw 36px;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+body{color:var(--guide-ink);background:var(--guide-bg);max-width:1480px;margin:auto;padding:0 4vw 36px;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
 header,nav,.row,form{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-header{border-bottom:1px solid #c6c6c2;padding:18px 0;gap:20px}
+header{border-bottom:1px solid var(--guide-header-line);padding:18px 0;gap:20px}
 a{color:inherit;text-decoration:none;font:bold 22px Georgia}
-small{color:#555;font:13px/1.6 system-ui,sans-serif}
+small{color:var(--guide-muted);font:13px/1.6 system-ui,sans-serif}
 #saved,#source{margin-left:auto}
-#book{border-left:1px solid #bbb;padding-left:18px}
+#book{border-left:1px solid var(--guide-line);padding-left:18px}
 nav{margin:22px 0 26px;gap:0}
-nav button{border:0;border-bottom:2px solid #ddd;border-radius:0;flex:1;text-align:left;background:none;padding:10px 6px}
-nav button[aria-current=true]{border-color:#111;font-weight:bold}
+nav button{border:0;border-bottom:2px solid var(--guide-line-soft);border-radius:0;flex:1;text-align:left;background:none;padding:10px 6px}
+nav button[aria-current=true]{border-color:var(--black-soft);font-weight:bold}
 .spread{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(290px,1fr);gap:3.4vw}
+.spread>*{min-width:0}
 h1,h2,#prompt,#observation,#review,#feedback,#response{font-family:KaiTi,STKaiti,"Kaiti SC",serif}
 h1{font-size:clamp(23px,2vw,32px);margin:0 0 18px}
 h2{font-size:27px;margin:5px 0}
 p{margin:10px 0}
 #prompt,#observation,#feedback,#response{font-size:20px;line-height:1.55}
 #number{letter-spacing:2px}
-#sheet{position:relative;aspect-ratio:1000/620;overflow:hidden;background:white;border:1px solid #ccc;border-radius:3px}
+/* 纸面：画布 / 位图 / 矢量图容器 #art（同 1000×620 比例）全部绝对定位叠放，手写层 #notes 始终在最上 */
+#sheet{position:relative;width:100%;max-width:100%;aspect-ratio:1000/620;overflow:hidden;background:var(--white);border:1px solid var(--guide-border);border-radius:3px}
 canvas,img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:grayscale(1)}
-#notes{touch-action:none;filter:none}
-#reflection,#query,.learner,#pen{color:#1756b3}
-#pen[aria-pressed=true]{background:#1756b3;border-color:#1756b3;color:white}
+#drawing,#image,#art{z-index:1}
+#art{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;background:var(--white);filter:grayscale(1)}
+#art>*{display:block;width:100%;height:100%}
+#art svg,#art canvas,#art img{position:absolute;inset:0;width:100%;height:100%}
+#notes{touch-action:none;filter:none;z-index:2}
+#reflection,#query,.learner{color:var(--blue)}
+#pen[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--white)}
 #reflection,#query,.learner{font-family:KaiTi,STKaiti,"Kaiti SC",serif;font-size:21px}
 #drawing,#image{filter:grayscale(1)}
 #tools,#actions,#controls{margin:14px 0}
-button,textarea,input{background:white;padding:8px 13px;font:inherit;font-size:15px;color:inherit;border-radius:6px;border:1px solid #aaa}
+button,textarea,input{background:var(--white);padding:8px 13px;font:inherit;font-size:15px;color:inherit;border-radius:6px;border:1px solid var(--guide-input-line)}
 button,summary{cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
-button:hover:not(:disabled){border-color:#222}
-button[aria-pressed=true],#next:not(:disabled){background:#202020;color:white}
+button:hover:not(:disabled){border-color:var(--guide-hover-border)}
+button[aria-pressed=true],#next:not(:disabled){background:var(--guide-ink);color:var(--white)}
 #answers button{display:block;width:100%;text-align:left;margin:8px 0}
 #next{flex:1}
-#observation:not(:empty),#feedback:not(:empty),#response:not(:empty){border-left:2px solid #444;padding:4px 12px;background:#f1f1ee}
+#observation:not(:empty),#feedback:not(:empty),#response:not(:empty){border-left:2px solid var(--guide-quote-line);padding:4px 12px;background:var(--guide-quote-bg)}
 #ask{font-weight:600}
-details{border-top:1px solid #ccc;padding-top:13px;margin-top:18px;font-size:15px}
-textarea{width:100%;resize:vertical}
+details{border-top:1px solid var(--guide-border);padding-top:13px;margin-top:18px;font-size:15px}
+textarea{width:100%;max-width:100%;resize:vertical}
+input{max-width:100%}
+#chat{flex-wrap:nowrap}
 #chat input{min-width:0;flex:1}
 #chat{margin-top:10px}
-#review{background:white;border:1px solid #ccc;padding:4%;font-size:21px}
-#review strong{font-size:26px;display:block;margin-bottom:20px;border-bottom:1px solid #ddd;padding-bottom:10px}
+#review{background:var(--white);border:1px solid var(--guide-border);padding:4%;font-size:21px;overflow-wrap:anywhere}
+#review strong{font-size:26px;display:block;margin-bottom:20px;border-bottom:1px solid var(--guide-line-soft);padding-bottom:10px}
 #review p{padding:6px 0}
+dialog{max-width:calc(100vw - 24px)}
 [hidden]{display:none!important}
-@media(max-width:850px){.spread{grid-template-columns:1fr}body{padding:0 3vw 24px}header{gap:10px}nav button{font-size:13px;padding:5px}nav{margin:12px 0}#tools{margin-bottom:0}}
-@media print{header,nav,#actions,details,textarea,#notice{display:none}.spread{display:block}body{background:white}}
+
+/* ---------- 平板（769–1279，竖屏优先）：两栏但右栏收窄，触控目标 ≥44px ---------- */
+@media (min-width:769px) and (max-width:1279px){
+ body{padding:0 3vw 30px}
+ header{padding:14px 0;gap:14px}
+ .spread{grid-template-columns:minmax(0,1fr) minmax(280px,34%);gap:2.4vw}
+ button,summary,textarea,input{min-height:44px}
+ header a{display:inline-flex;align-items:center;min-height:44px}
+ nav button{min-height:44px;line-height:1.35}
+}
+/* ---------- 手机（≤768）：单栏纵向流，纸面在上、说明与控件在下 ---------- */
+@media (max-width:768px){
+ body{padding:0 14px 28px;max-width:100%;overflow-x:hidden}
+ header{gap:8px 10px;padding:12px 0}
+ header a{font-size:19px;display:inline-flex;align-items:center;min-height:44px}
+ #book{border-left:0;padding-left:0;flex:1 1 100%;font-size:15px;overflow-wrap:anywhere}
+ #saved{margin-left:auto}
+ small{font-size:12px}
+ nav,#steps{margin:12px 0;flex-wrap:nowrap;overflow-x:auto;gap:4px;max-width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
+ nav::-webkit-scrollbar{display:none}
+ nav button{flex:0 0 auto;white-space:nowrap;min-height:44px;padding:8px 12px;font-size:14px;line-height:1.3}
+ .spread{grid-template-columns:minmax(0,1fr);gap:16px}
+ h1{font-size:clamp(22px,6.2vw,28px);margin:0 0 12px}
+ h2{font-size:23px}
+ p{margin:8px 0}
+ #prompt,#observation,#feedback,#response{font-size:18px}
+ #reflection,#query,.learner{font-size:18px}
+ #sheet{width:100%}
+ #tools,#actions,#controls{margin:12px 0}
+ #tools{gap:8px}
+ button,summary,textarea,input{min-height:44px}
+ button{padding:8px 14px}
+ #tools button{flex:1 1 auto}
+ #source{margin-left:0;flex:1 1 100%}
+ #controls{flex-direction:column;align-items:stretch;gap:8px}
+ #controls button{width:100%;text-align:left;white-space:normal}
+ #answers button{width:100%;min-height:48px;padding:10px 14px;margin:8px 0;white-space:normal}
+ #actions{flex-direction:column;align-items:stretch;gap:8px}
+ #actions button,#next{width:100%;flex:1 1 auto;min-height:48px}
+ #next{text-align:center}
+ #review{padding:14px;font-size:19px}
+ #review strong{font-size:22px;margin-bottom:14px}
+ textarea,input{max-width:100%;font-size:16px}
+ details{font-size:15px}
+ #chat{gap:8px}
+ #chat input{flex:1 1 auto;width:100%;min-width:0}
+ #chat button{flex:none}
+ dialog{max-width:calc(100vw - 24px)}
+}
+/* ---------- 墨水屏：纯白纸、加粗墨线 / 高对比边框、去阴阴影 ---------- */
+body.eink{--guide-bg:var(--white);--guide-ink:var(--black);--guide-muted:var(--eink-muted);--guide-header-line:var(--black-soft);--guide-line:var(--black-soft);--guide-line-soft:var(--eink-line);--guide-border:var(--black-soft);--guide-input-line:var(--black-soft);--guide-hover-border:var(--black);--guide-quote-line:var(--black);--guide-quote-bg:var(--white);background:var(--white);color:var(--black)}
+body.eink *{box-shadow:none!important}
+body.eink button,body.eink summary,body.eink #sheet,body.eink nav button,body.eink textarea,body.eink input{transition:none!important;animation:none!important}
+body.eink header{border-bottom:2px solid var(--black)}
+body.eink nav button{border-bottom:3px solid var(--guide-line-soft)}
+body.eink nav button[aria-current=true]{border-color:var(--black)}
+body.eink #sheet{border:2px solid var(--black);background:var(--white)}
+body.eink button,body.eink textarea,body.eink input{border:2px solid var(--black-soft);color:var(--black);background:var(--white)}
+body.eink button[aria-pressed=true],body.eink #next:not(:disabled){background:var(--black);color:var(--white);border-color:var(--black)}
+body.eink #drawing,body.eink #image,body.eink #art{filter:grayscale(1) contrast(1.5)}
+body.eink #notes{filter:grayscale(1) contrast(2)}
+body.eink #review{border:2px solid var(--black);background:var(--white)}
+body.eink #observation:not(:empty),body.eink #feedback:not(:empty),body.eink #response:not(:empty){border-left:4px solid var(--black);background:var(--white)}
+body.eink details{border-top:2px solid var(--black)}
+@media print{header,nav,#actions,details,textarea,#notice{display:none}.spread{display:block}body{background:var(--white)}}
+
+/* 笔记本不在了 / 连不上服务时的提示页（nb-gone.js）：留在纸上说清楚，不白屏 */
+.gone-note{margin:14vh auto 0;max-width:560px;padding:0 24px;font:22px/1.7 var(--font-hand);color:var(--ink);text-align:center}
+.gone-note a{color:var(--accent);text-underline-offset:4px;margin-left:6px}

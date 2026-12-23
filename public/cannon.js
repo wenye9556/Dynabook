@@ -22,7 +22,7 @@ export function mountCannon({$,say,eink}) {
     <p id="feedback" aria-live="polite"></p>`;
   $("controls").innerHTML=`<div class="row"><button id="pause"></button><button id="again">${say("重放","Replay")}</button><button id="clear">${say("清空","Clear")}</button></div>
     <input type="range" id="time" min="0" max="1000" value="0" aria-label="${say("拖动查看飞行","Scrub flight")}">
-    <div class="row choices"><label><input type="checkbox" id="gravity" checked>${say("地球引力","Gravity")}</label>
+    <div class="row choices"><label><input type="checkbox" id="toggleGravity" checked>${say("地球引力","Gravity")}</label>
     <label><input type="checkbox" id="vectors">${say("显示方向","Vectors")}</label></div>
     <div id="challenges"></div>
     <a class="switch" href="#distance">${say("下个实验 · 拉远卫星 →","Next · Move the satellite →")}</a>
@@ -178,7 +178,7 @@ export function mountCannon({$,say,eink}) {
       const b=document.createElement("button");
       b.innerHTML="<span>"+format(rec.v)+"</span><span>"+names[result(rec).kind]+"</span>";
       if(rec===current?.rec)b.className="active";
-      b.onclick=()=>{$("gravity").checked=rec.g;launch(rec,false)};
+      b.onclick=()=>{$("toggleGravity").checked=rec.g;launch(rec,false)};
       $("history").append(b);
     }
     if(!records.length)$("history").textContent=say("试着留下三条不同的轨迹。","Try making three different paths.");
@@ -240,7 +240,7 @@ export function mountCannon({$,say,eink}) {
     if(e.type==="pointerup")points.push(point(e));
     const v=velocity(points);
     pen=null;points=[];
-    if(e.type==="pointerup" && v)launch({v,g:$("gravity").checked});
+    if(e.type==="pointerup" && v)launch({v,g:$("toggleGravity").checked});
     else {draw();list();$("feedback").textContent=say("画长一点，再松笔。","Draw a longer line and lift.");}
   }
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=end;
@@ -258,9 +258,9 @@ export function mountCannon({$,say,eink}) {
     paused=!paused;cancelAnimationFrame(frame);lastTime=0;updateButtons();
     if(!paused)frame=requestAnimationFrame(tick);
   };
-  $("gravity").onchange=()=>{
+  $("toggleGravity").onchange=()=>{
     const rec=current?.rec||records[0];
-    if(rec)launch({v:rec.v,g:$("gravity").checked});
+    if(rec)launch({v:rec.v,g:$("toggleGravity").checked});
   };
   $("again").onclick=()=>launch(current?.rec||records[0],false);
   $("clear").onclick=()=>{

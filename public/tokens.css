@@ -1,0 +1,202 @@
+/* Dynabook 设计 tokens：全站唯一的颜色字面值来源（详见 docs/改造计划.md 3.1）。
+   各页面样式表首行 @import 本文件；其它样式表一律引用 var(--…)，不得写字面颜色。
+   注意：SNAP 截图配色（黑/红/蓝/灰/橙）是模型协议契约（见改造计划 1.4），在 app.js 中，禁止改动。 */
+:root {
+  /* 纸与墨（全局基调） */
+  --bg: #ece8de;        /* 页面底色：米灰 */
+  --paper: #fbfaf6;     /* 纸面 */
+  --paper-2: #fffdf8;   /* 卡片纸 */
+  --paper-3: #f4f0e6;   /* 次级面板 */
+  --ink: #1a1a1a;       /* 正文墨色 */
+  --ink-soft: #3a372f;
+  --muted: #756f64;
+  --line: #d9d4c7;      /* 细线 */
+  --line-strong: #bdb5a5;
+  --accent: #1f3a8a;    /* 主墨蓝 */
+
+  /* 语义色（全局统一） */
+  --red: #b13b2c;
+  --green: #3f6f4f;
+  --amber: #9a6a1f;
+  --teal: #2f6b5e;
+  --blue: #1756b3;
+
+  /* 画板专用（屏幕显示色；与 app.js COLORS 一致） */
+  --ink-user: #c62f28;  /* 学习者笔迹：红 */
+  --ink-ai: #1b1b1b;    /* 笔记本笔迹：近黑 */
+  --ink-ghost: rgba(110, 110, 110, .8);  /* 建议墨迹：灰 */
+  --ink-lasso: #e07b00; /* 圈问：橙 */
+
+  /* 历史矢量图笔色（与 inkpen.js 一致） */
+  --ink-draw: #181818;
+
+  /* 圆角与阴影 */
+  --radius: 16px;
+  --shadow: 0 14px 34px rgba(35, 30, 20, .09);
+  --shadow-sm: 0 4px 14px rgba(35, 30, 20, .06);
+
+  /* 字体三轨：UI 正文 / 手写标题 / 衬线（报告页） */
+  --font-sans: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --font-hand: "Segoe Print", "Ink Free", KaiTi, STKaiti, "Kaiti SC", cursive;
+  --font-serif: Georgia, "Songti SC", SimSun, serif;
+
+  /* 基础纯色与通用阴影片（供各页引用及墨水屏覆盖） */
+  --white: #ffffff;
+  --black: #000000;
+  --black-soft: #111111;
+  --hairline: rgba(35, 30, 20, 0.03);
+  --eink-muted: #222222;
+  --eink-line-soft: #333333;
+  --eink-line: #555555;
+  --eink-backdrop: rgba(0, 0, 0, 0.55);
+
+  /* P0 共用组件（p0.css / map.css / teacher.css） */
+  --p0-bg-dot: rgba(26, 26, 26, 0.035);
+  --p0-topbar-bg: rgba(251, 250, 246, 0.92);
+  --ink-hover: #2d2a24;
+  --danger-line: #d8aaa3;
+  --focus-ring: rgba(31, 58, 138, 0.1);
+  --focus-ring-strong: rgba(31, 58, 138, 0.2);
+  --p0-toast-ok-bg: #2f5a43;
+  --p0-toast-error-bg: #9f3224;
+  --shadow-dialog-p0: 0 30px 80px rgba(20, 16, 10, 0.32);
+  --dialog-backdrop: rgba(25, 22, 16, 0.48);
+  --overlay: rgba(25, 22, 16, 0.38);
+  --shadow-drawer: -18px 0 50px rgba(20, 16, 10, 0.16);
+  --meter-track: #e9e4d8;
+
+  /* 状态配色（与 p0.css 状态 chip / graph-view 一致） */
+  --amber-line: #dcc39a;
+  --pending-soft-bg: #fff8e8;
+  --pending-bg: #fffaf0;
+  --proposal-pending-bg: #fffdf6;
+  --chip-secure-line: #b7ccb9;
+  --chip-secure-bg: #f0f6ef;
+  --chip-transfer-line: #b9c5e4;
+  --chip-transfer-bg: #eef3fc;
+  --chip-mis-line: #dfb1a9;
+  --chip-mis-bg: #fcf0ed;
+  --insufficient-ink: #6e6246;
+  --insufficient-line: #d8c9a6;
+  --insufficient-bg: #faf6eb;
+  --insufficient-dot: #a68e5c;
+  --insufficient-stroke: #cbb98e;
+  --emerging-line: #b6842c;
+  --emerging-bg: #fff6e2;
+  --secure-bg: #edf4ec;
+  --transfer-bg: #e8effa;
+  --mis-bg: #fbece8;
+  --note-bg: #eef3fb;
+  --assignment-bg: #f4f7fd;
+  --gv-method-bg: #eaf2ef;
+  --gv-method-ink: #1f4f44;
+  --gv-note-ink: #163e7d;
+  --parent-focus-line: #d8b2aa;
+  --parent-focus-bg: #fdf5f2;
+
+  /* 学科色（p0 chip / style 书架课程入口） */
+  --subject-physics-ink: #264a68;
+  --subject-physics-line: #c4d3de;
+  --subject-physics-bg: #f2f7fa;
+  --subject-chem-line: #b9d3cc;
+  --subject-chem-bg: #f0f7f5;
+  --subject-history-ink: #7b5a22;
+  --subject-history-line: #dbc7a4;
+  --subject-history-bg: #fbf5e9;
+  --subject-cross-line: #bdc8e4;
+  --subject-cross-bg: #f1f4fb;
+
+  /* style.css（书架 / 画板）专属 */
+  --warn-bg: #fff3cd;
+  --warn-line: #e8d48a;
+  --warn-mock-bg: #fde2e2;
+  --warn-mock-line: #e7a3a3;
+  --mock-tag-bg: #c0392b;
+  --book-spine: #2b2b2b;
+  --book-shadow: 0 2px 0 #ccc6b6, 0 8px 18px rgba(0, 0, 0, .12);
+  --book-del: #b3ab9a;
+  --danger: #aa3333;
+  --book-new-line: #b9b2a2;
+  --book-new-plus: #9a927f;
+  --roam-bg: #f4f7ee;
+  --roam-line: #a2b5a0;
+  --roam-ink: #275344;
+  --btn-line: #bdb6a6;
+  --panel-bg: #f6f3ec;
+  --tb-hover-line: #cfc8b8;
+  --ok-bg: #e7efe3;
+  --ok-line: #9fb894;
+  --shadow-paper: 0 2px 14px rgba(0, 0, 0, .15);
+  --ink-body: #4a463e;
+  --shadow-dialog: 0 10px 40px rgba(0, 0, 0, .25);
+  --backdrop: rgba(40, 36, 28, .35);
+  --input-line: #c9c2b2;
+  --toast-bg: #2b2b2b;
+  --shadow-toast: 0 6px 20px rgba(0, 0, 0, .3);
+
+  /* lab.css（三门互动课）专属 */
+  --lab-bg: #ebe9e0;
+  --lab-ink: #203043;
+  --lab-blue: #215987;
+  --lab-red: #ac382a;
+  --lab-paper: #fffef9;
+  --lab-line: #d8d8cf;
+  --lab-green: #266443;
+  --lab-header-bg: #faf9f3;
+  --lab-rule: #e8ebed;
+  --lab-article-line: #dbdacf;
+  --lab-article-shadow: 0 4px 16px #372b1614;
+  --lab-muted: #556373;
+  --lab-feedback-line: #cdcfc6;
+  --lab-writing-line: #bdc9cf;
+  --lab-hand-line: #a7b6bf;
+  --lab-hand-bg: #ffffff6b;
+  --lab-suggestion-ink: #68727e;
+  --lab-suggestion-line: #9aa3ab;
+  --lab-summary-bg: #edf2f5;
+  --lab-switch-line: #91a9b8;
+  --lab-switch-bg: #f4f9fb;
+  --lab-chosen-bg: #dbede2;
+  --lab-chosen-line: #2e7d4f;
+
+  /* studio.css（自由实验室）专属 */
+  --studio-ink: #181818;
+  --studio-line: #bbbbbb;
+  --studio-green: #222222;
+  --studio-clay: #252525;
+  --studio-bg: #f5f4ed;
+  --studio-input-bg: #fffdf7;
+  --studio-pressed-bg: #202020;
+  --studio-paper-dot: #e3e1d6;
+  --studio-paper-bg: #fffef9;
+  --studio-paper-shadow: 0 6px 18px #34342008;
+  --studio-empty-ink: #748079;
+  --studio-muted: #60736d;
+
+  /* guide.css（引导课 / 讲义）专属 */
+  --guide-ink: #202020;
+  --guide-bg: #fafaf8;
+  --guide-header-line: #c6c6c2;
+  --guide-muted: #555555;
+  --guide-line: #bbbbbb;
+  --guide-line-soft: #dddddd;
+  --guide-border: #cccccc;
+  --guide-input-line: #aaaaaa;
+  --guide-hover-border: #222222;
+  --guide-quote-line: #444444;
+  --guide-quote-bg: #f1f1ee;
+
+  /* 三端响应式（T3.1–T3.5）：悬浮工具栏 / 抽屉 / 底部面板 / 缩略图 / 实验室悬浮条 */
+  --panel-trans: rgba(246, 243, 236, 0.9);
+  --sheet-shadow: 0 -14px 40px rgba(35, 30, 20, 0.22);
+  --bar-shadow: 0 -6px 18px rgba(35, 30, 20, 0.12);
+  --thumb-bg: #f4f0e6;
+  --thumb-line: #d9d4c7;
+  --trash-row-line: #e2dccf;
+  --fab-bg: rgba(251, 250, 246, 0.94);
+  --fab-ink: #2b2a25;
+  /* 应用壳（第二轮阶段二 T2.1）：导航条底色——比页面 --bg 再深一档的纸色；墨水屏由 shell.css 覆盖为纯白 */
+  --shell-bg: #e6e1d5;
+  --studio-bar-bg: rgba(255, 253, 247, 0.97);
+  --studio-bar-shadow: 0 -6px 18px rgba(24, 24, 24, 0.1);
+}

@@ -210,7 +210,7 @@ async function explore(){
         if(!signal.aborted)$("alert").textContent="复查失败，已保留试运行版本。"+err.message;
         break;
       }
-      $("model").textContent=action.model;
+      $("model").textContent=/^mock$/i.test(action.model||"")?"演示回放":action.model;   // 演示态不把工程名「Mock」显示给学生
       if(action.action==="retry"){error=action.error;log(error);if(i===3&&candidate)throw Error("复查没有完成，已保留上一轮。");continue}
       if(!["build","keep"].includes(action.action))throw Error(action.error||"无效的模型回复");
       if(action.action==="keep"){
@@ -288,8 +288,15 @@ $("accept").onclick=()=>controller?.abort("use-preview");
 $("question").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();explore()}};
 $("send").form.onsubmit=e=>{e.preventDefault();explore()};
 $("ideas").onclick=e=>{if(e.target.matches("button")){$("question").value=e.target.textContent;explore()}};
+// 窄屏：探索手记折到画布下方（手机默认收起，平板默认展开），点按钮展开 / 收起
+function setAside(open){
+  $("asideBody").hidden=!open;
+  $("asideToggle").setAttribute("aria-expanded",String(open));
+}
+$("asideToggle").onclick=()=>setAside($("asideBody").hidden);
+if(matchMedia("(max-width:768px)").matches)setAside(false);
 restore(book);
 fetch("/api/config").then(r=>r.json()).then(c=>{
-  $("model").textContent=c.mock?"离线演示":"DeepSeek Flash";
-  if(!c.mock&&!c.flashAvailable)$("alert").textContent="自由实验室需要 DEEPSEEK_API_KEY";
+  $("model").textContent=c.mock?"演示回放":"DeepSeek Flash";   // 与书架横幅、导航壳徽标用同一个说法
+  if(!c.mock&&!c.flashAvailable)$("alert").textContent="自由实验室还没有接通模型：请在电脑上设置 DEEPSEEK_API_KEY（DeepSeek 的 Key）后重新启动 Dynabook。想先看看效果，可以从书架进入演示模式。";
 }).catch(()=>{});

@@ -16,6 +16,7 @@ targets:
 cross_links: []
 sources:
   - 万有引力引导课 · 第 2 步错选项分析
+  - 人教版物理必修第二册 第七章 第 2 节 万有引力定律（引力与距离的平方成反比）
 rubric:
   - level: repair
     criterion: 能用 r×2 → F×1/4 的读数纠正“距离翻倍引力减半”。

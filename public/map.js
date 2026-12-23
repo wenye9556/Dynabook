@@ -1,10 +1,12 @@
-import { renderGraph } from "./graph-view.js";
+import { renderGraph, bindGraphZoom } from "./graph-view.js";
 import {
   h, api, fmtDate, downloadJson, readFileJson, toast,
   STATE_LABELS, SOURCE_LABELS, OUTCOME_LABELS, SUBJECT_LABELS, TYPE_LABELS, TASK_LABELS,
   stateChip, sourceText, outcomeText, initEink, openDialog, closeDialog, scorePercent,
 } from "./p0-ui.js";
 import { validateAssignmentPack, PACKAGE_MAX_BYTES } from "./p0-validate.js";
+import { t, resolveLangFromConfig, applyI18n, switchLang } from "./i18n-p0.js";
+import { renderTimeline } from "./timeline-view.js";
 
 const $ = (id) => document.getElementById(id);
 const eink = initEink();
@@ -12,10 +14,15 @@ const eink = initEink();
 let graph = null;
 let activeId = null;
 let subject = "all";
+let subjectAuto = false;
 let stateFilter = "all";
 let currentDetail = null;
 let reviewCtx = null;
 let noteEditing = null;
+let view = "map";
+let timelineLoaded = false;
+let timelineStale = true;
+let timelineData = null;
 
 const graphCanvas = $("graphCanvas");
 const nodeList = $("nodeList");
@@ -24,6 +31,8 @@ const drawer = $("nodeDrawer");
 const drawerContent = $("drawerContent");
 const reviewDialog = $("reviewDialog");
 const noteDialog = $("noteDialog");
+const timelineSection = $("timelineSection");
+const zoom = bindGraphZoom(graphCanvas);
 
 function drawerOpen() { return !drawer.classList.contains("hidden"); }
 
@@ -45,10 +54,10 @@ function renderAll() {
 function renderStats() {
   const c = graph.summary.concepts;
   const cards = [
-    { num: `${c.explored}/${c.total}`, label: "已探索概念", hint: "留下过作答、实验或解释记录", cls: "" },
-    { num: c.mastered, label: "基本掌握及以上", hint: "需要引导课表现，不只看自评", cls: "good" },
-    { num: c.needsRepair, label: "需修复误解", hint: "误解单独建模，不靠总分掩盖", cls: c.needsRepair ? "alert" : "" },
-    { num: c.pendingCount, label: "待确认建议", hint: "开放解释只给建议，确认后才计分", cls: c.pendingCount ? "pending" : "" },
+    { num: `${c.explored}/${c.total}`, label: t("stat.explored"), hint: t("stat.exploredHint"), cls: "" },
+    { num: c.mastered, label: t("stat.mastered"), hint: t("stat.masteredHint"), cls: "good" },
+    { num: c.needsRepair, label: t("stat.needsRepair"), hint: t("stat.needsRepairHint"), cls: c.needsRepair ? "alert" : "" },
+    { num: c.pendingCount, label: t("stat.pending"), hint: t("stat.pendingHint"), cls: c.pendingCount ? "pending" : "" },
   ];
   $("heroStats").replaceChildren(...cards.map((x) => h("div", { class: `stat-card ${x.cls}` },
     h("div", { class: "num" }, String(x.num)),
@@ -60,6 +69,7 @@ function renderStats() {
 function renderGraphCanvas() {
   if (!graph) return;
   renderGraph(graphCanvas, graph, { activeId, subject, stateFilter, onSelect: handleSelect });
+  zoom.reset();
 }
 
 function matchesState(node) {
@@ -76,38 +86,49 @@ function matchesState(node) {
   return true;
 }
 
+// 手机端卡片流：每学科一节，节点 chip + 状态徽章；桌面/平板隐藏（由 CSS 控制）。
 function renderNodeList() {
   if (!graph) return;
-  const rows = [];
-  const official = graph.nodes.filter((n) => {
-    if (subject === "all") return true;
-    if (subject === "cross") return n.type === "method";
-    return n.subject === subject || n.type === "method";
-  });
-  for (const n of official) {
-    if (!matchesState(n)) continue;
-    const st = graph.states[n.id]?.state || "unseen";
-    rows.push(h("button", { class: "node-row", type: "button", onclick: () => handleSelect(n.id) },
-      h("div", { class: "node-row-top" },
-        h("span", { class: "node-row-title" }, n.title),
-        n.type === "method" ? h("span", { class: "chip plain" }, "跨学科方法") : stateChip(st),
-      ),
-      h("div", { class: "node-row-summary" }, `${SUBJECT_LABELS[n.subject] || n.subject} · ${TYPE_LABELS[n.type] || n.type}${n.summary ? " · " + n.summary : ""}`),
+  const stOf = (id) => graph.states[id]?.state || "unseen";
+  const sections = [];
+  let total = 0;
+  const addSection = (title, chips, cls = "") => {
+    if (!chips.length) return;
+    total += chips.length;
+    sections.push(h("section", { class: `node-section ${cls}` },
+      h("h3", { class: "node-section-title" }, title),
+      h("div", { class: "node-chips" }, ...chips),
     ));
+  };
+  const subjects = subject === "all" ? ["physics", "chemistry", "history"] : subject === "cross" ? [] : [subject];
+  for (const s of subjects) {
+    const list = graph.nodes
+      .filter((n) => n.subject === s && (n.type === "concept" || n.type === "misconception") && matchesState(n))
+      .sort((a, b) => (a.type === b.type ? 0 : a.type === "concept" ? -1 : 1));
+    addSection(SUBJECT_LABELS[s] || s, list.map((n) => h("button", { class: "node-chip", type: "button", onclick: () => handleSelect(n.id) },
+      h("span", { class: "node-chip-title" }, n.title),
+      stateChip(stOf(n.id)),
+    )), `subject-${s}`);
   }
-  const notes = graph.personalNotes.filter((n) => {
-    if (stateFilter !== "all") return false;
-    if (subject === "cross") return false;
-    if (subject === "all") return true;
-    return n.subject === subject || (n.links || []).some((id) => graph.nodes.find((x) => x.id === id)?.subject === subject);
-  });
-  for (const n of notes) {
-    rows.push(h("button", { class: "node-row", type: "button", onclick: () => handleSelect("note:" + n.id) },
-      h("div", { class: "node-row-top" }, h("span", { class: "node-row-title" }, n.title), h("span", { class: "chip plain" }, "个人笔记")),
-      h("div", { class: "node-row-summary" }, String(n.content || "").slice(0, 90)),
-    ));
+  if (subject === "all" || subject === "cross") {
+    const methods = graph.nodes.filter((n) => n.type === "method");
+    addSection(t("map.methodTag"), methods.map((n) => h("button", { class: "node-chip", type: "button", onclick: () => handleSelect(n.id) },
+      h("span", { class: "node-chip-title" }, n.title),
+      h("span", { class: "chip plain" }, t("map.methodTag")),
+    )), "methods");
   }
-  nodeList.replaceChildren(...(rows.length ? rows : [h("div", { class: "empty" }, "当前筛选下没有节点。")]));
+  if (subject !== "cross") {
+    const notes = graph.personalNotes.filter((n) => {
+      if (stateFilter !== "all") return false;
+      if (subject === "all") return true;
+      return n.subject === subject || (n.links || []).some((id) => graph.nodes.find((x) => x.id === id)?.subject === subject);
+    });
+    addSection(t("legend.note"), notes.map((n) => h("button", { class: "node-chip", type: "button", onclick: () => handleSelect("note:" + n.id) },
+      h("span", { class: "node-chip-title" }, n.title),
+      h("span", { class: "chip plain" }, t("map.noteTag")),
+    )), "notes");
+  }
+  nodeList.replaceChildren(...(total ? sections : [h("div", { class: "empty" }, t("map.filterEmpty"))]));
 }
 
 function renderReview() {
@@ -115,24 +136,24 @@ function renderReview() {
   const q = graph.reviewQueue;
   $("reviewCount").textContent = String(q.counts.total);
   $("reviewSub").textContent = q.counts.assignments
-    ? `老师布置 ${q.counts.assignments} 个，系统建议 ${q.counts.recommendations} 个。`
-    : "老师布置优先，其次修复误解与到期复习。";
+    ? t("map.reviewSubCount", q.counts.assignments, q.counts.recommendations)
+    : t("map.reviewSubDefault");
   if (!q.items.length) {
-    $("reviewQueue").replaceChildren(h("div", { class: "empty" }, "今天没有到期复习。完成一门引导课，或从地图里选一个节点开始复习。"));
+    $("reviewQueue").replaceChildren(h("div", { class: "empty" }, t("map.reviewEmpty")));
     return;
   }
   $("reviewQueue").replaceChildren(...q.items.map((item) => {
     const a = item.kind === "assignment" ? item.assignment : null;
     return h("div", { class: `review-item ${a ? "assignment" : ""}` },
       h("div", { class: "review-top" },
-        h("span", { class: "review-kicker" }, a ? `老师布置 · ${TASK_LABELS[a.taskType] || "复习"}` : "系统建议"),
-        a?.dueAt ? h("span", { class: "review-due" }, `截止 ${fmtDate(a.dueAt)}`) : null,
+        h("span", { class: "review-kicker" }, a ? `${t("review.teacherAssigned")} · ${TASK_LABELS[a.taskType] || t("review.taskFallback")}` : t("review.systemSuggest")),
+        a?.dueAt ? h("span", { class: "review-due" }, t("review.due", fmtDate(a.dueAt))) : null,
       ),
       h("div", { class: "review-title" }, item.title),
       h("div", { class: "review-reason" }, item.reason),
       h("div", { class: "review-actions" },
-        h("span", { class: "review-due" }, a ? "完成后回传学习包给老师" : "约 1–2 分钟"),
-        h("button", { class: "btn small primary", type: "button", onclick: () => startReview(item) }, "开始复习"),
+        h("span", { class: "review-due" }, a ? t("review.backToTeacher") : t("review.aboutMins")),
+        h("button", { class: "btn small primary", type: "button", onclick: () => startReview(item) }, t("review.start")),
       ),
     );
   }));
@@ -142,7 +163,7 @@ function renderRecent() {
   if (!graph) return;
   const items = graph.recentEvidence || [];
   if (!items.length) {
-    $("recentEvidence").replaceChildren(h("li", { class: "empty" }, "还没有学习证据。去完成一门引导课，这里就会出现你的作答与解释。"));
+    $("recentEvidence").replaceChildren(h("li", { class: "empty" }, t("map.recentEmpty")));
     return;
   }
   $("recentEvidence").replaceChildren(...items.map((e) => h("li", {},
@@ -151,7 +172,7 @@ function renderRecent() {
       e.quote ? h("div", { class: "recent-quote" }, e.quote) : null,
       h("div", { class: "recent-meta" },
         h("span", {}, outcomeText(e)),
-        e.status === "suggested" ? h("span", { class: "mini-tag pending" }, "待确认") : null,
+        e.status === "suggested" ? h("span", { class: "mini-tag pending" }, t("tag.pending")) : null,
         h("span", {}, fmtDate(e.createdAt)),
       ),
     ),
@@ -182,23 +203,24 @@ function drawerHead(eyebrow, title, summary, meta = []) {
       summary ? h("p", { class: "detail-summary" }, summary) : null,
       meta.length ? h("div", { class: "detail-meta" }, ...meta) : null,
     ),
-    h("button", { class: "icon-btn", type: "button", "aria-label": "关闭", onclick: closeDrawer }, "×"),
+    h("button", { class: "icon-btn", type: "button", "aria-label": t("common.close"), onclick: closeDrawer }, "×"),
   );
 }
 
 function evidenceItem(e, { allowConfirm = true } = {}) {
   const pending = e.status === "suggested";
   const history = ["rejected", "superseded"].includes(e.status) || e.sourceType === "exposure";
-  const statusBadge = pending ? h("span", { class: "mini-tag pending" }, "待确认")
-    : e.status === "rejected" ? h("span", { class: "mini-tag bad" }, "已忽略")
-      : e.status === "superseded" ? h("span", { class: "mini-tag" }, "已更新")
-        : e.sourceType === "exposure" ? h("span", { class: "mini-tag" }, "探索")
-          : h("span", { class: "mini-tag" }, "已确认");
+  const statusBadge = pending ? h("span", { class: "mini-tag pending" }, t("tag.pending"))
+    : e.status === "rejected" ? h("span", { class: "mini-tag bad" }, t("tag.rejected"))
+      : e.status === "superseded" ? h("span", { class: "mini-tag" }, t("tag.superseded"))
+        : e.sourceType === "exposure" ? h("span", { class: "mini-tag" }, t("tag.exposure"))
+          : h("span", { class: "mini-tag" }, t("tag.confirmed"));
   const actions = [];
   if (pending && allowConfirm) {
-    actions.push(h("button", { class: "btn small primary", type: "button", onclick: (ev) => confirmEvidence(e.id, "confirm", ev.currentTarget) }, "确认计入"));
-    actions.push(h("button", { class: "btn small", type: "button", onclick: (ev) => confirmEvidence(e.id, "reject", ev.currentTarget) }, "不采纳"));
+    actions.push(h("button", { class: "btn small primary", type: "button", onclick: (ev) => confirmEvidence(e.id, "confirm", ev.currentTarget) }, t("evidence.confirm")));
+    actions.push(h("button", { class: "btn small", type: "button", onclick: (ev) => confirmEvidence(e.id, "reject", ev.currentTarget) }, t("evidence.reject")));
   }
+  const independenceKey = { after_feedback: "independence.after_feedback", independent: "independence.independent", self_report: "independence.self_report" }[e.independence];
   return h("div", { class: `evidence-item ${pending ? "pending" : ""} ${history ? "history" : ""}` },
     h("div", { class: "evidence-head" },
       h("span", { class: "evidence-source" }, sourceText(e)),
@@ -208,14 +230,12 @@ function evidenceItem(e, { allowConfirm = true } = {}) {
       ),
     ),
     e.quote ? h("p", { class: "evidence-quote" }, e.quote) : null,
-    e.suggestion?.text ? h("p", { class: "evidence-suggestion" }, `建议：${e.suggestion.text}`) : null,
+    e.suggestion?.text ? h("p", { class: "evidence-suggestion" }, t("evidence.suggestion", e.suggestion.text)) : null,
     actions.length ? h("div", { class: "evidence-actions" }, ...actions) : null,
     h("div", { class: "evidence-meta" },
       h("span", {}, fmtDate(e.createdAt, true)),
-      e.independence === "after_feedback" ? h("span", {}, "反馈后修正") : null,
-      e.independence === "independent" ? h("span", {}, "独立作答") : null,
-      e.independence === "self_report" ? h("span", {}, "自评/自述") : null,
-      e.decidedBy ? h("span", {}, `${e.decidedBy === "teacher" ? "老师" : "我"}已处理`) : null,
+      independenceKey ? h("span", {}, t(independenceKey)) : null,
+      e.decidedBy ? h("span", {}, t("evidence.decidedBy", e.decidedBy === "teacher" ? t("who.teacher") : t("who.me"))) : null,
     ),
   );
 }
@@ -229,57 +249,57 @@ function renderOfficialDrawer(detail) {
     h("span", { class: `chip subject-${n.subject}` }, SUBJECT_LABELS[n.subject] || n.subject),
     h("span", { class: "chip plain" }, TYPE_LABELS[n.type] || n.type),
     n.stage ? h("span", { class: "chip plain" }, n.stage) : null,
-    h("span", { class: "chip plain" }, "官方知识库"),
+    h("span", { class: "chip plain" }, t("node.officialKb")),
   ];
 
   const isMisNode = n.type === "misconception";
   const banner = n.type === "method"
     ? h("div", { class: "state-banner" },
-      h("div", { class: "state-banner-top" }, h("span", { class: "state-label" }, "跨学科方法"), h("span", { class: "chip plain" }, "不单独计掌握度")),
-      h("p", { class: "state-banner-note" }, "它把不同学科里可迁移的思考方式连起来。方法本身不单独计掌握度；看它连接到的概念证据。"),
+      h("div", { class: "state-banner-top" }, h("span", { class: "state-label" }, t("map.methodTag")), h("span", { class: "chip plain" }, t("node.noMastery"))),
+      h("p", { class: "state-banner-note" }, t("node.methodBannerNote")),
     )
     : h("div", { class: `state-banner state-${st.state}` },
       h("div", { class: "state-banner-top" },
-        stateChip(st.state, st.label),
-        h("span", { class: "state-banner-note", style: "margin:0" }, isMisNode ? `${st.evidenceCount} 条触发/纠正记录` : `${st.evidenceCount} 条证据 · 置信度 ${scorePercent(st.confidence)}%`),
+        stateChip(st.state),
+        h("span", { class: "state-banner-note", style: "margin:0" }, isMisNode ? t("node.misRecords", st.evidenceCount) : t("node.evidenceConf", st.evidenceCount, scorePercent(st.confidence))),
       ),
       isMisNode ? null : h("div", { class: "meter" },
-        h("div", { class: "meter-row" }, h("span", {}, "证据得分（仅已确认证据）"), h("span", {}, `${scorePercent(st.score)}%`)),
+        h("div", { class: "meter-row" }, h("span", {}, t("node.evidenceScore")), h("span", {}, `${scorePercent(st.score)}%`)),
         h("div", { class: "meter-track" }, h("div", { class: "meter-fill", style: `width:${scorePercent(st.score)}%` })),
       ),
-      st.pendingCount > 0 ? h("p", { class: "state-banner-note" }, `还有 ${st.pendingCount} 条待确认建议；确认前不计入掌握估计。`) : null,
-      !isMisNode && st.state === "misconception" ? h("p", { class: "state-banner-note" }, "虽然已有部分正确证据，但关联误解仍处于激活态；先修复误解，再累计掌握证据。") : null,
-      isMisNode && st.resolutionCount > 0 ? h("p", { class: "state-banner-note" }, `已经纠正 ${st.resolutionCount} 次；还需 1 次间隔复习或老师确认才能解除。`) : null,
-      isMisNode && st.state === "misconception" && st.resolutionCount === 0 ? h("p", { class: "state-banner-note" }, "误解单独建模：需要 2 次间隔纠正，或 1 次老师确认，才能解除。") : null,
-      st.resolvedBy ? h("p", { class: "state-banner-note" }, `误解已解除（${st.resolvedBy === "teacher" ? "老师确认" : "间隔复习"}）。`) : null,
-      h("p", { class: "state-banner-note" }, "这是建议式诊断：每条判断都能点回证据；自评和待确认建议不能单独让概念达到“基本掌握”。"),
+      st.pendingCount > 0 ? h("p", { class: "state-banner-note" }, t("node.pendingMore", st.pendingCount)) : null,
+      !isMisNode && st.state === "misconception" ? h("p", { class: "state-banner-note" }, t("node.misActiveNote")) : null,
+      isMisNode && st.resolutionCount > 0 ? h("p", { class: "state-banner-note" }, t("node.misResolvedTimes", st.resolutionCount)) : null,
+      isMisNode && st.state === "misconception" && st.resolutionCount === 0 ? h("p", { class: "state-banner-note" }, t("node.misRule")) : null,
+      st.resolvedBy ? h("p", { class: "state-banner-note" }, t("node.misClearedBy", st.resolvedBy === "teacher" ? t("node.byTeacher") : t("node.byReview"))) : null,
+      h("p", { class: "state-banner-note" }, t("node.disclaimer")),
     );
 
   const rubric = (n.rubric || []).length
     ? h("div", {},
-      h("p", { class: "section-title" }, "掌握标准 · 可观察的证据"),
+      h("p", { class: "section-title" }, t("node.rubricTitle")),
       h("ul", { class: "criteria-list" }, ...n.rubric.map((r) => h("li", {}, r.criterion))),
     )
     : null;
 
   const evidenceSection = h("div", {},
-    h("p", { class: "section-title" }, `证据账本 · ${meaningful.length} 条`),
+    h("p", { class: "section-title" }, t("drawer.evidenceCount", meaningful.length)),
     meaningful.length
       ? h("div", { class: "evidence-list" }, ...meaningful.map((e) => evidenceItem(e)))
-      : h("div", { class: "empty" }, n.type === "method" ? "方法节点没有单独的掌握证据。" : "还没有已确认的证据。完成引导课或做一次复习后，这里会出现记录。"),
+      : h("div", { class: "empty" }, n.type === "method" ? t("drawer.methodNoEvidence") : t("drawer.noEvidence")),
     historyItems.length
       ? h("details", { class: "history-box" },
-        h("summary", {}, `探索记录与已处理记录（${historyItems.length}）`),
+        h("summary", {}, t("drawer.historySummary", historyItems.length)),
         h("div", { class: "evidence-list", style: "margin-top:8px" }, ...historyItems.map((e) => evidenceItem(e, { allowConfirm: false }))),
       )
       : null,
   );
 
   const relationLabel = (r) => {
-    if (r.type === "prerequisite") return r.direction === "out" ? "后续" : "先修";
-    if (r.type === "cross") return r.direction === "out" ? "方法" : "来自";
-    if (r.type === "confusable") return "易混";
-    if (r.type === "targets") return r.direction === "out" ? "指向" : "误解";
+    if (r.type === "prerequisite") return r.direction === "out" ? t("relation.next") : t("relation.prereq");
+    if (r.type === "cross") return r.direction === "out" ? t("relation.method") : t("relation.from");
+    if (r.type === "confusable") return t("relation.confusable");
+    if (r.type === "targets") return r.direction === "out" ? t("relation.targetsOut") : t("relation.mis");
     return r.type;
   };
   const relatedRows = (detail.related || []).map((r) => h("button", { class: "related-item", type: "button", onclick: () => handleSelect(r.other.id) },
@@ -289,12 +309,12 @@ function renderOfficialDrawer(detail) {
   const backlinks = (detail.backlinks || []).filter((b) => !(detail.related || []).some((r) => r.other.id === b.from));
   for (const b of backlinks) {
     relatedRows.push(h("button", { class: "related-item", type: "button", onclick: () => handleSelect(b.from) },
-      h("span", {}, b.title), h("span", { class: "related-kind" }, "反链"),
+      h("span", {}, b.title), h("span", { class: "related-kind" }, t("relation.backlink")),
     ));
   }
   const relatedSection = h("div", {},
-    h("p", { class: "section-title" }, "关联节点"),
-    relatedRows.length ? h("div", { class: "related-list" }, ...relatedRows) : h("div", { class: "empty" }, "暂无关联节点。"),
+    h("p", { class: "section-title" }, t("node.relatedTitle")),
+    relatedRows.length ? h("div", { class: "related-list" }, ...relatedRows) : h("div", { class: "empty" }, t("node.relatedEmpty")),
   );
 
   drawerContent.replaceChildren(
@@ -302,9 +322,9 @@ function renderOfficialDrawer(detail) {
     h("div", { class: "drawer-body" }, banner, rubric, evidenceSection, relatedSection),
     h("div", { class: "drawer-foot" },
       n.type !== "method"
-        ? h("button", { class: "btn primary", type: "button", onclick: () => openReviewForNode(n) }, "复习这个概念")
+        ? h("button", { class: "btn primary", type: "button", onclick: () => openReviewForNode(n) }, t("node.reviewConcept"))
         : null,
-      h("button", { class: "btn", type: "button", onclick: () => openNoteDialog({ linkId: n.id }) }, "写笔记并关联"),
+      h("button", { class: "btn", type: "button", onclick: () => openNoteDialog({ linkId: n.id }) }, t("node.noteAndLink")),
     ),
   );
 }
@@ -331,7 +351,7 @@ async function handleSelect(id) {
     renderNoteDrawer(id.slice(5));
     return;
   }
-  drawerContent.replaceChildren(h("div", { class: "drawer-loading" }, "正在翻开证据账本…"));
+  drawerContent.replaceChildren(h("div", { class: "drawer-loading" }, t("drawer.loading")));
   try {
     const detail = await api(`/api/graph/node/${encodeURIComponent(id)}`);
     if (activeId !== id) return;
@@ -346,7 +366,7 @@ async function confirmEvidence(evidenceId, decision, btn) {
   if (btn) btn.disabled = true;
   try {
     await api("/api/evidence/confirm", { method: "POST", body: { evidenceId, decision, by: "learner" } });
-    toast(decision === "confirm" ? "已确认计入证据。" : "已不采纳这条建议。", "ok");
+    toast(decision === "confirm" ? t("evidence.confirmToast") : t("evidence.rejectToast"), "ok");
     await loadGraph({ silent: true });
   } catch (e) {
     toast(e.message, "error");
@@ -361,26 +381,26 @@ function renderNoteDrawer(noteId) {
   const linkRows = (n.links || []).map((id) => {
     const target = graph.nodes.find((x) => x.id === id);
     return target ? h("button", { class: "related-item", type: "button", onclick: () => handleSelect(target.id) },
-      h("span", {}, target.title), h("span", { class: "related-kind" }, "关联"),
+      h("span", {}, target.title), h("span", { class: "related-kind" }, t("note.linkKind")),
     ) : null;
   }).filter(Boolean);
   const canPropose = ["physics", "chemistry", "history"].includes(n.subject);
   drawerContent.replaceChildren(
-    drawerHead("个人笔记 · 个人层", n.title, "这张笔记属于你，不参与官方掌握度；可以提议收录到官方知识库，由老师审核。", [
+    drawerHead(t("note.personalEyebrow"), n.title, t("note.personalSummary"), [
       h("span", { class: `chip subject-${n.subject}` }, SUBJECT_LABELS[n.subject] || n.subject),
-      h("span", { class: "chip plain" }, "不参与官方掌握度"),
+      h("span", { class: "chip plain" }, t("note.noMastery")),
     ]),
     h("div", { class: "drawer-body" },
-      h("div", {}, h("p", { class: "section-title" }, "笔记内容"), h("p", { class: "note-body" }, n.content || "（暂无内容）")),
+      h("div", {}, h("p", { class: "section-title" }, t("note.content")), h("p", { class: "note-body" }, n.content || t("note.emptyContent"))),
       h("div", {},
-        h("p", { class: "section-title" }, "关联的官方节点"),
-        linkRows.length ? h("div", { class: "related-list" }, ...linkRows) : h("div", { class: "empty" }, "还没有关联官方节点。"),
+        h("p", { class: "section-title" }, t("note.linkedNodes")),
+        linkRows.length ? h("div", { class: "related-list" }, ...linkRows) : h("div", { class: "empty" }, t("note.noLinks")),
       ),
     ),
     h("div", { class: "drawer-foot" },
-      h("button", { class: "btn primary", type: "button", disabled: !canPropose, title: canPropose ? "" : "请先把笔记学科改为物理/化学/历史", onclick: (ev) => proposeNote(n, ev.currentTarget) }, "提议收录到官方库"),
-      h("button", { class: "btn", type: "button", onclick: () => openNoteDialog({ note: n }) }, "编辑"),
-      h("button", { class: "btn danger", type: "button", onclick: () => deleteNote(n) }, "删除"),
+      h("button", { class: "btn primary", type: "button", disabled: !canPropose, title: canPropose ? "" : t("note.proposeDisabled"), onclick: (ev) => proposeNote(n, ev.currentTarget) }, t("note.propose")),
+      h("button", { class: "btn", type: "button", onclick: () => openNoteDialog({ note: n }) }, t("note.edit")),
+      h("button", { class: "btn danger", type: "button", onclick: () => deleteNote(n) }, t("note.delete")),
     ),
   );
 }
@@ -389,7 +409,7 @@ async function proposeNote(note, btn) {
   if (btn) btn.disabled = true;
   try {
     await api(`/api/personal-notes/${encodeURIComponent(note.id)}/propose`, { method: "POST", body: { rationale: "学生根据个人笔记提议收录到官方知识库。" } });
-    toast("已提交给老师审核；通过后会成为官方知识卡。", "ok", 4200);
+    toast(t("note.proposedToast"), "ok", 4200);
   } catch (e) {
     toast(e.message, "error", 4200);
   } finally {
@@ -398,10 +418,10 @@ async function proposeNote(note, btn) {
 }
 
 async function deleteNote(note) {
-  if (!window.confirm(`删除个人笔记“${note.title}”？此操作不可恢复。`)) return;
+  if (!window.confirm(t("note.deleteConfirm", note.title))) return;
   try {
     await api(`/api/personal-notes/${encodeURIComponent(note.id)}`, { method: "DELETE" });
-    toast("笔记已删除。", "ok");
+    toast(t("note.deleted"), "ok");
     closeDrawer();
     await loadGraph({ silent: true });
   } catch (e) { toast(e.message, "error"); }
@@ -409,7 +429,7 @@ async function deleteNote(note) {
 
 function openNoteDialog({ note = null, linkId = null } = {}) {
   noteEditing = note;
-  $("noteDialogTitle").textContent = note ? "编辑个人笔记" : "写一条笔记";
+  $("noteDialogTitle").textContent = note ? t("note.dialogEdit") : t("note.dialogNew");
   $("noteTitle").value = note?.title || "";
   $("noteSubject").value = note?.subject || (["physics", "chemistry", "history"].includes(subject) ? subject : "chemistry");
   $("noteContent").value = note?.content || "";
@@ -430,10 +450,10 @@ async function submitNote(ev) {
   const subjectVal = $("noteSubject").value;
   const content = $("noteContent").value.trim();
   const links = [...$("noteLinks").querySelectorAll("input:checked")].map((x) => x.value);
-  if (!title) { toast("请先写一个标题。", "error"); return; }
-  if (links.length > 8) { toast("一条笔记最多关联 8 个官方节点。", "error"); return; }
+  if (!title) { toast(t("note.errNoTitle"), "error"); return; }
+  if (links.length > 8) { toast(t("note.errTooManyLinks"), "error"); return; }
   if (action === "propose" && !["physics", "chemistry", "history"].includes(subjectVal)) {
-    toast("提议收录需要把学科选为物理、化学或历史之一。", "error"); return;
+    toast(t("note.errSubject"), "error"); return;
   }
   const body = { title, subject: subjectVal, content, links };
   try {
@@ -442,9 +462,9 @@ async function submitNote(ev) {
     else note = (await api("/api/personal-notes", { method: "POST", body })).note;
     if (action === "propose") {
       await api(`/api/personal-notes/${encodeURIComponent(note.id)}/propose`, { method: "POST", body: { rationale: "学生根据个人笔记提议收录到官方知识库。" } });
-      toast("笔记已保存并提交给老师审核。", "ok", 4200);
+      toast(t("note.msgProposed"), "ok", 4200);
     } else {
-      toast("笔记已保存到个人层。", "ok");
+      toast(t("note.msgSaved"), "ok");
     }
     closeDialog(noteDialog);
     noteEditing = null;
@@ -458,19 +478,19 @@ async function submitNote(ev) {
 
 // ---------------- 复习 ----------------
 function defaultPrompt(node) {
-  if (node.type === "misconception") return `“${node.title.replace(/^误解：/, "")}”为什么站不住脚？请用一个课堂证据或例子说明。`;
-  return `请用自己的话解释“${node.title}”的核心意思，并举一个例子或证据。`;
+  if (node.type === "misconception") return t("prompt.misconception", node.title.replace(/^误解：/, ""));
+  return t("prompt.explain", node.title);
 }
 
 function openReview(ctx) {
   reviewCtx = ctx;
-  $("reviewKind").textContent = ctx.kind || "复习";
+  $("reviewKind").textContent = ctx.kind || t("review.kind");
   $("reviewTitle").textContent = ctx.title;
   $("reviewReason").textContent = ctx.reason || "";
   $("reviewPromptBox").replaceChildren(...[
-    h("span", { class: "prompt-label" }, ctx.assignmentId ? "老师布置的任务" : "复习提示"),
+    h("span", { class: "prompt-label" }, ctx.assignmentId ? t("review.assignmentTask") : t("review.promptLabel")),
     h("div", {}, ctx.prompt),
-    ctx.successCriteria ? h("p", { class: "criteria" }, `成功标准：${ctx.successCriteria}`) : null,
+    ctx.successCriteria ? h("p", { class: "criteria" }, t("review.successCriteria", ctx.successCriteria)) : null,
   ].filter(Boolean));
   $("reviewResponse").value = "";
   document.querySelectorAll("#reviewForm input[name=selfRating]").forEach((r) => { r.checked = false; });
@@ -481,8 +501,8 @@ function openReview(ctx) {
 
 function openReviewForNode(node) {
   openReview({
-    nodeId: node.id, assignmentId: null, title: node.title, kind: "自主复习",
-    reason: "从学习地图发起；自评会计入证据，但不能单独达到“基本掌握”。",
+    nodeId: node.id, assignmentId: null, title: node.title, kind: t("review.selfKind"),
+    reason: t("review.selfReason"),
     prompt: defaultPrompt(node), successCriteria: "",
   });
 }
@@ -493,16 +513,16 @@ function startReview(item) {
     const node = graph.nodes.find((n) => n.id === item.nodeId);
     openReview({
       nodeId: item.nodeId, assignmentId: a.id, title: a.title,
-      kind: `老师布置 · ${TASK_LABELS[a.taskType] || "复习"}`,
-      reason: `${a.createdBy?.name || "老师"}布置${a.dueAt ? ` · 截止 ${fmtDate(a.dueAt)}` : ""}`,
+      kind: t("review.teacherKind", TASK_LABELS[a.taskType] || t("review.taskFallback")),
+      reason: t("review.teacherReason", a.createdBy?.name || t("review.teacherName"), a.dueAt ? fmtDate(a.dueAt) : ""),
       prompt: a.prompt, successCriteria: a.successCriteria || "",
       nodeTitle: node?.title || item.title,
     });
   } else {
     const node = graph.nodes.find((n) => n.id === item.nodeId);
-    if (!node) { toast("节点不存在", "error"); return; }
+    if (!node) { toast(t("review.nodeMissing"), "error"); return; }
     openReview({
-      nodeId: node.id, assignmentId: null, title: node.title, kind: "系统建议", reason: item.reason,
+      nodeId: node.id, assignmentId: null, title: node.title, kind: t("review.systemKind"), reason: item.reason,
       prompt: defaultPrompt(node), successCriteria: "",
     });
   }
@@ -513,8 +533,8 @@ async function submitReview(ev) {
   if (!reviewCtx) return;
   const response = $("reviewResponse").value.trim();
   const rating = document.querySelector("#reviewForm input[name=selfRating]:checked")?.value;
-  if (response.length < 2) { toast("请先写下你的回忆或解释（至少 2 个字）。", "error"); return; }
-  if (!rating) { toast("请选择这次回忆的掌握程度。", "error"); return; }
+  if (response.length < 2) { toast(t("review.errShort"), "error"); return; }
+  if (!rating) { toast(t("review.errNoRating"), "error"); return; }
   const btn = $("reviewSubmit");
   btn.disabled = true;
   try {
@@ -522,8 +542,8 @@ async function submitReview(ev) {
       method: "POST",
       body: { nodeId: reviewCtx.nodeId, assignmentId: reviewCtx.assignmentId || null, prompt: reviewCtx.prompt || "", response, selfRating: rating },
     });
-    const outcome = outcomeText(res.evidence) || "已记录";
-    toast(`复习已记录：${outcome}。${reviewCtx.assignmentId ? "任务已完成，记得重新导出学习包发给老师。" : ""}`, "ok", 4200);
+    const outcome = outcomeText(res.evidence) || t("review.recordedFallback");
+    toast(t("review.recorded", outcome, Boolean(reviewCtx.assignmentId)), "ok", 4200);
     closeDialog(reviewDialog);
     reviewCtx = null;
     await loadGraph({ silent: true });
@@ -540,7 +560,7 @@ async function exportReport() {
   try {
     const pkg = await api("/api/export/report");
     downloadJson(`dynabook-learning-report-${new Date().toISOString().slice(0, 10)}.json`, pkg);
-    toast("学习包已导出。把它发给老师，老师就能在自己的设备上导入查看。", "ok", 4200);
+    toast(t("map.exportedToast"), "ok", 4200);
   } catch (e) {
     toast(e.message, "error");
   } finally {
@@ -553,9 +573,9 @@ async function importAssignmentFile(file) {
     const pkg = await readFileJson(file, PACKAGE_MAX_BYTES);
     const ids = new Set((graph?.nodes || []).map((n) => n.id));
     const check = validateAssignmentPack(pkg, ids);
-    if (!check.ok) throw new Error(check.errors.slice(0, 3).join("；"));
+    if (!check.ok) throw new Error(check.errors.slice(0, 3).join(t("list.sep")));
     const res = await api("/api/assignments/import", { method: "POST", body: pkg });
-    toast(`已导入 ${res.imported} 个任务${res.skipped ? `，${res.skipped} 个已存在` : ""}。`, "ok");
+    toast(t("map.imported", res.imported, res.skipped || 0), "ok");
     await loadGraph({ silent: true });
   } catch (e) {
     toast(e.message, "error", 4600);
@@ -563,7 +583,7 @@ async function importAssignmentFile(file) {
 }
 
 async function loadGraph({ silent = false } = {}) {
-  if (!silent && !graph) setLoading("正在整理你的学习地图…");
+  if (!silent && !graph) setLoading(t("map.loading"));
   try {
     graph = await api("/api/graph");
     if (activeId) {
@@ -571,26 +591,91 @@ async function loadGraph({ silent = false } = {}) {
       const noteExists = activeId.startsWith("note:") && graph.personalNotes.some((n) => "note:" + n.id === activeId);
       if (!officialExists && !noteExists) activeId = null;
     }
+    timelineStale = true;
     renderAll();
     if (drawerOpen() && activeId) {
       if (activeId.startsWith("note:")) renderNoteDrawer(activeId.slice(5));
       else await refreshDetail();
     }
+    if (view === "timeline") ensureTimeline(false);
   } catch (e) {
-    graphCanvas.replaceChildren(h("div", { class: "empty" }, `加载失败：${e.message}`));
+    graphCanvas.replaceChildren(h("div", { class: "empty" }, t("map.loadFailed", e.message)));
     toast(e.message, "error");
   }
 }
 
+// ---------------- 学习轨迹（懒加载） ----------------
+function setView(next) {
+  view = next === "timeline" ? "timeline" : "map";
+  document.querySelectorAll("#viewSwitch button").forEach((b) => {
+    const on = b.dataset.view === view;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  $("mapWorkspace").classList.toggle("hidden", view !== "map");
+  timelineSection.classList.toggle("hidden", view !== "timeline");
+  if (view === "timeline") ensureTimeline(false);
+}
+
+function renderTimelineView() {
+  if (!timelineData) return;
+  renderTimeline(timelineSection, {
+    ...timelineData,
+    onSelect: (id) => handleSelect(id),
+    onRefresh: () => ensureTimeline(true),
+  });
+}
+
+async function ensureTimeline(force) {
+  if (!force && timelineLoaded && !timelineStale) return;
+  if (force || !timelineLoaded) timelineSection.replaceChildren(h("div", { class: "empty" }, t("tl.loading")));
+  try {
+    const [rep, hist] = await Promise.all([
+      api("/api/export/report"),
+      api("/api/mastery/history").catch(() => ({ history: [] })),
+    ]);
+    timelineData = {
+      evidence: rep.evidence || [],
+      nodes: rep.graph?.nodes || graph?.nodes || [],
+      history: hist.history || [],
+    };
+    timelineLoaded = true;
+    timelineStale = false;
+    renderTimelineView();
+  } catch (e) {
+    timelineSection.replaceChildren(h("div", { class: "empty" }, t("tl.loadFailed", e.message)));
+  }
+}
+
+// ---------------- 平板默认单学科列 ----------------
+const narrowMq = window.matchMedia("(max-width: 1279px)");
+function applyNarrowSubject() {
+  if (narrowMq.matches && subject === "all") {
+    subject = "physics";
+    subjectAuto = true;
+    if (graph) renderAll();
+  } else if (!narrowMq.matches && subjectAuto) {
+    subject = "all";
+    subjectAuto = false;
+    if (graph) renderAll();
+  }
+}
+if (narrowMq.addEventListener) narrowMq.addEventListener("change", applyNarrowSubject);
+else if (narrowMq.addListener) narrowMq.addListener(applyNarrowSubject);
+
 // ---------------- 事件绑定 ----------------
 document.querySelectorAll("#subjectFilter button").forEach((btn) => {
   btn.addEventListener("click", () => {
+    subjectAuto = false;
     subject = btn.dataset.subject;
     renderAll();
   });
 });
+document.querySelectorAll("#viewSwitch button").forEach((btn) => {
+  btn.addEventListener("click", () => setView(btn.dataset.view));
+});
 $("stateFilter").addEventListener("change", (e) => { stateFilter = e.target.value; renderAll(); });
-$("btnSync").addEventListener("click", async () => { await loadGraph({ silent: true }); toast("已刷新。", "ok", 1600); });
+$("btnSync").addEventListener("click", async () => { await loadGraph({ silent: true }); toast(t("map.refreshed"), "ok", 1600); });
 $("btnExport").addEventListener("click", exportReport);
 $("btnImportAssignment").addEventListener("click", () => $("fileAssignment").click());
 $("fileAssignment").addEventListener("change", async (e) => {
@@ -609,13 +694,30 @@ overlay.addEventListener("click", closeDrawer);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && drawerOpen() && !document.querySelector("dialog[open]")) closeDrawer();
 });
+$("btnLang").addEventListener("click", () => switchLang());
+$("btnZoomIn").addEventListener("click", () => zoom.zoomIn());
+$("btnZoomOut").addEventListener("click", () => zoom.zoomOut());
+$("btnZoomReset").addEventListener("click", () => zoom.reset());
+$("btnGraphToggle").addEventListener("click", () => {
+  const open = $("mapPanel").classList.toggle("graph-open");
+  $("btnGraphToggle").setAttribute("aria-expanded", String(open));
+  $("btnGraphToggle").textContent = open ? t("map.graphToggleHide") : t("map.graphToggleShow");
+  if (!open) zoom.reset();
+});
 $("btnEink").addEventListener("click", () => {
   const on = eink.toggle();
-  $("btnEink").textContent = on ? "墨水屏：开" : "墨水屏";
+  $("btnEink").textContent = on ? t("eink.btnOn") : t("eink.btn");
   $("btnEink").setAttribute("aria-pressed", String(on));
-  toast(on ? "已切换墨水屏模式：纯白底、无阴影、状态靠文字和线型区分。" : "已退出墨水屏模式。", "info", 2200);
+  toast(on ? t("eink.onToast") : t("eink.offToast"), "info", 2200);
 });
-$("btnEink").textContent = eink.on ? "墨水屏：开" : "墨水屏";
-$("btnEink").setAttribute("aria-pressed", String(eink.on));
 
-loadGraph();
+async function init() {
+  await resolveLangFromConfig();
+  applyI18n();
+  $("btnEink").textContent = eink.on ? t("eink.btnOn") : t("eink.btn");
+  $("btnEink").setAttribute("aria-pressed", String(eink.on));
+  applyNarrowSubject();
+  loadGraph();
+}
+
+init();

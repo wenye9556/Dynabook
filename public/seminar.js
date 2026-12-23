@@ -1,5 +1,6 @@
 import {chemistry} from "./solubility.js";
 import {rome} from "./rome.js";
+import {hydrateArt} from "./rome/art-render.js";
 
 export function mount(key,ctx){
   const {$,say}=ctx;
@@ -12,6 +13,7 @@ export function mount(key,ctx){
     $("board").innerHTML=`<section class="sheet"><h2>${lesson.title}</h2>${lesson.html}
       <div class="writing"><div><strong>${lesson.prompt}</strong><button id="erase">${say("撤一笔","Undo stroke")}</button></div>
       <canvas class="hand" id="hand" aria-label="${say("手写区","Handwriting area")}"></canvas></div></section>`;
+    hydrateArt($("board"));   // 挂载本页所有 [data-art] 占位（幂等；?romeart=0 时内部直接返回）
     $("notes").innerHTML=`<small>0${page+1} / 05</small><p class="lead">${lesson.guide}</p><p>${lesson.explain}</p>`;
     $("controls").innerHTML=`<div class="row"><button id="prev" ${page===0?"disabled":""}>${say("上一页","Back")}</button>
       <button class="primary" id="next">${page===4?say("打印笔记","Print notes"):say("下一页","Next")}</button></div>

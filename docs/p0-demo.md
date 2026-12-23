@@ -40,22 +40,34 @@ lib/
   notes.mjs                     # 个人笔记 + Librarian 提案审核
   assignments.mjs               # 任务导入/完成
   report.mjs                    # 学习包导出/校验/家长摘要
+  mastery-history.mjs           # 掌握度每日快照（同日覆盖）
+  backup.mjs                    # 备份导出 / 合并导入（含 masteryHistory）
+  demo-seed.mjs                 # 演示数据种子 seedDemo()：脚本、/api/demo/seed、/api/demo/enter 共用
 public/
   map.html / map.js / map.css
   teacher.html / teacher.js / teacher.css
   p0.css / p0-ui.js / p0-validate.js / graph-view.js
+  shell.js / shell.css          # 应用壳（第二轮）：导航、演示徽标、Service Worker 注册
 data/learners/local/
   evidence.jsonl                # append-only 账本
   notes.json                    # 个人笔记
   assignments.json              # 导入的复习任务
+  mastery-history.json          # 掌握度每日快照
+data/demo.json                  # 运行时演示态开关 {active, updatedAt}（进入 / 退出演示时写）
 scripts/
   lint-vault.mjs                # 知识库校验（字段/先修无环/别名/悬空链接/guide-map 覆盖）
-  seed-demo.mjs                 # 生成本地演示数据
+  seed-demo.mjs                 # 生成本地演示数据（lib/demo-seed.mjs 的薄壳）
+  qa-shots.mjs                  # 三端截图 + console 巡检
+  check-full.mjs                # npm run check:full 的后半段：自建临时服务后调用 qa-shots
 test/
   p0-vault.test.mjs
   p0-mastery.test.mjs
   p0-packages.test.mjs
   p0-api.test.mjs               # 真实起服务：guide PUT 同步、重启、任务闭环、400/413/路径穿越/原型污染
+  p0-backup.test.mjs / p0-history.test.mjs / p0-i18n.test.mjs / p0-art.test.mjs
+  content-physics-chem.test.mjs / content-history.test.mjs   # 内容审计的回归锁
+  mock-coverage.test.mjs / p0-demo-seed.test.mjs            # 演示模式：七个调用点的回放、种子与进入 / 退出
+  shell.test.mjs / pwa.test.mjs / red-lines.test.mjs        # 应用壳、Service Worker 与安装引导、红线加锁
 ```
 
 ## 3. Vault 契约
@@ -146,10 +158,20 @@ test/
 | GET | `/api/librarian/proposals` | 本地待审核提案列表 |
 | POST | `/api/librarian/proposals/:id/approve` | 审核通过并原子发布 |
 | POST | `/api/librarian/proposals/:id/reject` | 拒绝提案 |
+| GET | `/api/mastery/history` | 掌握度每日快照（`data/learners/local/mastery-history.json`，同日覆盖）按日期升序返回 `{history:[…]}` |
+| GET | `/api/data/export` | 导出备份 JSON（笔记本 / 证据账本 / 笔记 / 任务 / 档案 / 掌握度每日快照 `masteryHistory`），**不含 config 与任何 Key** |
+| POST | `/api/data/import` | 合并导入备份（按 id 幂等；`masteryHistory` 只补本地缺少的日期），返回 `{ok, notebooks, evidence, notes, assignments, masteryHistory, profile}` 各类导入统计 |
+| GET | `/api/config` | 额外返回 `lan`（是否以 `--lan` 启动，供教师端显示“非服务端权限边界”横幅），以及演示模式的四个字段：`mock`（当前是否处于演示态）、`firstRun`（`data/config.json` 不存在且不是 `--mock` 启动；只读判断，不写文件）、`mockLocked`（以 `--mock` 启动）、`demoActive`（运行时演示态开着） |
+| GET | `/api/notebooks` | 列表项额外透传 `thumbnail`（笔记本缩略图 data URL，仅展示用）与 `guide`（引导课本是哪一门：`gravity` / `chemistry` / `history`，其余 `null`；书架据此给引导课本画封面） |
+| POST | `/api/demo/seed` | 只种演示数据，不改演示态；幂等。返回 `{ok, appended, firstTime, counts}`。`npm run check:full` 用它给截图准备数据 |
+| POST | `/api/demo/enter` | 进入演示：已配置任何 Key 返回 409；否则写 `data/demo.json` `{active:true}` 并种演示数据。此后七个模型调用点全部走回放，不调模型 |
+| POST | `/api/demo/exit` | 退出演示：只写 `data/demo.json` `{active:false}`，不删任何数据。返回 `{ok, demoActive, mock}` |
+
+其他只读页面：`map.html` 内的“学习轨迹”时间线（证据按日聚合 + 掌握度趋势）、`report.html`（可打印学习报告，数据来自 `/api/export/report`）、`help.html`（使用帮助与演示视频，视频仅在点击后加载）。
 
 ## 7. Demo 流程（验收脚本）
 
-1. `npm run demo:seed` 生成示例证据、个人笔记、待审核提案。
+1. `npm run demo:seed` 生成示例证据、个人笔记、待审核提案，以及三本学完的引导课笔记本（`seed-gravity` / `seed-chemistry` / `seed-history`，书架上能看到）。也可以跳过这一步：启动后直接点「先看演示」，进入演示时会种下同一份数据（见第 9 节）。
 2. 打开 `/map.html`：看三科地图、节点证据、待确认建议、个人笔记；确认一条建议；导出学习包 `learning-report.json`。
 3. 打开 `/teacher.html`：导入学习包（或“载入本机学习包”）；查看概览/证据；选择概念布置复习并导出任务包 `assignment-pack.json`。
 4. 回到 `/map.html`：导入任务包；在“今日复习”完成老师任务并自评；再次导出学习包。
@@ -159,11 +181,28 @@ test/
 
 ```bash
 npm install
-npm run demo:seed        # 可选：生成演示数据
+npm run demo:seed        # 可选：生成演示数据（三本引导课笔记本、三科证据、个人笔记、待审核提案）
 npm start                # http://localhost:5178
 # 学生端  http://localhost:5178/map.html
 # 教师端  http://localhost:5178/teacher.html
 # 同机演示快捷入口：http://localhost:5178/teacher.html?demo=1 （自动载入本机学习包）
-npm test                 # 全部测试
-npm run lint:vault       # 校验 vault 与 guide-map
+npm run check            # 全部测试 + vault 校验（发版前检查的唯一入口）
+npm run check:full       # 在 check 之后自建临时服务，跑三端截图与 console 巡检
 ```
+
+没有配模型 Key 时，书架首次打开可以一键进入演示（见下一节）：进入时自动种好上面这份数据，地图与教师端里就有内容可看。`demo:seed` 的用处是不进演示态也能先有数据。
+
+## 9. 演示模式
+
+演示模式让没有 Key 的人也能把整条闭环走一遍：AI 部分是预置回放（七个模型调用点都不调模型），数据部分由 `lib/demo-seed.mjs` 的 `seedDemo()` 种下。两种进入方式走同一批回放（`lib/store.mjs` 的 `isMock()`；回放代码在 `lib/mock.mjs`）：
+
+| 方式 | 怎么进入 | 能不能退出 | 适用 |
+|---|---|---|---|
+| 命令行 `--mock` | `node server.mjs --mock` | 不能：界面没有「退出演示」，填了 Key 也不生效；要去掉 `--mock` 重启 | 开发与截图巡检（`npm run check:full` 起的就是这种服务） |
+| 运行时演示态 | 书架首启引导的「进入演示」，或未配 Key 提示条上的「先看演示」 | 能：书架横幅或「设置」里的「退出演示」；保存 Key 后自动退出 | 没有 Key 的任何人，正常启动即可 |
+
+- 运行时演示态只能在没有配置任何 Key 时进入（`POST /api/demo/enter` 有 Key 返回 409）。状态存在 `data/demo.json`（每次请求现读），故意不放进 `config.json`——Key 的存取格式不动。
+- **数据保留**：`POST /api/demo/exit` 只把 `active` 写成 `false`，不删任何数据。退出后三本学完的引导课还在书架上，示例证据仍能在学习地图里查到；账本只追加。
+- **种下什么**：三本学完的引导课笔记本（与真实引导课保存出来的同构，进度按「五页都走完」写）→ 三科引导课证据 → 一条自主复习证据（让「密度与分层」达到基本掌握）→ 两条个人笔记（「乳化剂」「我的记忆：前 44 → 前 27」）→ 一条待审提案（由「乳化剂」发起，供教师端审核演示）。重复运行幂等：证据靠 `dedupeKey`，笔记本靠同 id 文件，笔记靠同标题，提案靠「同笔记已有待审提案」。
+- **界面上的标识**：书架有演示横幅；其他装壳页的导航上有「演示回放」徽标；引导层、横幅、toast 与回放内容本身都写明是预置回放，不冒充真实生成。
+- 回归：`test/p0-demo-seed.test.mjs`（种子幂等；普通服务上「首启 → 进入演示 → 无 Key 可玩 → 退出 → 回到未配 Key 的正常态」；文案中英双份）、`test/mock-coverage.test.mjs`（七个调用点逐个断言）。手工步骤见根目录 [测试指南.md](../测试指南.md) §16.2。

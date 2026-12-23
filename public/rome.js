@@ -1,5 +1,8 @@
 import {republic,chronology} from "./republic.js";
+import {hasArt,artEnabled,artSlotHTML} from "./rome/art-render.js";
+// 有矢量数据且未用 ?romeart=0 回退 → 占位（由 seminar.js 渲染后统一 hydrateArt 挂载）；否则旧位图
 function art(id,alt){
+  if(hasArt(id)&&artEnabled())return artSlotHTML(id,alt);
   return `<img class="art" src="rome/${id}.${id[0]==="D"?"png":"jpg"}" alt="${alt}">`;
 }
 export function rome({state,save,render,$,say:s}){
@@ -51,7 +54,7 @@ export function rome({state,save,render,$,say:s}){
       <p id="reason" role="status"></p>`,
       prompt:s("写两个关键词，用箭头连接它们。","Link two of your own keywords with an arrow."),
       guide:s("点开三幅图，找出它们之间的关系。","Explore the three images. How do these problems interact?"),
-      explain:s("例如，争取土地的诉求如何影响士兵对将领的忠诚？","How might the need for land affect soldiers’ loyalty to commanders?"),
+      explain:s("例如，争取土地的诉求如何影响士兵对将领的忠诚？这三幅图是一种常见的解释框架，各项压力起了多大作用，史家仍有争论。","How might the need for land affect soldiers’ loyalty to commanders? These diagrams show one common explanation; historians still debate how much each pressure mattered."),
       init(){
         const studied=state.studied||=[];
         document.querySelectorAll("[data-factor]").forEach(b=>{
@@ -62,7 +65,7 @@ export function rome({state,save,render,$,say:s}){
           const id=[1,2,0][i];
           if(id===index){
             if(!studied.includes(id)){studied.push(id);save();render()}
-            $("reason").textContent=s("✓ 找到了直接证据。","✓ Direct match.")+" "+studied.length+" / 3";
+            $("reason").textContent=s("✓ 找到了最直接的线索。","✓ Direct match.")+" "+studied.length+" / 3";
           }else $("reason").textContent=s("有关联，但它更直接指向","Related, but it points more directly to ")+causes[id][0];
         });
       }};

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="Demo video poster">
+  <rect width="640" height="400" fill="#f6f2e8"/>
+  <g fill="none" stroke="#d9d4c7" stroke-width="1">
+    <path d="M0 60H640M0 120H640M0 180H640M0 240H640M0 300H640M0 360H640"/>
+  </g>
+  <g fill="none" stroke="#181818" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M236 140 C272 128, 306 150, 300 188 C294 228, 252 246, 230 226 C210 208, 214 168, 244 158"/>
+    <path d="M300 176 C336 150, 372 168, 366 204 C360 238, 322 250, 306 228"/>
+    <path d="M372 204 C400 190, 424 208, 420 236 C416 262, 386 268, 372 250"/>
+  </g>
+  <g transform="translate(320 200)">
+    <circle r="46" fill="#fffdf8" stroke="#1a1a1a" stroke-width="3.5"/>
+    <path d="M-12 -20 L24 0 L-12 20 Z" fill="#b13b2c"/>
+  </g>
+  <text x="320" y="336" text-anchor="middle" font-family="Georgia, 'Songti SC', SimSun, serif" font-size="20" fill="#756f64">Dynabook · demo · click to play</text>
+</svg>

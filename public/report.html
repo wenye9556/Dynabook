@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ece8de">
+<title data-i18n="docTitle.report">Dynabook · 学习报告</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="p0.css">
+<link rel="stylesheet" href="report.css">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body class="p0-page report-page" data-page="report">
+<!-- 报告是从地图 / 教师页触发的从属页：装导航壳但不进主导航、无高亮项（规格第 4 节）；顶栏只留页面自己的操作 -->
+<header class="topbar">
+  <div class="top-actions">
+    <button id="btnLang" class="btn ghost small lang-btn" type="button" aria-label="切换语言" data-i18n-aria="lang.aria"><span data-i18n="lang.switch">English</span></button>
+    <button id="btnEink" class="btn ghost small" type="button" aria-pressed="false" data-i18n="eink.btn">墨水屏</button>
+  </div>
+</header>
+
+<main class="page rp-main" id="reportRoot" aria-live="polite">
+  <div class="rp-state empty" id="reportLoading"><p data-i18n="report.loading">正在生成学习报告…</p></div>
+</main>
+
+<div id="toast" class="p0-toast hidden" role="status" aria-live="polite"></div>
+<script type="module" src="report.js"></script>
+<!-- 应用壳：按 <body data-page="report"> 装左侧 / 底部导航（从属页，无高亮项） -->
+<script type="module" src="shell.js"></script>
+</body>
+</html>

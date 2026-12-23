@@ -1,12 +1,10 @@
-// 共享 SVG 学习地图：固定三列 + 跨学科方法带 + 误解 + 个人笔记层；不做力导向/缩放。
+// 共享 SVG 学习地图：固定三列 + 跨学科方法带 + 误解 + 个人笔记层；不做力导向。
+// 单学科筛选时改用单列紧凑布局（较窄 viewBox，便于平板竖屏阅读）；平板/手机可配合 bindGraphZoom 捏合缩放与拖动平移。
+import { t } from "./i18n-p0.js";
+
 const NS = "http://www.w3.org/2000/svg";
 const SUBJECT_ORDER = ["physics", "chemistry", "history"];
-const SUBJECT_LABEL = { physics: "物理", chemistry: "化学", history: "历史", cross: "跨学科" };
-const TYPE_LABEL = { concept: "概念", method: "方法", misconception: "误解", note: "个人笔记" };
-const FALLBACK_STATE_LABEL = {
-  unseen: "未接触", insufficient: "证据不足", emerging: "初步理解",
-  secure: "基本掌握", transfer: "可迁移", misconception: "有误解待修复",
-};
+const STATE_KEYS = new Set(["unseen", "insufficient", "emerging", "secure", "transfer", "misconception"]);
 const ORDER = {
   physics: ["phy.grav.point_mass_model", "phy.grav.mass_product", "phy.grav.distance_inverse_square", "phy.grav.interaction_pair", "phy.grav.mass_acceleration", "phy.grav.joint_change"],
   chemistry: ["chem.solubility.dissolution", "chem.solubility.emulsification", "chem.mixture.density_layering", "chem.solubility.dispersion_vs_dissolution", "chem.ions.water_orientation"],
@@ -51,7 +49,7 @@ function curve(x1, y1, x2, y2, bend = 0.5) {
 /**
  * @param {HTMLElement} container
  * @param {{nodes:Array, edges:Array, states:Object, personalNotes?:Array}} data
- * @param {{activeId?:string|null, subject?:string, stateFilter?:string, now?:Date, onSelect?:(id:string)=>void}} options
+ * @param {{activeId?:string|null, subject?:string, stateFilter?:string, now?:Date, onSelect?:(id:string)=>void, readOnly?:boolean}} options
  */
 export function renderGraph(container, data, options = {}) {
   const nodes = Array.isArray(data.nodes) ? data.nodes : [];
@@ -61,46 +59,58 @@ export function renderGraph(container, data, options = {}) {
   const activeId = options.activeId || null;
   const subjectFilter = options.subject || "all";
   const stateFilter = options.stateFilter || "all";
+  const readOnly = !!options.readOnly;
   const now = options.now ? new Date(options.now) : new Date();
   const onSelect = typeof options.onSelect === "function" ? options.onSelect : () => {};
 
   const official = new Map(nodes.map((n) => [n.id, n]));
   const methods = nodes.filter((n) => n.type === "method");
   const visibleSubjects = subjectFilter === "all" ? SUBJECT_ORDER : subjectFilter === "cross" ? [] : [subjectFilter];
+  const single = visibleSubjects.length === 1;
 
-  const colX = visibleSubjects.length === 1 ? { [visibleSubjects[0]]: 620 }
+  const colX = visibleSubjects.length === 1 ? { [visibleSubjects[0]]: single ? 380 : 620 }
     : visibleSubjects.length === 2 ? { [visibleSubjects[0]]: 360, [visibleSubjects[1]]: 880 }
       : { physics: 200, chemistry: 620, history: 1040 };
 
-  const W = 1240;
+  const W = single ? 760 : 1240;
   const pos = new Map();
-  const methodSlots = [50, 348, 646, 944];
+  // 单学科紧凑布局：方法排成 2×2 顶部带；三列布局沿用原槽位。
+  const methodSlots = single
+    ? [{ x: 32, y: 68, w: 330, h: 48 }, { x: 398, y: 68, w: 330, h: 48 }, { x: 32, y: 128, w: 330, h: 48 }, { x: 398, y: 128, w: 330, h: 48 }]
+    : [{ x: 50, y: 66, w: 246, h: 50 }, { x: 348, y: 66, w: 246, h: 50 }, { x: 646, y: 66, w: 246, h: 50 }, { x: 944, y: 66, w: 246, h: 50 }];
   methods.forEach((m, i) => {
-    pos.set(m.id, { x: methodSlots[i] ?? 50, y: 66, w: 246, h: 50, kind: "method" });
+    const slot = methodSlots[i];
+    if (slot) pos.set(m.id, { ...slot, kind: "method" });
   });
 
   const subjectBlocks = [];
-  let maxBottom = 132;
+  let maxBottom = single ? 250 : 132;
   for (const subj of visibleSubjects) {
     const concepts = sortByOrder(nodes.filter((n) => n.type === "concept" && n.subject === subj), ORDER[subj] || []);
     const mis = sortByOrder(nodes.filter((n) => n.type === "misconception" && n.subject === subj), MIS_ORDER[subj] || []);
     const cx = colX[subj];
-    const x = cx - 126;
-    let y = 188;
+    const cardW = single ? 420 : 252;
+    const cardH = single ? 62 : 58;
+    const step = single ? 84 : 80;
+    const x = cx - cardW / 2;
+    const startY = single ? 250 : 188;
+    let y = startY;
     for (const n of concepts) {
-      pos.set(n.id, { x, y, w: 252, h: 58, kind: "concept" });
-      y += 80;
+      pos.set(n.id, { x, y, w: cardW, h: cardH, kind: "concept" });
+      y += step;
     }
-    const conceptsBottom = concepts.length ? y - 80 + 58 : 188;
+    const conceptsBottom = concepts.length ? y - step + cardH : startY;
     const misHeaderY = conceptsBottom + 34;
+    const misH = single ? 58 : 54;
+    const misStep = single ? 74 : 70;
     let my = misHeaderY + 16;
     for (const m of mis) {
-      pos.set(m.id, { x, y: my, w: 252, h: 54, kind: "misconception" });
-      my += 70;
+      pos.set(m.id, { x, y: my, w: cardW, h: misH, kind: "misconception" });
+      my += misStep;
     }
-    const blockBottom = mis.length ? my - 70 + 54 : conceptsBottom;
+    const blockBottom = mis.length ? my - misStep + misH : conceptsBottom;
     maxBottom = Math.max(maxBottom, blockBottom);
-    subjectBlocks.push({ subject: subj, cx, x, concepts, mis, misHeaderY, blockBottom, stage: concepts[0]?.stage || "" });
+    subjectBlocks.push({ subject: subj, cx, x, w: cardW, concepts, mis, misHeaderY, blockBottom, stage: concepts[0]?.stage || "" });
   }
 
   // 个人笔记层：按学科筛选时，只展示学科匹配或链接到当前可见概念的笔记。
@@ -113,15 +123,23 @@ export function renderGraph(container, data, options = {}) {
   const notesStartY = personalLabelY + 18;
   let notesBottom = maxBottom;
   visibleNotes.forEach((n, i) => {
-    const row = Math.floor(i / 2);
-    const col = i % 2;
-    const rowCount = Math.min(2, visibleNotes.length - row * 2);
-    const w = 500, h = 64;
-    const startX = rowCount === 1 ? (W - w) / 2 : 105;
-    const x = startX + col * (w + 30);
-    const y = notesStartY + row * 84;
-    pos.set("note:" + n.id, { x, y, w, h, kind: "note" });
-    notesBottom = Math.max(notesBottom, y + h);
+    if (single) {
+      const w = 560, h = 64;
+      const x = (W - w) / 2;
+      const y = notesStartY + i * 80;
+      pos.set("note:" + n.id, { x, y, w, h, kind: "note" });
+      notesBottom = Math.max(notesBottom, y + h);
+    } else {
+      const row = Math.floor(i / 2);
+      const col = i % 2;
+      const rowCount = Math.min(2, visibleNotes.length - row * 2);
+      const w = 500, h = 64;
+      const startX = rowCount === 1 ? (W - w) / 2 : 105;
+      const x = startX + col * (w + 30);
+      const y = notesStartY + row * 84;
+      pos.set("note:" + n.id, { x, y, w, h, kind: "note" });
+      notesBottom = Math.max(notesBottom, y + h);
+    }
   });
   const H = Math.max(360, (visibleNotes.length ? notesBottom : maxBottom) + 44);
 
@@ -140,6 +158,16 @@ export function renderGraph(container, data, options = {}) {
     if (n.type === "method") return "method";
     if (n.type === "note") return "personal";
     return states[id]?.state || "unseen";
+  }
+  function stateName(id, st) {
+    if (STATE_KEYS.has(st)) return t(`state.${st}`);
+    return states[id]?.label || st;
+  }
+  function stateShort(st) {
+    if (!STATE_KEYS.has(st)) return st;
+    const k = `state.short.${st}`;
+    const v = t(k);
+    return v === k ? t(`state.${st}`) : v;
   }
   function matchesFilter(id) {
     if (stateFilter === "all") return true;
@@ -182,10 +210,10 @@ export function renderGraph(container, data, options = {}) {
 
   const svg = el("svg", {
     viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img",
-    "aria-label": "Dynabook 学习地图", class: "gv-svg", preserveAspectRatio: "xMidYMin meet",
+    "aria-label": t("gv.aria"), class: readOnly ? "gv-svg gv-readonly" : "gv-svg", preserveAspectRatio: "xMidYMin meet",
   });
-  svg.append(txt("title", {}, "Dynabook 学习地图"));
-  svg.append(txt("desc", {}, "按物理、化学、历史三列展示知识点，顶部是跨学科方法，下方是常见误解和个人笔记。点击节点查看证据。"));
+  svg.append(txt("title", {}, t("gv.aria")));
+  svg.append(txt("desc", {}, t("gv.ariaDesc")));
 
   const defs = el("defs");
   const marker = el("marker", { id: "gv-arrow", viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" });
@@ -196,22 +224,30 @@ export function renderGraph(container, data, options = {}) {
   // 方法带背景
   if (methods.length && pos.has(methods[0].id)) {
     const g = el("g", { class: "gv-method-band" });
-    g.append(el("rect", { x: 24, y: 44, width: W - 48, height: 88, rx: 18, fill: "var(--paper-2)", stroke: "var(--line)", "stroke-width": 1, "stroke-dasharray": "2 5" }));
-    g.append(txt("text", { x: 46, y: 36, class: "gv-band-label" }, "跨学科方法"));
-    g.append(txt("text", { x: W - 46, y: 36, class: "gv-band-hint", "text-anchor": "end" }, "虚线连接 = 方法迁移，不是内容等同"));
+    if (single) {
+      g.append(el("rect", { x: 16, y: 44, width: W - 32, height: 148, rx: 18, fill: "var(--paper-2)", stroke: "var(--line)", "stroke-width": 1, "stroke-dasharray": "2 5" }));
+      g.append(txt("text", { x: 32, y: 34, class: "gv-band-label" }, t("gv.bandLabel")));
+      g.append(txt("text", { x: W - 32, y: 34, class: "gv-band-hint", "text-anchor": "end" }, t("gv.bandHint")));
+    } else {
+      g.append(el("rect", { x: 24, y: 44, width: W - 48, height: 88, rx: 18, fill: "var(--paper-2)", stroke: "var(--line)", "stroke-width": 1, "stroke-dasharray": "2 5" }));
+      g.append(txt("text", { x: 46, y: 36, class: "gv-band-label" }, t("gv.bandLabel")));
+      g.append(txt("text", { x: W - 46, y: 36, class: "gv-band-hint", "text-anchor": "end" }, t("gv.bandHint")));
+    }
     svg.append(g);
   }
 
   // 学科标题
   for (const b of subjectBlocks) {
+    const headY = single ? 220 : 164;
+    const lineY = headY + 10;
     const g = el("g", { class: "gv-subject-head" });
-    g.append(txt("text", { x: b.x, y: 164, class: "gv-subject-title" }, SUBJECT_LABEL[b.subject] || b.subject));
-    if (b.stage) g.append(txt("text", { x: b.x + 44, y: 164, class: "gv-subject-stage" }, b.stage));
-    g.append(txt("text", { x: b.x + 252, y: 164, class: "gv-subject-count", "text-anchor": "end" }, `${b.concepts.length} 个概念`));
-    g.append(el("line", { x1: b.x, y1: 174, x2: b.x + 252, y2: 174, stroke: "var(--line)", "stroke-width": 1 }));
+    g.append(txt("text", { x: b.x, y: headY, class: "gv-subject-title" }, subjectLabel(b.subject)));
+    if (b.stage) g.append(txt("text", { x: b.x + (single ? 54 : 44), y: headY, class: "gv-subject-stage" }, b.stage));
+    g.append(txt("text", { x: b.x + b.w, y: headY, class: "gv-subject-count", "text-anchor": "end" }, t("gv.conceptCount", b.concepts.length)));
+    g.append(el("line", { x1: b.x, y1: lineY, x2: b.x + b.w, y2: lineY, stroke: "var(--line)", "stroke-width": 1 }));
     svg.append(g);
     if (b.mis.length) {
-      svg.append(txt("text", { x: b.x, y: b.misHeaderY, class: "gv-mis-head" }, "常见误解 · 点击查看如何修复"));
+      svg.append(txt("text", { x: b.x, y: b.misHeaderY, class: "gv-mis-head" }, t("gv.misHead")));
     }
   }
 
@@ -260,33 +296,40 @@ export function renderGraph(container, data, options = {}) {
     const cls = ["gv-node", `gv-node-${p.kind}`, `gv-state-${st}`];
     if (activeId === n.id) cls.push("active");
     if (dim) cls.push("gv-dim");
-    const g = el("g", {
-      class: cls.join(" "), tabindex: "0", role: "button",
-      "aria-label": `${TYPE_LABEL[n.type] || n.type}：${n.title}，${st === "method" ? "跨学科方法" : st === "personal" ? "个人笔记" : (states[n.id]?.label || FALLBACK_STATE_LABEL[st] || st)}`,
+    const stLabel = st === "method" ? t("gv.methodState") : st === "personal" ? t("gv.personalState") : stateName(n.id, st);
+    const nodeAttrs = {
+      class: cls.join(" "),
+      "aria-label": t("gv.nodeAria", typeLabel(n.type), n.title, stLabel),
       "data-node-id": n.id,
-    });
+    };
+    if (!readOnly) {
+      nodeAttrs.tabindex = "0";
+      nodeAttrs.role = "button";
+    }
+    const g = el("g", nodeAttrs);
     const { x, y, w, h } = p;
     g.append(el("rect", { class: "gv-card", x, y, width: w, height: h, rx: p.kind === "method" ? 25 : 11 }));
     if (p.kind === "method") {
-      g.append(txt("text", { x: x + w / 2, y: y + h / 2 + 1, "text-anchor": "middle", "dominant-baseline": "central", class: "gv-title gv-title-method" }, truncate(n.title, 12)));
+      g.append(txt("text", { x: x + w / 2, y: y + h / 2 + 1, "text-anchor": "middle", "dominant-baseline": "central", class: "gv-title gv-title-method" }, truncate(n.title, single ? 18 : 12)));
     } else if (p.kind === "note") {
-      g.append(txt("text", { x: x + 20, y: y + 25, class: "gv-title gv-title-note" }, truncate(n.title, 20)));
-      g.append(txt("text", { x: x + 20, y: y + 45, class: "gv-state-text" }, "个人笔记 · 我的"));
+      g.append(txt("text", { x: x + 20, y: y + 25, class: "gv-title gv-title-note" }, truncate(n.title, single ? 30 : 20)));
+      g.append(txt("text", { x: x + 20, y: y + 45, class: "gv-state-text" }, t("gv.noteMine")));
       g.append(el("circle", { cx: x + w - 20, cy: y + 20, r: 5, class: "gv-note-dot" }));
     } else {
-      const stateLabel = states[n.id]?.label || FALLBACK_STATE_LABEL[st] || st;
+      const stateLabel = stateShort(st);
       let sub = stateLabel;
-      if (p.kind === "misconception" && st === "secure") sub = "已修复";
+      if (p.kind === "misconception" && st === "secure") sub = t("gv.fixed");
       if (p.kind === "concept" && st === "misconception") {
         const cnt = states[n.id]?.resolutionCount || 0;
-        if (cnt > 0) sub = `有误解待修复 · 已纠正 ${cnt} 次`;
+        if (cnt > 0) sub = t("gv.misResolved", cnt);
       } else if (p.kind === "concept" && (states[n.id]?.pendingCount || 0) > 0) {
-        sub = `${stateLabel} · 待确认 ${states[n.id].pendingCount}`;
+        sub = `${stateLabel}${t("gv.pendingSuffix", states[n.id].pendingCount)}`;
       } else if (p.kind === "concept" && (states[n.id]?.evidenceCount || 0) > 0 && st !== "unseen") {
-        sub = `${stateLabel} · ${states[n.id].evidenceCount} 条证据`;
+        sub = `${stateLabel}${t("gv.evidenceSuffix", states[n.id].evidenceCount)}`;
       }
-      g.append(txt("text", { x: x + 16, y: y + 23, class: "gv-title" }, truncate(n.title, 14)));
-      g.append(txt("text", { x: x + 16, y: y + 44, class: "gv-state-text" }, truncate(sub, 19)));
+      const titleY = y + (h - 58) / 2 + 23;
+      g.append(txt("text", { x: x + 16, y: titleY, class: "gv-title" }, truncate(n.title, single ? 26 : 14)));
+      g.append(txt("text", { x: x + 16, y: titleY + 21, class: "gv-state-text" }, truncate(sub, single ? 38 : 26)));
       if (p.kind === "misconception" && st === "misconception") {
         const badge = el("g", { class: "gv-badge" });
         badge.append(el("circle", { cx: x + w - 18, cy: y + 18, r: 7 }));
@@ -295,10 +338,12 @@ export function renderGraph(container, data, options = {}) {
       }
     }
     if (n.summary) g.append(txt("title", {}, `${n.title}\n${n.summary}`));
-    g.addEventListener("click", () => onSelect(n.id));
-    g.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onSelect(n.id); }
-    });
+    if (!readOnly) {
+      g.addEventListener("click", () => onSelect(n.id));
+      g.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onSelect(n.id); }
+      });
+    }
     nodeLayer.append(g);
   }
   // 方法、学科概念/误解、个人笔记
@@ -309,8 +354,8 @@ export function renderGraph(container, data, options = {}) {
   }
   if (visibleNotes.length) {
     const g = el("g", { class: "gv-personal-head" });
-    g.append(txt("text", { x: 46, y: personalLabelY, class: "gv-band-label" }, "我的笔记 · 个人层"));
-    g.append(txt("text", { x: W - 46, y: personalLabelY, class: "gv-band-hint", "text-anchor": "end" }, "不参与官方掌握度；可提议收录到官方知识库"));
+    g.append(txt("text", { x: single ? 100 : 46, y: personalLabelY, class: "gv-band-label" }, t("gv.personalLabel")));
+    g.append(txt("text", { x: W - (single ? 100 : 46), y: personalLabelY, class: "gv-band-hint", "text-anchor": "end" }, t("gv.personalHint")));
     svg.append(g);
     for (const n of visibleNotes) addNode(allNodes.get("note:" + n.id));
   }
@@ -319,16 +364,135 @@ export function renderGraph(container, data, options = {}) {
   if (!pos.size) {
     const p = document.createElement("p");
     p.className = "gv-empty";
-    p.textContent = "当前筛选下没有可展示的节点。";
+    p.textContent = t("gv.empty");
     container.replaceChildren(p);
     return;
   }
   container.replaceChildren(svg);
 }
 
-export function subjectLabel(s) {
-  return SUBJECT_LABEL[s] || s;
+/**
+ * 图谱缩放 / 平移（Pointer Events，零依赖）。
+ * - 单指/鼠标拖动平移；双指捏合缩放（以两指中点为锚）；Ctrl+滚轮（触控板捏合）缩放。
+ * - CSS 容器设置 touch-action: pan-y：单指竖向仍是页面滚动，双指才进入缩放。
+ * - 拖动结束后吞掉紧随其后的 click，避免误触节点。
+ * @param {HTMLElement} container
+ * @param {{minScale?:number, maxScale?:number, onChange?:(s:{scale:number,x:number,y:number})=>void}} options
+ */
+export function bindGraphZoom(container, options = {}) {
+  if (!container) return null;
+  const minScale = options.minScale ?? 0.7;
+  const maxScale = options.maxScale ?? 3;
+  const state = { scale: 1, x: 0, y: 0 };
+  const pointers = new Map();
+  let gesture = null;
+  let moved = false;
+  let suppressClick = false;
+
+  container.classList.add("zoomable");
+  const clampScale = (s) => Math.min(maxScale, Math.max(minScale, s));
+  const svgOf = () => container.querySelector("svg.gv-svg");
+  const apply = () => {
+    const svg = svgOf();
+    if (svg) {
+      svg.style.transformOrigin = "0 0";
+      svg.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
+    }
+    if (typeof options.onChange === "function") options.onChange({ ...state });
+  };
+  const reset = () => { state.scale = 1; state.x = 0; state.y = 0; apply(); };
+  const zoomAt = (clientX, clientY, factor) => {
+    const svg = svgOf();
+    if (!svg) return;
+    const rect = container.getBoundingClientRect();
+    const px = clientX - rect.left, py = clientY - rect.top;
+    const next = clampScale(state.scale * factor);
+    if (next === state.scale) return;
+    const k = next / state.scale;
+    state.x = px - (px - state.x) * k;
+    state.y = py - (py - state.y) * k;
+    state.scale = next;
+    apply();
+  };
+  const zoomBy = (factor) => {
+    const rect = container.getBoundingClientRect();
+    zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
+  };
+
+  container.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    if (!svgOf()) return;
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pointers.size === 1) {
+      gesture = { type: "pan", startX: ev.clientX, startY: ev.clientY, baseX: state.x, baseY: state.y, moved: false };
+      try { container.setPointerCapture(ev.pointerId); } catch {}
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      gesture = { type: "pinch", dist: Math.hypot(a.x - b.x, a.y - b.y), midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2, baseScale: state.scale, baseX: state.x, baseY: state.y };
+    }
+  });
+  container.addEventListener("pointermove", (ev) => {
+    if (!pointers.has(ev.pointerId)) return;
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (!gesture) return;
+    if (gesture.type === "pan" && pointers.size === 1) {
+      const dx = ev.clientX - gesture.startX, dy = ev.clientY - gesture.startY;
+      if (!gesture.moved && Math.abs(dx) + Math.abs(dy) > 6) { gesture.moved = true; moved = true; container.classList.add("dragging"); }
+      if (gesture.moved) { state.x = gesture.baseX + dx; state.y = gesture.baseY + dy; apply(); }
+    } else if (gesture.type === "pinch" && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+      const rect = container.getBoundingClientRect();
+      const ratio = gesture.dist ? dist / gesture.dist : 1;
+      const nextScale = clampScale(gesture.baseScale * ratio);
+      const k = nextScale / gesture.baseScale;
+      const px = gesture.midX - rect.left, py = gesture.midY - rect.top;
+      state.x = px - (px - gesture.baseX) * k + (midX - gesture.midX);
+      state.y = py - (py - gesture.baseY) * k + (midY - gesture.midY);
+      state.scale = nextScale;
+      moved = true;
+      apply();
+    }
+  });
+  const endPointer = (ev) => {
+    if (!pointers.has(ev.pointerId)) return;
+    pointers.delete(ev.pointerId);
+    try { container.releasePointerCapture(ev.pointerId); } catch {}
+    if (pointers.size === 0) {
+      if (moved) {
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 80);
+        moved = false;
+      }
+      gesture = null;
+      container.classList.remove("dragging");
+    } else if (pointers.size === 1) {
+      const [p] = [...pointers.values()];
+      gesture = { type: "pan", startX: p.x, startY: p.y, baseX: state.x, baseY: state.y, moved: false };
+    }
+  };
+  container.addEventListener("pointerup", endPointer);
+  container.addEventListener("pointercancel", endPointer);
+  container.addEventListener("click", (ev) => {
+    if (suppressClick) { ev.stopPropagation(); ev.preventDefault(); suppressClick = false; }
+  }, true);
+  container.addEventListener("wheel", (ev) => {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    zoomAt(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * 0.0025));
+  }, { passive: false });
+
+  return { reset, zoomBy, zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(0.8), get state() { return { ...state }; }, apply };
 }
-export function typeLabel(t) {
-  return TYPE_LABEL[t] || t;
+
+export function subjectLabel(s) {
+  const k = `subject.${s}`;
+  const v = t(k);
+  return v === k ? s : v;
+}
+export function typeLabel(type) {
+  const k = `gv.type.${type}`;
+  const v = t(k);
+  return v === k ? type : v;
 }

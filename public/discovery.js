@@ -1,9 +1,15 @@
 import {startStage} from "./stage.js";
+import {showGoneNote} from "./nb-gone.js";
 
 const $=id=>document.getElementById(id);
 const endpoint="/api/notebooks/"+encodeURIComponent(new URLSearchParams(location.search).get("id"));
-const nb=await fetch(endpoint).then(r=>r.json());
-if(nb.mode!=="discovery"){location.replace("/");throw Error("Notebook missing")}
+let nb=null;
+try{nb=await fetch(endpoint).then(r=>r.json())}catch{}
+if(!nb||nb.mode!=="discovery"){
+  // 笔记本不在了（被删除 / 链接过期）或连不上服务：说清楚再走（见 nb-gone.js）
+  if(showGoneNote(nb))setTimeout(()=>location.replace("/"),1800);
+  await new Promise(()=>{});   // 服务在、笔记本没了：页面即将跳转；连不上服务：停在提示页。后面的初始化都不再执行
+}
 const en=nb.lang==="en",t=(z,a)=>en?a:z;
 document.documentElement.lang=en?"en":"zh";
 document.title=nb.purpose;
@@ -19,7 +25,9 @@ const page=()=>pages[index];
 const canvas=$("drawing"),ink=$("notes"),c=ink.getContext("2d");
 for(const [id,text] of Object.entries({pen:t("✎ 手写","✎ Write"),undo:t("撤一笔","Undo ink"),reset:t("重做实验","Reset experiment"),submit:t("画出来","Explore"),retry:t("重试","Try again")}))$(id).textContent=text;
 $("query").placeholder=t("哪一点让你好奇？让笔记本继续画…","What if… Ask for another experiment");
-$("stamp").textContent=t("DeepSeek · 探索手记","DeepSeek · Sketchbook");
+// 右上角落款：演示态下场景是预置回放，不能写 DeepSeek（与 studio.js 读 /api/config 的做法一致）；读不到配置就按真实路径显示
+const demoMode=(await fetch("/api/config").then(r=>r.json()).catch(()=>({}))).mock===true;
+$("stamp").textContent=demoMode?t("演示回放 · 探索手记","Demo replay · Sketchbook"):t("DeepSeek · 探索手记","DeepSeek · Sketchbook");
 function save(){
  if(practice)return;
  const body=JSON.stringify({experiments:pages,experimentIndex:index});

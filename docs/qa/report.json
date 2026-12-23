@@ -1,0 +1,236 @@
+[
+  {
+    "file": "docs\\qa\\index.html-1440.png",
+    "page": "/index.html",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\index.html-onboard-1-1440.png",
+    "page": "/index.html?onboard=1",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\map.html-1440.png",
+    "page": "/map.html",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\teacher.html-1440.png",
+    "page": "/teacher.html",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-1440.png",
+    "page": "/lab.html",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-gravity-1440.png",
+    "page": "/lab.html#gravity",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-chemistry-1440.png",
+    "page": "/lab.html#chemistry",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-history-1440.png",
+    "page": "/lab.html#history",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\studio.html-1440.png",
+    "page": "/studio.html",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\help.html-1440.png",
+    "page": "/help.html",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\guide.html-id-seed-history-1440.png",
+    "page": "/guide.html?id=seed-history",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\guide.html-id-seed-gravity-1440.png",
+    "page": "/guide.html?id=seed-gravity",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\report.html-1440.png",
+    "page": "/report.html",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\index.html-1024.png",
+    "page": "/index.html",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\index.html-onboard-1-1024.png",
+    "page": "/index.html?onboard=1",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\map.html-1024.png",
+    "page": "/map.html",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\teacher.html-1024.png",
+    "page": "/teacher.html",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-1024.png",
+    "page": "/lab.html",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-gravity-1024.png",
+    "page": "/lab.html#gravity",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-chemistry-1024.png",
+    "page": "/lab.html#chemistry",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-history-1024.png",
+    "page": "/lab.html#history",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\studio.html-1024.png",
+    "page": "/studio.html",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\help.html-1024.png",
+    "page": "/help.html",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\guide.html-id-seed-history-1024.png",
+    "page": "/guide.html?id=seed-history",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\guide.html-id-seed-gravity-1024.png",
+    "page": "/guide.html?id=seed-gravity",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\report.html-1024.png",
+    "page": "/report.html",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\index.html-390.png",
+    "page": "/index.html",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\index.html-onboard-1-390.png",
+    "page": "/index.html?onboard=1",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\map.html-390.png",
+    "page": "/map.html",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\teacher.html-390.png",
+    "page": "/teacher.html",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-390.png",
+    "page": "/lab.html",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-gravity-390.png",
+    "page": "/lab.html#gravity",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-chemistry-390.png",
+    "page": "/lab.html#chemistry",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\lab.html-history-390.png",
+    "page": "/lab.html#history",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\studio.html-390.png",
+    "page": "/studio.html",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\help.html-390.png",
+    "page": "/help.html",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\guide.html-id-seed-history-390.png",
+    "page": "/guide.html?id=seed-history",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\guide.html-id-seed-gravity-390.png",
+    "page": "/guide.html?id=seed-gravity",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\report.html-390.png",
+    "page": "/report.html",
+    "size": "390x844",
+    "errors": []
+  }
+]

@@ -2,7 +2,7 @@ import {gesture,clamp} from "./gesture.js";
 export function mountGravity({$,say:s}){
   document.querySelector("h1").textContent=s("远一倍，引力还剩多少？","Twice as far. How much pull?");
   $("board").innerHTML=`<section class="sheet">
-    <svg viewBox="0 0 800 405" id="distance">
+    <svg viewBox="0 0 800 405" id="distanceSvg">
       <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#9fbace"/></pattern></defs>
       <circle cx="105" cy="180" r="78" stroke="#215987" fill="#e6f0f6" stroke-width="3"/>
       <circle cx="105" cy="180" r="78" fill="url(#hatch)"/>
@@ -41,7 +41,7 @@ export function mountGravity({$,say:s}){
     $("rule").textContent=measurements.size>=3?s("距离变成 n 倍，引力变为 1/n²。","Multiply distance by n and force becomes 1/n² as large."):"";
   }
   function drag(p){update((p.x-105)/155)}
-  gesture($("distance"),{begin:()=>true,move:drag,finish:p=>{drag(p);record()}});
+  gesture($("distanceSvg"),{begin:()=>true,move:drag,finish:p=>{drag(p);record()}});
   document.querySelectorAll("#controls button").forEach((b,i)=>b.onclick=()=>{
     $("answer").textContent=i===2?s("对！4² = 16。","Yes! 4² = 16."):s("把小球拖到 4r，看看记录。","Drag to 4r and check your measurements.");
     if(i===2){update(4);record()}

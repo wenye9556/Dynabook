@@ -14,6 +14,7 @@ confusable_with: []
 cross_links: []
 sources:
   - 三门引导课共同方法层（P0 教学设计）
+  - "Britannica《scientific modeling》：科学模型至多是所表征对象的近似而非精确复制 https://www.britannica.com/science/scientific-modeling"
 rubric:
   - level: explain
     criterion: 能说出一个模型保留了哪些关键关系、省略了哪些细节。

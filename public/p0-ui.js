@@ -1,3 +1,4 @@
+import { t } from "./i18n-p0.js";
 // P0 页面共用的小工具：安全 DOM 构造（只用 textContent）、API、下载、日期、状态标签。
 export function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -24,7 +25,7 @@ export async function api(url, options = {}) {
   let data = null;
   try { data = await res.json(); } catch {}
   if (!res.ok) {
-    const e = new Error(data?.error || `请求失败（${res.status}）`);
+    const e = new Error(data?.error || t("err.requestFailed", res.status));
     e.status = res.status;
     throw e;
   }
@@ -65,11 +66,11 @@ export function downloadJson(filename, obj) {
 }
 
 export async function readFileJson(file, maxBytes) {
-  if (!file) throw new Error("没有选择文件");
-  if (file.size > maxBytes) throw new Error(`文件过大（上限 ${Math.round(maxBytes / 1024 / 1024)} MB）`);
+  if (!file) throw new Error(t("err.noFile"));
+  if (file.size > maxBytes) throw new Error(t("err.fileTooLarge", Math.round(maxBytes / 1024 / 1024)));
   let text;
-  try { text = await file.text(); } catch { throw new Error("无法读取文件"); }
-  try { return JSON.parse(text); } catch { throw new Error("文件不是有效的 JSON"); }
+  try { text = await file.text(); } catch { throw new Error(t("err.readFile")); }
+  try { return JSON.parse(text); } catch { throw new Error(t("err.badJson")); }
 }
 
 let toastTimer = null;
@@ -83,44 +84,54 @@ export function toast(message, kind = "info", ms = 3200) {
   toastTimer = setTimeout(() => el.classList.add("hidden"), ms);
 }
 
-export const STATE_LABELS = {
-  unseen: "未接触", insufficient: "证据不足", emerging: "初步理解",
-  secure: "基本掌握", transfer: "可迁移", misconception: "有误解待修复",
-};
-export const STATE_SHORT = {
-  unseen: "未接触", insufficient: "证据不足", emerging: "初步理解",
-  secure: "基本掌握", transfer: "可迁移", misconception: "待修复",
-};
-export const SOURCE_LABELS = {
-  guide_step: "引导课作答", exposure: "探索记录", reflection: "最终解释",
-  review_self: "自主复习", teacher_confirm: "老师确认",
-};
-export const OUTCOME_LABELS = {
-  correct: "首次答对", corrected: "修正后答对", partial: "部分正确", incorrect: "未答对",
-  observed: "先猜一次", triggered: "触发误解", resolved: "纠正证据",
-};
-export const SUBJECT_LABELS = { physics: "物理", chemistry: "化学", history: "历史", cross: "跨学科" };
-export const TYPE_LABELS = { concept: "概念", method: "跨学科方法", misconception: "常见误解", note: "个人笔记" };
-export const TASK_LABELS = { explain: "解释", compare: "对比", experiment: "实验", quiz: "小测" };
+// 枚举标签：用 getter 暴露，读取时跟随当前语言；保持原有对象访问方式（STATE_LABELS.unseen 等）不变。
+function liveLabels(keys, prefix) {
+  const o = {};
+  for (const k of keys) Object.defineProperty(o, k, { enumerable: true, get: () => t(`${prefix}.${k}`) });
+  return o;
+}
+const STATE_KEYS = ["unseen", "insufficient", "emerging", "secure", "transfer", "misconception"];
+export const STATE_LABELS = liveLabels(STATE_KEYS, "state");
+export const STATE_SHORT = liveLabels(STATE_KEYS, "state.short");
+export const SOURCE_LABELS = liveLabels(["guide_step", "exposure", "reflection", "review_self", "teacher_confirm"], "source");
+export const OUTCOME_LABELS = liveLabels(["correct", "corrected", "partial", "incorrect", "observed", "triggered", "resolved"], "outcome");
+export const SUBJECT_LABELS = liveLabels(["physics", "chemistry", "history", "cross"], "subject");
+export const TYPE_LABELS = liveLabels(["concept", "method", "misconception", "note"], "type");
+export const TASK_LABELS = liveLabels(["explain", "compare", "experiment", "quiz"], "task");
+
+// 当前语言下的状态名；未知状态回退到传入的 label 或原文。
+export function stateText(state, fallback) {
+  if (state && STATE_KEYS.includes(state)) return t(`state.${state}`);
+  return fallback || state || t("state.unseen");
+}
 
 export function stateChip(state, label) {
-  return h("span", { class: `chip state-chip state-${state || "unseen"}` }, h("span", { class: "chip-dot" }), label || STATE_LABELS[state] || state || "未接触");
+  const st = state || "unseen";
+  const text = stateText(st, label);
+  return h("span", { class: `chip state-chip state-${st}` }, h("span", { class: "chip-dot" }), text);
+}
+
+function localized(prefix, value, fallbackKey) {
+  if (value === undefined || value === null) return t(fallbackKey);
+  const key = `${prefix}.${value}`;
+  const v = t(key);
+  return v === key ? t(fallbackKey) : v;
 }
 
 export function outcomeText(e) {
   if (!e) return "";
-  if (e.sourceType === "review_self") return { correct: "自评：能讲清楚", resolved: "自评：能讲清楚", partial: "自评：有点思路", incorrect: "自评：还不稳" }[e.outcome] || "自评";
-  if (e.sourceType === "reflection") return { correct: "建议：正确", partial: "建议：部分正确", incorrect: "建议：未答对" }[e.outcome] || "建议";
-  if (e.sourceType === "teacher_confirm") return { correct: "老师确认：已掌握", resolved: "老师确认：已纠正" }[e.outcome] || "老师确认";
-  return OUTCOME_LABELS[e.outcome] || e.outcome;
+  if (e.sourceType === "review_self") return localized("outcome.self", e.outcome, "outcome.self.default");
+  if (e.sourceType === "reflection") return localized("outcome.reflection", e.outcome, "outcome.reflection.default");
+  if (e.sourceType === "teacher_confirm") return localized("outcome.teacher", e.outcome, "outcome.teacher.default");
+  return OUTCOME_LABELS[e.outcome] || e.outcome || "";
 }
 
 export function sourceText(e) {
   const src = SOURCE_LABELS[e.sourceType] || e.sourceType;
   const step = e.sourceRef?.step;
-  if (e.sourceType === "guide_step" && typeof step === "number") return `${src} · 第 ${step + 1} 步`;
-  if (e.sourceType === "exposure" && typeof step === "number") return `${src} · 第 ${step + 1} 步`;
-  if (e.sourceType === "reflection") return "最终解释 · 待确认建议";
+  if (e.sourceType === "guide_step" && typeof step === "number") return `${src}${t("source.step", step + 1)}`;
+  if (e.sourceType === "exposure" && typeof step === "number") return `${src}${t("source.step", step + 1)}`;
+  if (e.sourceType === "reflection") return t("source.reflectionPending");
   return src;
 }
 

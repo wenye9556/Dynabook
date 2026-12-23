@@ -33,6 +33,9 @@ let pendingLasso = null;
 let curTurn = 0;               // 当前 AI 回合的编号（同一回合画的东西互相可以重叠，比如图上的标注）
 let drawing = 0;               // 后台正在画的插图数
 let scale = 1, dpr = 1;
+let zoom = 1, panX = 0, panY = 0;   // 画布缩放（1–3x）与平移，transform-origin: 0 0
+let device = "desktop";             // desktop | tablet | phone（按 viewport 宽度，写到 <html>/<body> 的 data-device）
+let sideOpen = false;               // 平板 / 手机上侧栏抽屉是否展开
 const history = new Map();     // pageIndex -> {undo:[], redo:[]}
 
 const canvas = $("#paper");
@@ -45,7 +48,9 @@ const page = () => nb.pages[nb.pageIndex];
 
 // ---------------- API ----------------
 async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts, body: opts.body && JSON.stringify(opts.body) });
+  let res;
+  try { res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts, body: opts.body && JSON.stringify(opts.body) }); }
+  catch { throw new Error(t("offlineHint")); }   // 连不上服务（服务没启动）：给人看得懂的一句话，而不是「Failed to fetch」
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
@@ -265,14 +270,115 @@ function requestPresent() {
 function resize() {
   if (!nb) return;
   const stage = $("#stage");
-  scale = Math.min((stage.clientWidth - 32) / W, 1.1);   // clientWidth 已扣除常驻的竖向滚动条
+  // 电脑：沿用按可用宽度缩放；平板/手机：宽高同时约束，竖屏时整页纸面自适应满屏
+  const fitH = device !== "desktop" ? (stage.clientHeight - 32) / H : Infinity;
+  scale = Math.max(0.2, Math.min((stage.clientWidth - 32) / W, fitH, 1.1));   // clientWidth/Height 已扣除常驻的滚动条
   dpr = window.devicePixelRatio || 1;
   canvas.style.width = W * scale + "px"; canvas.style.height = H * scale + "px";
   canvas.width = base.width = Math.round(W * scale * dpr);
   canvas.height = base.height = Math.round(H * scale * dpr);
   renderBase();
+  zoom = clampZoom(zoom);
+  if (zoom === 1) panX = panY = 0; else clampPan();
+  applyZoom();
 }
-window.addEventListener("resize", resize);
+
+// ---------------- 三端（data-device） ----------------
+const deviceOf = () => { const w = window.innerWidth; return w <= 768 ? "phone" : w < 1280 ? "tablet" : "desktop"; };
+function applyDevice() {
+  const d = deviceOf();
+  const changed = d !== device;
+  device = d;
+  document.documentElement.dataset.device = device;
+  document.body.dataset.device = device;
+  if (device === "desktop" && sideOpen) setSide(false);
+  if (changed && nb) { zoom = clampZoom(zoom); if (zoom === 1) { panX = panY = 0; } }
+}
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  applyDevice();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (nb) resize(); }, 80);   // 旋转 / 地址栏收起等连续 resize 时合并重算
+});
+
+// 侧栏抽屉（平板从右侧滑出，手机从底部上滑；电脑端侧栏常驻，按钮隐藏）
+function setSide(open) {
+  sideOpen = Boolean(open) && device !== "desktop";
+  $("#side").classList.toggle("open", sideOpen);
+  $("#sideMask").classList.toggle("hidden", !sideOpen);
+  $("#btnSide").setAttribute("aria-expanded", String(sideOpen));
+  document.body.classList.toggle("side-open", sideOpen);
+}
+$("#btnSide").onclick = () => setSide(!sideOpen);
+$("#btnSideClose").onclick = () => setSide(false);
+$("#sideMask").onclick = () => setSide(false);
+$("#btnHand").onclick = () => {
+  const lefty = document.body.classList.toggle("lefty");
+  try { localStorage.setItem("dyna.leftHand", lefty ? "1" : "0"); } catch {}
+};
+if (localStorage.getItem("dyna.leftHand") === "1") document.body.classList.add("lefty");
+// 右缘左滑呼出抽屉 / 抽屉上右滑或下滑收起（只在抽屉模式下、且不从画布上起手）
+let edgeSwipe = null, sideSwipe = null;
+$("#notebook").addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch" || device === "desktop" || sideOpen || e.target === canvas) return;
+  if (e.clientX >= window.innerWidth - 44) edgeSwipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+}, true);
+$("#notebook").addEventListener("pointermove", (e) => {
+  if (!edgeSwipe || e.pointerId !== edgeSwipe.id) return;
+  const dx = e.clientX - edgeSwipe.x, dy = e.clientY - edgeSwipe.y;
+  if (dx < -48 && Math.abs(dx) > Math.abs(dy) * 1.5) { edgeSwipe = null; setSide(true); }
+  else if (Math.abs(dy) > 48) edgeSwipe = null;
+}, true);
+for (const t of ["pointerup", "pointercancel"]) $("#notebook").addEventListener(t, (e) => { if (edgeSwipe?.id === e.pointerId) edgeSwipe = null; }, true);
+$("#side").addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch" || device === "desktop") return;
+  if (e.target.closest("button,a,input,textarea,select,label,summary")) { sideSwipe = null; return; }
+  sideSwipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+$("#side").addEventListener("pointermove", (e) => {
+  if (!sideSwipe || e.pointerId !== sideSwipe.id) return;
+  const dx = e.clientX - sideSwipe.x, dy = e.clientY - sideSwipe.y;
+  if ((dx > 56 && Math.abs(dx) > Math.abs(dy)) || (device === "phone" && dy > 70 && Math.abs(dy) > Math.abs(dx))) { sideSwipe = null; setSide(false); }
+});
+for (const t of ["pointerup", "pointercancel"]) $("#side").addEventListener(t, () => { sideSwipe = null; });
+
+// ---------------- 画布缩放 / 平移 ----------------
+const clampZoom = (z) => Math.max(1, Math.min(3, z));
+function applyZoom() {
+  canvas.style.transform = zoom === 1 ? "" : `translate(${panX}px, ${panY}px) scale(${zoom})`;
+  document.body.classList.toggle("zoomed", zoom !== 1);
+  $("#btnZoomReset").textContent = Math.round(zoom * 100) + "%";
+}
+function clampPan() {
+  const stage = $("#stage").getBoundingClientRect(), r = canvas.getBoundingClientRect();
+  const oL = r.left - panX, oT = r.top - panY;     // 未变换时的布局位置（transform-origin: 0 0）
+  const w = W * scale * zoom, h = H * scale * zoom, keep = 72;   // 纸面至少留 72px 在可视区里
+  panX = Math.min(stage.right - keep - oL, Math.max(stage.left + keep - oL - w, panX));
+  panY = Math.min(stage.bottom - keep - oT, Math.max(stage.top + keep - oT - h, panY));
+}
+function setZoom(z, cx, cy) {
+  if (!nb) return;
+  z = clampZoom(z);
+  const r = canvas.getBoundingClientRect(), oL = r.left - panX, oT = r.top - panY;
+  if (z <= 1.001) { zoom = 1; panX = panY = 0; }
+  else {
+    const ax = (cx - oL - panX) / zoom, ay = (cy - oT - panY) / zoom;   // 屏幕锚点下的纸面位置（缩放前）
+    zoom = z; panX = cx - oL - ax * z; panY = cy - oT - ay * z;
+    clampPan();
+  }
+  applyZoom();
+}
+function resetZoom() { zoom = 1; panX = panY = 0; applyZoom(); }
+const zoomMid = () => { const r = $("#stage").getBoundingClientRect(); return [r.left + r.width / 2, r.top + Math.min(r.height / 2, window.innerHeight / 2)]; };
+$("#btnZoomIn").onclick = () => { const [x, y] = zoomMid(); setZoom(zoom * 1.25, x, y); };
+$("#btnZoomOut").onclick = () => { const [x, y] = zoomMid(); setZoom(zoom / 1.25, x, y); };
+$("#btnZoomReset").onclick = resetZoom;
+canvas.addEventListener("dblclick", (e) => { if (nb && zoom !== 1) { e.preventDefault(); resetZoom(); } });
+canvas.addEventListener("wheel", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !nb) return;
+  e.preventDefault();
+  setZoom(zoom * (e.deltaY < 0 ? 1.12 : 0.89), e.clientX, e.clientY);
+}, { passive: false });
 
 // ---------------- 撤销 / 重做（按操作记录，不会误撤 AI 的回应） ----------------
 function hist() {
@@ -302,22 +408,68 @@ function toLogical(e) {
   return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H, p || 0.5];
 }
 
+// 触控：单指写字；两指落下立刻丢弃未完成的笔画（不提交），进入捏合缩放 + 双指平移；
+// 见过笔（penSeen）后忽略手指触摸（防误触）；pinch / zoom=1 时行为与原来完全一致。
+const touches = new Map();
+let pinch = null, blockTouch = false;
+function cancelStroke() {
+  clearTimeout(idleTimer);
+  if (live) { live = null; requestPresent(); }                       // 未完成的笔画直接丢弃
+  if (erasing) { page().items.push(...erasing); erasing = null; renderBase(); }   // 橡皮擦到一半：放回原处
+  activePointer = null;   // 指针捕获留给仍在屏幕上的手指，抬起时在 onPointerUp 里按触摸记录忽略
+  document.body.classList.remove("pen-down");
+}
+function pinchStart() {
+  cancelStroke();
+  const [a, b] = [...touches.values()];
+  const r = canvas.getBoundingClientRect(), oL = r.left - panX, oT = r.top - panY;
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  pinch = { d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), z0: zoom, oL, oT,
+    ax: (mx - oL - panX) / zoom, ay: (my - oT - panY) / zoom };     // 初始中点下的纸面位置跟着两指中点走
+}
+function pinchMove() {
+  const [a, b] = [...touches.values()];
+  if (!a || !b) return;
+  const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  const z = clampZoom(pinch.z0 * d / pinch.d0);
+  if (z <= 1.001) { zoom = 1; panX = panY = 0; }
+  else { zoom = z; panX = mx - pinch.oL - pinch.ax * z; panY = my - pinch.oT - pinch.ay * z; clampPan(); }
+  applyZoom();
+}
+
 canvas.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch") {
+    if (penSeen) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      for (const id of touches.keys()) { try { canvas.setPointerCapture(id); } catch {} }
+      pinchStart();
+      return;
+    }
+    if (pinch || blockTouch) return;
+  }
+  if (pinch) return;
   if (activePointer !== null) return;
   if (e.pointerType === "pen") penSeen = true;
-  if (e.pointerType === "touch" && penSeen) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
   activePointer = e.pointerId;
   canvas.setPointerCapture(e.pointerId);
   if (roaming()) clearRoam();
   clearTimeout(idleTimer);
   const pt = toLogical(e);
+  document.body.classList.add("pen-down");
   if (tool === "eraser" || e.buttons === 32) { erasing = []; eraseAt(pt); return; }
   live = { id: uid(), t: "stroke", who: "user", pts: [pt], w: tool === "lasso" ? 3 : 3.2, kind: tool === "lasso" ? "lasso" : "ink", created: Date.now() };
   requestPresent();
 });
 
 canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch" && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) { pinchMove(); return; }
+    if (blockTouch) return;
+  }
+  if (pinch) return;
   if (e.pointerId !== activePointer) return;
   if (!live && !erasing) return;
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
@@ -330,9 +482,18 @@ canvas.addEventListener("pointermove", (e) => {
   requestPresent();
 });
 
+function onPointerUp(e) {
+  if (e.pointerType === "touch" && touches.has(e.pointerId)) {
+    touches.delete(e.pointerId);
+    if (pinch) { pinch = null; blockTouch = touches.size > 0; return; }   // 捏合结束：剩下那根手指不再续画
+    if (blockTouch) { if (!touches.size) blockTouch = false; return; }
+  }
+  endStroke(e);
+}
 function endStroke(e) {
   if (e?.pointerId != null && e.pointerId !== activePointer) return;
   activePointer = null;
+  document.body.classList.remove("pen-down");
   if (erasing) {
     if (erasing.length) {
       const removed = erasing; erasing = null;
@@ -356,13 +517,13 @@ function endStroke(e) {
   commitChange([], [s]);
   armIdle(roaming() ? 1050 : IDLE_MS);
 }
-canvas.addEventListener("pointerup", endStroke);
-canvas.addEventListener("pointercancel", endStroke);
-canvas.addEventListener("lostpointercapture", endStroke);   // 松手事件丢了也能收笔
+canvas.addEventListener("pointerup", onPointerUp);
+canvas.addEventListener("pointercancel", onPointerUp);
+canvas.addEventListener("lostpointercapture", onPointerUp);   // 松手事件丢了也能收笔
 window.addEventListener("blur", endStroke);
 
 function eraseAt([x, y]) {
-  const r = 16 / Math.max(scale, 0.5);
+  const r = 16 / Math.max(scale * zoom, 0.5);
   const hit = page().items.filter((it) => {
     if (it.prog !== undefined || it.t === "hold") return false;
     if (it.t === "text") { const [bx, by, bw, bh] = bboxOf(it); return x >= bx && x <= bx + bw && y >= by && y <= by + bh; }
@@ -756,9 +917,10 @@ async function roamTurn(trigger, selection = pendingLasso, correction) {
   const recent = (pg.roamLog ||= []);
   const request = roamRequest = new AbortController();
   const started = Date.now();
-  let action, reason = "api";
+  let action, reason = "api", replayed = false;
   const useFlash = $("#flashText").checked;
-  const local = !all.length || trigger === "spark" || cfg.mock || (!useFlash && !cfg.hasKey);
+  // 没配 Key 时走本地接画；演示态（cfg.mock）例外——照常请求，让服务端回放「一笔灵感 + 一句回应」（漫游是手机上的主推入口，不能一句话都没有）
+  const local = !all.length || trigger === "spark" || (!cfg.mock && !useFlash && !cfg.hasKey);
   let model = useFlash ? "DeepSeek Flash" : cfg.provider === "minimax" ? "MiniMax-M4" : cfg.providers[cfg.provider].model;
   if (!local) {
     let stage = "readingInk";
@@ -772,7 +934,8 @@ async function roamTurn(trigger, selection = pendingLasso, correction) {
         request.signal, mode => { stage = mode === "text" ? "answering" : "stLooking"; progress(); });
       if (validAction(result.action,trigger,canEcho)) {
         action = result.action;
-        model = result.model || model;
+        model = /^mock$/i.test(result.model||"") ? t("demoTag") : result.model || model;   // 回放不显示工程名「Mock」
+        replayed = true;
       } else reason = result.reason || "invalid";
     } catch (e) {
       if (!request.signal.aborted) console.warn("roam",e);
@@ -784,7 +947,8 @@ async function roamTurn(trigger, selection = pendingLasso, correction) {
     draft = previous;
     showReplyControls();
   }
-  if (!local && !action) return setStatus(model+" · "+t("roamFailure",reason),"err");
+  // 演示态下服务端没有这个触发的回放（reason "demo"）时退回本地接画，不报错
+  if (!local && !action && !(cfg.mock && reason === "demo")) return setStatus(model+" · "+t("roamFailure",reason),"err");
   pg.seenAt = started;
   scheduleSave();
   if (action?.tool === "wait") return setStatus(model+" · "+t("free"));
@@ -810,7 +974,7 @@ async function roamTurn(trigger, selection = pendingLasso, correction) {
   commitChange(previous?.items || [],items);
   draft = { items, event, selection, group, start:performance.now(), animating:EINK ? null : new Set(items) };
   showReplyControls();
-  setStatus(local ? t("local") : model+" · "+t("preview")+" "+((Date.now()-started)/1000).toFixed(1)+"s");
+  setStatus(local || !replayed ? t("local") : model+" · "+t("preview")+" "+((Date.now()-started)/1000).toFixed(1)+"s");
   if (EINK) return;
   const current = draft;
   function frame() {
@@ -1421,9 +1585,46 @@ let saveTimer = null, savePromise = Promise.resolve();
 function serialize() {
   return JSON.stringify(nb, (k, v) => (k === "prog" ? undefined : v));
 }
+// 引导课笔记本不经保存管线，没有缩略图。书架上原本给它一张「暂无预览」的占位——进入演示后第一眼就是三张「暂无预览」，
+// 像坏了。改成一张封面：科目小图（这里写死的线稿，不是用户内容）+ 科目名 + 「引导课」。
+const COVER_ART = {
+  gravity: '<svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="28" cy="44" r="11"/><ellipse cx="28" cy="44" rx="27" ry="14" transform="rotate(-18 28 44)" stroke-dasharray="4 4"/><circle cx="50" cy="33" r="4"/><path d="M53 29 L61 21"/></svg>',
+  chemistry: '<svg viewBox="0 0 72 72" aria-hidden="true"><path d="M24 12 V31 L15 55 a5 5 0 0 0 5 7 H52 a5 5 0 0 0 5-7 L48 31 V12 M19 12 H53 M20 44 H52"/><circle cx="61" cy="17" r="3.5"/><circle cx="66" cy="27" r="2.5"/><path d="M28 50 h6 M31 47 v6"/></svg>',
+  history: '<svg viewBox="0 0 72 72" aria-hidden="true"><path d="M16 16 H52 M19 23 H49 M24 23 V50 M36 23 V50 M44 23 V50 M18 50 H50 M13 58 H55"/></svg>',
+};
+const COVER_SUBJECT = { gravity: ["physics", "coverPhysics"], chemistry: ["chemistry", "coverChemistry"], history: ["history", "coverHistory"] };
+function guideCover(b) {
+  const [subject, nameKey] = COVER_SUBJECT[b.guide] || [];
+  const box = document.createElement("span");
+  box.className = "book-cover subject-" + subject;
+  box.innerHTML = COVER_ART[b.guide];   // 只放这里写死的线稿
+  const text = document.createElement("span"); text.className = "cv-text";
+  const name = document.createElement("b"); name.className = "cv-name"; name.textContent = t(nameKey);
+  const kind = document.createElement("span"); kind.className = "cv-kind"; kind.textContent = t("coverGuide") + " · " + b.pages + " " + t("coverPages");
+  text.append(name, kind); box.appendChild(text);
+  return box;
+}
+// 书架缩略图：把当前页缩成 240×320 的 JPEG（质量 0.6，约 10–30KB）写进 nb.thumbnail 随保存上传；
+// 只给书架看，不参与任何 AI 上下文（snapshot / describeElements 都不读它）。
+function makeThumb() {
+  try {
+    const pg = page();
+    if (!pg || !pg.items.length) { delete nb.thumbnail; return; }
+    const tw = 240, th = 320, c = document.createElement("canvas");
+    c.width = tw; c.height = th;
+    const g = c.getContext("2d");
+    g.save();
+    g.scale(tw / W, th / H);
+    drawPaper(g);       // 不透明纸色底 + 横线（避免透明底变成黑图）
+    for (const it of pg.items) if (it.prog === undefined && !it.moving) drawItem(g, it);
+    g.restore();
+    nb.thumbnail = c.toDataURL("image/jpeg", 0.6);
+  } catch (e) { console.warn("缩略图生成失败", e); }
+}
 function saveNow() {
   clearTimeout(saveTimer);
   if (!nb) return savePromise;
+  makeThumb();
   const body = serialize(), id = nb.id;
   savePromise = savePromise.then(() => fetch(`/api/notebooks/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body })).catch((e) => console.warn("保存失败", e));
   return savePromise;
@@ -1431,29 +1632,150 @@ function saveNow() {
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 800); }
 
 // ---------------- 书架 ----------------
+// 最近删除：删除前把完整笔记本存进 localStorage，保留 7 天、最多 10 本；恢复走 /api/data/import（按原 id）
+const TRASH_KEY = "dyna.trash", TRASH_DAYS = 7, TRASH_MAX = 10, DAY_MS = 86400000;
+function readTrash() {
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem(TRASH_KEY) || "[]"); } catch { arr = []; }
+  if (!Array.isArray(arr)) arr = [];
+  const now = Date.now();
+  const kept = arr.filter((x) => x && typeof x.id === "string" && x.nb && typeof x.deletedAt === "number" && now - x.deletedAt < TRASH_DAYS * DAY_MS).slice(0, TRASH_MAX);
+  if (kept.length !== arr.length) { try { localStorage.setItem(TRASH_KEY, JSON.stringify(kept)); } catch {} }
+  return kept;
+}
+function writeTrash(arr) {
+  arr = arr.slice(0, TRASH_MAX);
+  for (let n = arr.length; n >= 0; n--) {      // 本地空间不够时优先丢掉最旧的，绝不抛错
+    try { localStorage.setItem(TRASH_KEY, JSON.stringify(arr.slice(0, n))); return arr.slice(0, n); } catch {}
+  }
+  return [];
+}
+function updateTrashCount() {
+  const n = readTrash().length;
+  $("#trashCount").textContent = n ? ` (${n})` : "";
+}
+function renderTrash() {
+  const arr = readTrash(), ul = $("#trashList");
+  ul.replaceChildren();
+  $("#trashEmpty").classList.toggle("hidden", arr.length > 0);
+  $("#btnTrashClear").disabled = !arr.length;
+  const locale = getLang() === "en" ? "en-US" : "zh-CN";
+  for (const it of arr) {
+    const li = document.createElement("li");
+    li.className = "trash-item";
+    const info = document.createElement("div");
+    info.className = "trash-info";
+    const title = document.createElement("strong");
+    title.textContent = it.title || it.nb.title || "";
+    const meta = document.createElement("span");
+    meta.className = "muted";
+    meta.textContent = t("deletedMeta", new Date(it.deletedAt).toLocaleString(locale), Math.max(1, Math.ceil((it.deletedAt + TRASH_DAYS * DAY_MS - Date.now()) / DAY_MS)));
+    info.append(title, meta);
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn"; btn.textContent = t("restore");
+    btn.onclick = () => restoreFromTrash(it.id, btn);
+    li.append(info, btn);
+    ul.append(li);
+  }
+}
+async function restoreFromTrash(id, btn) {
+  const item = readTrash().find((x) => x.id === id);
+  if (!item) return;
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api("/api/data/import", { method: "POST", body: { schema: "dynabook-backup", version: 1, notebooks: [item.nb] } });
+    if (!r.notebooks?.imported) { toast(t("restoreSkipped"), 5000); if (btn) btn.disabled = false; return; }
+    writeTrash(readTrash().filter((x) => x.id !== id));
+    toast(t("restored", item.title || item.nb.title || ""));
+    renderTrash();
+    loadShelf();
+  } catch (e) { toast(t("restoreFailed", e.message), 5000); if (btn) btn.disabled = false; }
+}
+async function deleteNotebook(b) {
+  if (!confirm(t("confirmDelete", b.title))) return;
+  try {
+    const full = await api(`/api/notebooks/${b.id}`);     // 删除前先取完整内容留恢复副本
+    const item = { id: full.id || b.id, title: full.title || b.title, purpose: full.purpose || b.purpose || "", updatedAt: full.updatedAt || b.updatedAt || "", deletedAt: Date.now(), nb: full };
+    const kept = writeTrash([item, ...readTrash().filter((x) => x.id !== item.id)]);
+    if (!kept.some((x) => x.id === item.id)) toast(t("trashFull"), 6000);
+    await api(`/api/notebooks/${b.id}`, { method: "DELETE" });
+  } catch (e) { toast(e.message, 5000); }
+  loadShelf();
+}
+$("#sortSel").onchange = () => { localStorage.setItem("dyna.shelfSort", $("#sortSel").value); loadShelf(); };
+$("#btnTrash").onclick = () => { renderTrash(); $("#dlgTrash").showModal(); };
+$("#btnTrashClose").onclick = () => $("#dlgTrash").close();
+$("#btnTrashClear").onclick = () => {
+  if (!readTrash().length) return;
+  if (!confirm(t("confirmClearTrash"))) return;
+  try { localStorage.removeItem(TRASH_KEY); } catch {}
+  renderTrash(); updateTrashCount(); toast(t("trashCleared"));
+};
+// 书架「整理」菜单（<details>）：电脑 / 平板常开、内容内联；手机收成弹出菜单——点外部或 Esc 关闭，选中一项后收起。
+// 折叠偏好与导航壳无关，壳由 shell.js 监听 <body data-page> 自行装卸（见 openNotebook / backToShelf）。
+const shelfMore = $("#shelfMore"), shelfPhone = matchMedia("(max-width: 768px)");
+const syncShelfMore = () => { shelfMore.open = !shelfPhone.matches; };
+shelfPhone.addEventListener?.("change", syncShelfMore); syncShelfMore();
+shelfMore.addEventListener("click", (e) => { if (e.target.closest("#btnTrash") && shelfPhone.matches) shelfMore.open = false; });
+shelfMore.addEventListener("change", () => { if (shelfPhone.matches) shelfMore.open = false; });
+document.addEventListener("click", (e) => { if (shelfMore.open && shelfPhone.matches && !shelfMore.contains(e.target)) shelfMore.open = false; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shelfMore.open && shelfPhone.matches) { shelfMore.open = false; $("#shelfMoreBtn").focus(); } });
+
 async function loadShelf() {
-  cfg = await api("/api/config");
-  setLang(cfg.lang); applyI18n();
+  // 连不上服务（典型场景：装成应用后忘了先双击「启动Dynabook.bat」）：书架骨架仍能从本机缓存打开，这里不能整条中断——
+  // 照常套上界面语言并给一行看得懂的提示；笔记本列表与 AI 暂不可用，服务回来后刷新即恢复。
+  let offline = false;
+  try { cfg = await api("/api/config"); }
+  catch { offline = true; cfg = { provider: "minimax", providers: {}, lang: getLang(), mock: false, hasKey: false }; }
+  setLang(cfg.lang);
+  $("#mockWarnText").dataset.i18n = cfg.mockLocked ? "mockWarn" : "demoWarn";   // --mock 启动（锁死）与运行时演示态的横幅文案不同
+  // 手机上运行时演示态换一句短的（.only-narrow）；--mock 锁死时短句整个隐藏，各宽度都显示完整的 --mock 说明
+  $("#mockWarnShort").classList.toggle("hidden", !!cfg.mockLocked);
+  $("#mockWarnShort").classList.toggle("only-narrow", !cfg.mockLocked);
+  $("#mockWarnText").classList.toggle("only-wide", !cfg.mockLocked);
+  applyI18n();
   for (const link of document.querySelectorAll(".lessons a,#openCannon")) link.search="?lang="+getLang();
   $("#mockWarn").classList.toggle("hidden", !cfg.mock);
-  $("#keyWarn").classList.toggle("hidden", cfg.hasKey || cfg.mock);
-  const list = await api("/api/notebooks");
+  $("#btnExitDemo").classList.toggle("hidden", !!cfg.mockLocked);   // --mock 启动时演示态锁死，不给退出
+  $("#keyWarn").classList.toggle("hidden", offline || cfg.hasKey || cfg.mock);
+  $("#offlineWarn").classList.toggle("hidden", !offline);
+  maybeOnboard();   // 首启引导（见下方「演示模式 / 首启引导」）
+  updateTrashCount();
+  const list = await api("/api/notebooks").catch(() => []);
+  // 排序：最近更新（默认）/ 创建时间 / 标题，选择记在 localStorage
+  const savedSort = localStorage.getItem("dyna.shelfSort");
+  const sortKey = ["updated", "created", "title"].includes(savedSort) ? savedSort : "updated";
+  $("#sortSel").value = sortKey;
+  const sorted = [...list].sort((a, b) => {
+    if (sortKey === "title") return String(a.title || "").localeCompare(String(b.title || ""), getLang() === "en" ? "en" : "zh-CN");
+    const k = sortKey === "created" ? "createdAt" : "updatedAt";
+    return String(b[k] || "").localeCompare(String(a[k] || ""));
+  });
   const books = $("#books");
   books.querySelectorAll(".book:not(.book-new)").forEach((b) => b.remove());
-  for (const b of list) {
+  for (const b of sorted) {
     const el = document.createElement("button");
     el.className = "book";
     const done = b.plan?.nodes?.filter((n) => n.status === "done").length || 0, total = b.plan?.nodes?.length || 0;
-    el.innerHTML = `<h4></h4><p></p><div class="meta"></div><span class="del">×</span>`;
-    el.querySelector(".del").title = t("del");
+    el.innerHTML = `<span class="book-thumb" aria-hidden="true"></span><h4></h4><p></p><div class="meta"></div><span class="del">×</span>`;
+    const th = el.querySelector(".book-thumb");
+    if (typeof b.thumbnail === "string" && /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(b.thumbnail)) {
+      const img = document.createElement("img");
+      img.src = b.thumbnail; img.alt = ""; img.decoding = "async"; img.loading = "lazy";
+      th.appendChild(img);
+    } else if (b.mode === "guide" && COVER_ART[b.guide]) {
+      th.appendChild(guideCover(b));
+    } else {
+      th.classList.add("empty");
+      const ph = document.createElement("span"); ph.textContent = t("blankNotebook"); th.appendChild(ph);
+    }
+    const del = el.querySelector(".del");
+    del.title = t("del"); del.setAttribute("role", "button"); del.setAttribute("aria-label", t("del"));
     el.querySelector("h4").textContent = b.title;
     el.querySelector("p").textContent = b.purpose;
     el.querySelector(".meta").textContent = t("meta", b.pages, done, total, new Date(b.updatedAt).toLocaleDateString(getLang() === "en" ? "en-US" : "zh-CN"));
     el.onclick = (e) => {
-      if (e.target.classList.contains("del")) {
-        if (confirm(t("confirmDelete", b.title))) api(`/api/notebooks/${b.id}`, { method: "DELETE" }).then(loadShelf);
-        return;
-      }
+      if (e.target.classList.contains("del")) { deleteNotebook(b); return; }
       openNotebook(b.id);
     };
     books.appendChild(el);
@@ -1465,6 +1787,7 @@ async function openNotebook(id) {
   if(nb.mode==="discovery"){location.href="discovery.html?id="+encodeURIComponent(id);return}
   if(nb.mode==="guide"){location.href="guide.html?id="+encodeURIComponent(id);return}
   pendingLasso = null;
+  applyDevice(); setSide(false); resetZoom();
   $("#roamHelp").classList.toggle("hidden", !roaming());
   $("#flashWrap").classList.toggle("hidden", !roaming() || !cfg.flashAvailable || cfg.mock);
   $("#flashText").checked = !!cfg.flashAvailable && localStorage.getItem("dyna.flashVision") === "1";
@@ -1476,17 +1799,21 @@ async function openNotebook(id) {
   $("#notebook").classList.toggle("roaming", roaming());
   $("#btnRemix").classList.toggle("hidden", !roaming());
   $("#btnClose").title = t(roaming() ? "shelfTitle" : "closeNbTitle");
-  $("#btnAsk").textContent = t(roaming() ? "join" : "ask");
+  $("#btnAsk .lbl").textContent = t(roaming() ? "join" : "ask");
   $("#btnAccept").classList.toggle("hidden", roaming());
-  $("#btnAccept").textContent = t("accept");
-  $("#btnDismiss").textContent = t(roaming() ? "drop" : "dismiss");
+  $("#btnAccept .lbl").textContent = t("accept");
+  $("#btnDismiss .lbl").textContent = t(roaming() ? "drop" : "dismiss");
+  $("#btnRemix .lbl").textContent = t("remix");
   nb.log ||= []; nb.profileNotes ||= []; nb.pages ||= [{ items: [] }];
   history.clear();
   $("#shelf").classList.add("hidden");
   $("#notebook").classList.remove("hidden");
+  document.body.dataset.page = "immersive-notebook";   // 进入沉浸态：导航壳卸下（shell.js 监听 data-page）
   $("#nbTitle").textContent = nb.title;
-  $("#openCannon").classList.toggle("hidden",roaming() || !/引力|重力|牛顿|gravit|newton/i.test(nb.title+" "+nb.purpose));
+  // 问月亮、轨道、卫星的笔记本也给出「牛顿大炮」入口：它讲的正是「一直掉却掉不到地上」（演示剧本的 moon 开场就落在这个话题上）
+  $("#openCannon").classList.toggle("hidden",roaming() || !/引力|重力|牛顿|月亮|月球|轨道|卫星|gravit|newton|moon|orbit|satellite/i.test(nb.title+" "+nb.purpose));
   if (cfg.mock) $("#nbTitle").insertAdjacentHTML("beforeend", `<span class="mock-tag">${t("mockTag")}</span>`);
+  $("#demoTag").classList.toggle("hidden", !cfg.mock);   // 标题里那枚小标签会被标题裁掉，改靠工具栏这枚「演示回放」徽标常驻
   $("#seeView").innerHTML = "";
   nb.log.filter((e) => e.who === "see").slice(-8).forEach((e) => addSee(e.text));
   renderPlan();
@@ -1503,8 +1830,11 @@ async function backToShelf() {
   clearTimeout(idleTimer);
   await saveNow();
   nb = null;
+  document.body.classList.remove("pen-down", "zoomed");
+  setSide(false); resetZoom();
   $("#notebook").classList.add("hidden");
   $("#shelf").classList.remove("hidden");
+  document.body.dataset.page = "learn";   // 回到书架态：导航壳装回
   loadShelf();
 }
 $("#btnBack").onclick = backToShelf;
@@ -1574,6 +1904,51 @@ $("#dlgProfile").addEventListener("close", async () => {
   if ($("#dlgProfile").returnValue === "save") { await api("/api/profile", { method: "POST", body: { text: $("#profileText").value } }); toast(t("profileSaved")); }
 });
 
+// ---------------- 设置：数据备份 / 恢复（只调用 /api/data/*，不碰 Key 与模型配置） ----------------
+let restoring = false;
+$("#btnBackup").onclick = async () => {
+  const state = $("#dataState");
+  state.textContent = t("backupWorking");
+  try {
+    const r = await fetch("/api/data/export");
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    const text = await r.text();
+    if (JSON.parse(text).schema !== "dynabook-backup") throw new Error("unexpected export");
+    const d = new Date(), p2 = (n) => String(n).padStart(2, "0");
+    const name = `dynabook-backup-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}.json`;
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.style.display = "none";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    const msg = t("backupDone", name, Math.max(1, Math.round(new Blob([text]).size / 1024)));
+    state.textContent = msg; toast(msg);
+  } catch (e) { state.textContent = t("backupFailed", e.message); }
+};
+$("#btnRestore").onclick = () => { if (restoring) return; $("#restoreFile").value = ""; $("#restoreFile").click(); };
+$("#restoreFile").onchange = async (e) => {
+  const file = e.target.files?.[0];
+  if (!file || restoring) return;
+  const state = $("#dataState");
+  const fail = (msg) => { state.textContent = msg; toast(msg, 5000); };
+  if (file.size > 25 * 1024 * 1024) return fail(t("restoreTooBig"));
+  state.textContent = t("restoreWorking");
+  restoring = true;
+  try {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { throw Object.assign(new Error(t("restoreBadJson")), { user: true }); }
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw Object.assign(new Error(t("restoreBadJson")), { user: true });
+    if (data.schema !== "dynabook-backup") throw Object.assign(new Error(t("restoreWrong")), { user: true });
+    const res = await fetch("/api/data/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `${res.status} ${res.statusText}`);
+    const msg = t("restoreDone", out.notebooks?.imported || 0, out.evidence?.appended || 0, out.notes?.imported || 0, out.assignments?.imported || 0, out.masteryHistory?.imported || 0, Boolean(out.profile?.imported));
+    state.textContent = msg; toast(msg, 6000);
+    await loadShelf();     // 恢复后刷新书架（档案下次打开即读到新内容）
+  } catch (err) { fail(err.user ? err.message : t("restoreFailed", err.message)); }
+  finally { restoring = false; e.target.value = ""; }
+};
+
 function fillProviderFields(id) {
   const P = cfg.providers[id];
   $("#keyLabel").textContent = t("keyLabel", P.label);
@@ -1594,26 +1969,116 @@ $("#mmRegion").onchange = () => {
   if (r !== "custom") $("#baseURL").value = MM_URLS[r];
 };
 const openSettings = async () => {
-  cfg = await api("/api/config");
+  try { cfg = await api("/api/config"); }
+  catch { return toast(t("offlineHint"), 6000); }   // 连不上服务时设置也读不到：给提示，而不是让点按没有反应
   $("#provider").value = cfg.provider;
   $("#langSel").value = cfg.lang;
   $("#effort").value = cfg.effort;
   $("#speed").value = cfg.speed || "fast";
   $("#eink").checked = EINK;
   fillProviderFields(cfg.provider);
+  renderDemoRow();
   $("#dlgSettings").showModal();
-};
+}
 $("#provider").onchange = () => fillProviderFields($("#provider").value);
 $("#btnSettings").onclick = openSettings;
 $("#keyWarnLink").onclick = (e) => { e.preventDefault(); openSettings(); };
+
+// ---------------- 演示模式 / 首启引导（第二轮阶段三） ----------------
+// 进入演示：服务端只在没有任何 Key 时允许（有 Key 返回 409）。成功后重载书架，横幅与「演示回放」徽标随之出现
+async function enterDemo() {
+  if (cfg.hasKey) { toast(t("demoHasKey"), 5000); return loadShelf(); }
+  try {
+    const r = await api("/api/demo/enter", { method: "POST" });
+    await loadShelf();
+    toast(t(r.firstTime ? "demoEnteredFirst" : "demoEntered"), 6000);
+  } catch (e) { toast(t("demoEnterFailed", e.message), 5000); }
+}
+// 退出演示：只关掉演示态；演示数据（三本引导课、示例证据）保留——账本只追加，提示里把这一点说清
+async function exitDemo(msgKey = "demoExited") {
+  try {
+    await api("/api/demo/exit", { method: "POST" });
+    await loadShelf();
+    toast(t(msgKey), 6000);
+    return true;
+  } catch (e) { toast(t("demoExitFailed", e.message), 5000); }
+}
+$("#btnExitDemo").onclick = () => exitDemo();
+$("#btnTryDemo").onclick = () => enterDemo();
+$("#btnDemoExit").onclick = () => { $("#dlgSettings").close(); exitDemo(); };
+// 设置里「演示模式」一行：开启 / 未开启；--mock 启动时锁死，不给退出
+function renderDemoRow() {
+  $("#demoState").textContent = t(cfg.mock ? (cfg.mockLocked ? "demoLocked" : "demoOn") : "demoOff");
+  $("#btnDemoExit").classList.toggle("hidden", !cfg.demoActive || !!cfg.mockLocked);
+}
+
+// 首启引导：服务端还没有 config.json（firstRun）、没有 Key、且这台浏览器没引导过 → 弹三屏；?onboard=1 强制（截图 / 「重看引导」）
+const ONBOARD_KEY = "dyna.onboarded";
+let obStep = 0;
+function maybeOnboard() {
+  const qs = new URLSearchParams(location.search), forced = qs.get("onboard") === "1";
+  if (!forced && (!cfg.firstRun || cfg.hasKey || localStorage.getItem(ONBOARD_KEY) === "1")) return;
+  if (forced) { qs.delete("onboard"); window.history.replaceState(null, "", location.pathname + qs + location.hash); }   // 只弹这一次，之后的 loadShelf 不再弹（模块里的 history 是撤销记录，所以要写 window.history）
+  if ($("#dlgOnboard").open) return;
+  renderOnboard(0);
+  $("#dlgOnboard").showModal();
+  $("#obNext").focus();
+}
+function renderOnboard(i) {
+  obStep = i;
+  $("#obNum").textContent = `${i + 1} / 3`;
+  $("#obTitle").textContent = t(`ob${i + 1}Title`);
+  const body = $("#obBody");
+  body.replaceChildren();   // 文案一律 textContent，不拼 HTML
+  const p = (key, cls) => { const el = document.createElement("p"); el.textContent = t(key); if (cls) el.className = cls; return el; };
+  body.append(p(`ob${i + 1}Lead`));
+  if (i === 0) {
+    body.append($("#obFig").content.cloneNode(true));
+    const ul = document.createElement("ul");
+    ul.className = "ob-points";
+    for (const [j, k] of ["a", "b", "c"].entries()) {
+      const li = document.createElement("li");
+      const n = document.createElement("span"); n.className = "n"; n.textContent = t(`obNum${j + 1}`);
+      const box = document.createElement("div");
+      const strong = document.createElement("strong"); strong.textContent = t(`ob1${k}T`);
+      const span = document.createElement("span"); span.textContent = t(`ob1${k}D`);
+      box.append(strong, span); li.append(n, box); ul.append(li);
+    }
+    body.append(ul);
+    applyI18n(body);
+  } else body.append(p(`ob${i + 1}Note`, "ob-note"));
+  $("#obBack").classList.toggle("hidden", i === 0);
+  const altKey = ["", "ob2ToKey", "ob3Skip"][i];
+  $("#obAlt").classList.toggle("hidden", !altKey);
+  $("#obAlt").textContent = altKey ? t(altKey) : "";
+  $("#obNext").textContent = t(["obNext", "ob2Demo", "ob3Go"][i]);
+}
+$("#obBack").onclick = () => renderOnboard(Math.max(0, obStep - 1));
+$("#obNext").onclick = () => {
+  if (obStep === 0) return renderOnboard(1);
+  if (obStep === 1) { $("#dlgOnboard").returnValue = "demo"; return $("#dlgOnboard").close(); }   // 进入演示
+  $("#dlgOnboard").close();   // 去设置填 Key
+  openSettings();
+};
+$("#obAlt").onclick = () => {
+  if (obStep === 1) return renderOnboard(2);   // 想先填 Key
+  $("#dlgOnboard").close();                    // 先不用，直接开始
+};
+$("#obSkip").onclick = () => $("#dlgOnboard").close();
+$("#dlgOnboard").addEventListener("close", () => {
+  try { localStorage.setItem(ONBOARD_KEY, "1"); } catch {}   // 任何离开方式（含 Esc）都算引导过
+  if ($("#dlgOnboard").returnValue === "demo") enterDemo();
+});
 $("#dlgSettings").addEventListener("close", async () => {
   if ($("#dlgSettings").returnValue !== "save") return;
   setEink($("#eink").checked);
   const provider = $("#provider").value;
-  await api("/api/config", { method: "POST", body: {
+  const saved = await api("/api/config", { method: "POST", body: {
     lang: $("#langSel").value, provider, apiKey: $("#apiKey").value, model: $("#modelName").value.trim(), effort: $("#effort").value, speed: $("#speed").value,
     ...(provider === "minimax" ? { baseURL: $("#baseURL").value.trim() } : {}),
   } });
+  // 配好 Key 就退出演示态：服务端接下来按 Key 走真实模型（--mock 启动时演示态锁死，不退）
+  if (saved.hasKey && cfg.demoActive && !cfg.mockLocked) return exitDemo("switchedToReal");
   loadShelf();
   toast(t("settingsSaved"));
 });
@@ -1639,6 +2104,7 @@ $("#btnLang").onclick = async () => {
   loadShelf();
 };
 
+applyDevice();
 loadShelf();
 
 // ---------------- 开发测试接口（地址带 ?dev=1 才开启）：用脚本模拟手写、手绘、圈问 ----------------

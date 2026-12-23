@@ -20,7 +20,7 @@ cross_links:
     relation: applies
     rationale: 用搅拌、静置和密度思想实验的证据区分“分散”与“溶解”。
 sources:
-  - 人教版化学九年级下册 第九单元 溶液
+  - 人教版化学九年级下册 第九单元 课题1 溶液的形成（溶液与乳浊液的区别；乳浊液静置分层）
   - 化学剧本 · Solubility · 溶解与分层
 rubric:
   - level: explain

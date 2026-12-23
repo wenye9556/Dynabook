@@ -16,6 +16,8 @@ cross_links:
     rationale: 把两颗星简化为有质量的点，只保留质量与中心间距。
 sources:
   - 人教版物理必修第二册 第七章 万有引力与宇宙航行
+  - 人教版物理必修第一册 第一章 运动的描述（质点 参考系和坐标系）
+  - "NIST CODATA 2018：G = 6.67430(15)×10⁻¹¹ N·m²·kg⁻²（physics.nist.gov/cgi-bin/cuu/Value?bg）"
   - 牛顿引力定律 · 质点模型
 rubric:
   - level: explain

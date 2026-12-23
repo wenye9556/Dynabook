@@ -16,7 +16,9 @@ cross_links:
     relation: exemplifies
     rationale: 用粒子模型解释宏观上看不见的盐去了哪里。
 sources:
-  - 人教版化学九年级下册 第九单元 溶液
+  - 人教版化学九年级下册 第九单元 课题1 溶液的形成（溶液是均一、稳定的混合物）
+  - IUPAC Gold Book · solution（单相体系；DOI 10.1351/goldbook.S05746）
+  - PubChem CID 5234（氯化钠）：25 °C 溶解度 36.0 g/100 g 水
   - 化学剧本 · Solubility · 溶解与分层
 rubric:
   - level: explain

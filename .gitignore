@@ -5,3 +5,8 @@ data/
 vault/_staging/proposals.json
 .claude/settings.local.json
 *.tmp
+# 本地临时文件与 QA 截图产物（docs/qa 里的最终复核截图除外）
+tmp/
+node_modules/.cache/
+# 误生成的目录：某次脚本把未展开的环境变量当成了相对路径（docs/改进建议.md P2#24）
+/%SystemDrive%/

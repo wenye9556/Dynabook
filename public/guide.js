@@ -1,11 +1,21 @@
 import {guides,courseFor} from "./guide-data.js";
 import {sketch} from "./guide-art.js";
+import {hasArt,artEnabled,mountArt} from "./rome/art-render.js";
+import {showGoneNote} from "./nb-gone.js";
+
+// 墨水屏模式：本机设置（dyna.eink）或地址 ?eink=1 时挂到 body（样式见 guide.css 的 body.eink）
+if(localStorage.getItem("dyna.eink")==="1"||new URLSearchParams(location.search).get("eink")==="1")document.body.classList.add("eink");
 
 const $=id=>document.getElementById(id);
 const id=new URLSearchParams(location.search).get("id");
 const endpoint="/api/notebooks/"+encodeURIComponent(id);
-const nb=await fetch(endpoint).then(res=>res.json());
-if(nb.mode!=="guide"||!guides[nb.guide]){location.replace("/");throw Error("Missing notebook")}
+let nb=null;
+try{nb=await fetch(endpoint).then(res=>res.json())}catch{}
+if(!nb||nb.mode!=="guide"||!guides[nb.guide]){
+  // 笔记本不在了（被删除 / 链接过期）或连不上服务：说清楚再走（见 nb-gone.js）
+  if(showGoneNote(nb))setTimeout(()=>location.replace("/"),1800);
+  await new Promise(()=>{});   // 服务在、笔记本没了：页面即将跳转；连不上服务：停在提示页。后面的初始化都不再执行
+}
 const en=nb.lang==="en";
 const tr=(zh,eng)=>en?eng:zh;
 const mode=new URLSearchParams(location.search).get("view");
@@ -29,7 +39,7 @@ const guide=courseFor(nb.guide,nb.lang),end=guide.steps.length;
 const journey=nb.journey||{page:0,record:[],chat:[],answer:"",done:false};
 const j=journey;
 const pageNames=[...guide.steps.map(s=>s.title),tr("回顾","Review")];
-let writing=false,active=null,timer,queue=Promise.resolve(),busy=false;
+let writing=false,active=null,timer,queue=Promise.resolve(),busy=false,artHandle=null;
 const record=()=>j.record[j.page]??={selection:0,visited:[0],attempts:[]};
 const page=()=>nb.pages[j.page]??={items:[]};
 function add(parent,tag,text){
@@ -72,14 +82,23 @@ function answer(i){
 function draw(animate){
   clearInterval(timer);
   const step=guide.steps[j.page],r=record();
+  // 历史课图片步骤：有矢量数据且未用 ?romeart=0 回退时走矢量（落笔动画），否则保持旧 PNG 逻辑
+  const key=step.images?.[r.selection];
+  const vector=!!key&&hasArt(key)&&artEnabled();
+  if(!vector&&artHandle){artHandle.cancel();artHandle=null;$("art").replaceChildren();}
   $("drawing").hidden=!!step.images;
-  $("image").hidden=!step.images;
-  $("play").hidden=!!step.images;
-  if(step.images){
-    const key=step.images[r.selection];
+  $("image").hidden=!step.images||vector;
+  $("art").hidden=!vector;
+  $("play").hidden=!!step.images&&!vector;
+  // 历史课的分镜是教学示意（图内台词为拟写），不是原始史料：图下标注如实说明（内容审计 2026-12-23）
+  const artNote=tr(" · 教学示意（台词为拟写）"," · illustration (words imagined)");
+  if(step.images&&vector){
+    artHandle=mountArt($("art"),key,{animate});
+    $("source").textContent=tr("罗马共和国微课　/　","Rome   /   ")+key+(tr(" · 矢量手绘"," · vector sketch"))+artNote;
+  }else if(step.images){
     $("image").src="rome/"+key+".png";
     $("image").alt=step.observations?.[r.selection]||step.title;
-    $("source").textContent=tr("罗马共和国微课　/　","Rome   /   ")+key;
+    $("source").textContent=tr("罗马共和国微课　/　","Rome   /   ")+key+artNote;
   }else{
     $("source").textContent=guide.source;
     const paint=sketch($("drawing"),step.visual,j.page,r.selection,en);
@@ -180,7 +199,11 @@ function render(animate=true){
   for(const item of j.chat.filter(m=>m.step===i)){
     const box=item.finish?$("response"):$("messages");
     if(!item.finish)add(box,"p",tr("我　","Me   ·   ")+item.question).className="learner";
-    add(box,"p",item.text);add(box,"small",item.model+" · "+item.sources.join(" / "));
+    add(box,"p",item.text);
+    // 历史课回答下列出的「来源」是教学分镜编号，不是史料——如实标注，不让学生把它当成原始证据（内容审计 2026-12-23）
+    const refs=(item.sources||[]).join(" / ");
+    const sources=nb.guide==="history"?tr("教学分镜 ","Illustrations ")+refs+tr("（示意，非史料）"," (illustration, not a primary source)"):refs;
+    add(box,"small",item.model+(sources?" · "+sources:""));
   }
 }
 $("reflection").oninput=e=>{j.answer=e.target.value;$("next").disabled=!j.answer.trim();save()};

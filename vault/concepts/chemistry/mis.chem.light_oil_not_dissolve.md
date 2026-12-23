@@ -16,6 +16,7 @@ targets:
 cross_links: []
 sources:
   - 化学引导课 · 第 3 步错选项分析
+  - 人教版化学九年级下册 第九单元 课题1 溶液的形成（油与水形成乳浊液，静置后分层）
   - 化学剧本 · Solubility · 溶解与分层
 rubric:
   - level: repair

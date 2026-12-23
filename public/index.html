@@ -2,26 +2,49 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#ece8de">
 <title>Dynabook</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="shell.css">
 </head>
-<body>
+<body data-page="learn">
 
 <!-- 书架 / Shelf -->
 <section id="shelf" class="view">
   <header class="shelf-head">
     <h1>Dynabook</h1>
     <p class="sub" data-i18n="subtitle"></p>
+    <!-- 「学习地图」「使用帮助」已进左侧导航壳（shell.js），这里不再重复 -->
     <div class="shelf-actions">
-      <a class="btn shelf-map-link" href="map.html" data-i18n="learningMap">学习地图</a>
       <button id="btnLang" class="btn" data-i18n="langToggle"></button>
-      <button id="btnProfile" class="btn" data-i18n="aboutMe"></button>
-      <button id="btnSettings" class="btn" data-i18n="settings"></button>
+      <button id="btnProfile" class="btn" type="button" data-i18n-title="aboutMe"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8Z"/><path d="M4.5 20C5.5 16.5 8.5 15 12 15C15.5 15 18.5 16.5 19.5 20"/></svg><span data-i18n="aboutMe"></span></button>
+      <button id="btnSettings" class="btn" type="button" data-i18n-title="settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5H20M4 12H20M4 17.5H20M9 4.5V8.5M15 10V14M8 15.5V19.5"/></svg><span data-i18n="settings"></span></button>
+      <!-- 整理：电脑 / 平板常开、内容内联在一行里；手机收成「整理」弹出菜单（点外部或 Esc 关闭，见 app.js） -->
+      <details class="shelf-more" id="shelfMore" open>
+        <summary class="btn" id="shelfMoreBtn"><span data-i18n="organize"></span><svg class="caret" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8L9.5 4.5"/></svg></summary>
+        <div class="shelf-menu">
+          <button id="btnTrash" class="btn" type="button"><span data-i18n="trash"></span><span id="trashCount"></span></button>
+          <label class="sort-wrap"><span data-i18n="sortLabel"></span>
+            <select id="sortSel">
+              <option value="updated" data-i18n="sortUpdated"></option>
+              <option value="created" data-i18n="sortCreated"></option>
+              <option value="title" data-i18n="sortTitle"></option>
+            </select>
+          </label>
+        </div>
+      </details>
     </div>
   </header>
-  <div id="mockWarn" class="warn mock hidden" data-i18n="mockWarn"></div>
-  <div id="keyWarn" class="warn hidden"><span data-i18n="keyWarn"></span> <a href="#" id="keyWarnLink" data-i18n="goSettings"></a></div>
+  <!-- 演示横幅：--mock 启动时文案是 mockWarn（锁死、不给退出），运行时演示态是 demoWarn + 「退出演示」 -->
+  <!-- 演示横幅：电脑 / 平板用完整说明；手机（≤768）换成一句短的（.only-narrow），把首屏让给笔记本 -->
+  <div id="mockWarn" class="warn mock hidden"><span id="mockWarnText" class="only-wide" data-i18n="demoWarn"></span><span id="mockWarnShort" class="only-narrow" data-i18n="demoWarnShort"></span> <button id="btnExitDemo" class="btn" type="button" data-i18n="exitDemo"></button></div>
+  <div id="keyWarn" class="warn hidden"><span data-i18n="keyWarn"></span> <a href="#" id="keyWarnLink" data-i18n="goSettings"></a> <button id="btnTryDemo" class="btn primary" type="button" data-i18n="tryDemo"></button></div>
+  <!-- 服务没启动（装成应用后直接打开）时：书架骨架来自本机缓存，这里说明为什么没有笔记本 -->
+  <div id="offlineWarn" class="warn hidden" data-i18n="offlineHint" role="alert"></div>
   <nav class="lessons" aria-label="Dynabook">
     <a href="studio.html"><b>✦</b><span data-i18n="studio"></span> ↗</a>
     <a href="lab.html#gravity"><b>01</b><span data-i18n="labGravity"></span> ↗</a>
@@ -42,36 +65,40 @@
 
 <!-- 笔记本 / Notebook -->
 <section id="notebook" class="view hidden">
-  <div class="toolbar">
-    <button id="btnBack" class="tb" data-i18n="shelf" data-i18n-title="shelfTitle"></button>
+  <div class="toolbar" id="toolbar" role="toolbar">
+    <button id="btnBack" class="tb" data-i18n-title="shelfTitle"><span class="ic" aria-hidden="true">‹</span><span class="lbl" data-i18n="shelf"></span></button>
     <span id="nbTitle" class="nb-title"></span>
-    <a class="tb hidden" id="openCannon" href="lab.html#gravity" target="_blank" rel="noopener" data-i18n="labGravity"></a>
+    <span id="demoTag" class="mock-tag demo-tag hidden" data-i18n="demoTag"></span>
+    <a class="tb hidden" id="openCannon" href="lab.html#gravity" target="_blank" rel="noopener"><span class="ic" aria-hidden="true">↗</span><span class="lbl" data-i18n="labGravity"></span></a>
     <span class="sep"></span>
-    <button data-tool="pen" class="tb tool active" data-i18n="pen" data-i18n-title="penTitle"></button>
-    <button data-tool="eraser" class="tb tool" data-i18n="eraser" data-i18n-title="eraserTitle"></button>
-    <button data-tool="lasso" class="tb tool" data-i18n="lasso" data-i18n-title="lassoTitle"></button>
+    <button data-tool="pen" class="tb tool active" data-i18n-title="penTitle"><span class="ic" aria-hidden="true">✒</span><span class="lbl" data-i18n="pen"></span></button>
+    <button data-tool="eraser" class="tb tool" data-i18n-title="eraserTitle"><span class="ic" aria-hidden="true">⌫</span><span class="lbl" data-i18n="eraser"></span></button>
+    <button data-tool="lasso" class="tb tool" data-i18n-title="lassoTitle"><span class="ic" aria-hidden="true">◌</span><span class="lbl" data-i18n="lasso"></span></button>
     <button id="btnUndo" class="tb" data-i18n-title="undoTitle">↶</button>
     <button id="btnRedo" class="tb" data-i18n-title="redoTitle">↷</button>
     <span class="sep"></span>
-    <button id="btnAsk" class="tb primary" data-i18n="ask" data-i18n-title="askTitle"></button>
-    <label id="flashWrap" class="tb toggle hidden" data-i18n-title="flashHint"><input id="flashText" type="checkbox"> <span data-i18n="flashLabel"></span></label>
-    <label class="tb toggle" data-i18n-title="autoReplyTitle"><input type="checkbox" id="autoReply" checked> <span data-i18n="autoReply"></span></label>
+    <button id="btnAsk" class="tb primary" data-i18n-title="askTitle"><span class="ic" aria-hidden="true">✎</span><span class="lbl" data-i18n="ask"></span></button>
+    <label id="flashWrap" class="tb toggle hidden" data-i18n-title="flashHint"><input id="flashText" type="checkbox"> <span class="lbl" data-i18n="flashLabel"></span></label>
+    <label id="autoReplyWrap" class="tb toggle" data-i18n-title="autoReplyTitle"><input type="checkbox" id="autoReply" checked> <span class="lbl" data-i18n="autoReply"></span></label>
     <span id="ghostBar" class="ghost-bar hidden">
-      <button id="btnAccept" class="tb ok" data-i18n="accept"></button>
-      <button id="btnRemix" class="tb hidden" data-i18n="remix"></button>
-      <button id="btnDismiss" class="tb" data-i18n="dismiss"></button>
+      <button id="btnAccept" class="tb ok"><span class="ic" aria-hidden="true">✓</span><span class="lbl" data-i18n="accept"></span></button>
+      <button id="btnRemix" class="tb hidden"><span class="ic" aria-hidden="true">↻</span><span class="lbl" data-i18n="remix"></span></button>
+      <button id="btnDismiss" class="tb"><span class="ic" aria-hidden="true">✗</span><span class="lbl" data-i18n="dismiss"></span></button>
     </span>
     <span class="grow"></span>
-    <button id="btnPrev" class="tb">‹</button>
+    <button id="btnPrev" class="tb" aria-label="‹">‹</button>
     <span id="pageNo" class="page-no">1 / 1</span>
-    <button id="btnNext" class="tb">›</button>
-    <button id="btnAddPage" class="tb" data-i18n="addPage" data-i18n-title="addPageTitle"></button>
+    <button id="btnNext" class="tb" aria-label="›">›</button>
+    <button id="btnAddPage" class="tb" data-i18n-title="addPageTitle"><span class="ic" aria-hidden="true">＋</span><span class="lbl" data-i18n="addPage"></span></button>
     <span class="sep"></span>
-    <button id="btnClose" class="tb" data-i18n="closeNb" data-i18n-title="closeNbTitle"></button>
+    <button id="btnClose" class="tb" data-i18n-title="closeNbTitle"><span class="ic" aria-hidden="true">⏹</span><span class="lbl" data-i18n="closeNb"></span></button>
+    <button id="btnHand" class="tb hand-btn" data-i18n-title="handTitle" aria-label="switch side"><span class="ic" aria-hidden="true">⇄</span></button>
   </div>
   <div class="nb-body">
-    <div id="stage" class="stage"><canvas id="paper"></canvas></div>
-    <aside class="side">
+    <div id="stage" class="stage"><canvas id="paper" aria-label="notebook page"></canvas></div>
+    <div id="sideMask" class="side-mask hidden" aria-hidden="true"></div>
+    <aside class="side" id="side" aria-label="notebook panel">
+      <button id="btnSideClose" class="tb side-close" data-i18n-title="close" aria-label="close"><span aria-hidden="true">✕</span></button>
       <section id="roamHelp" class="hidden">
         <h3 data-i18n="roam"></h3>
         <p data-i18n="roamHelp"></p>
@@ -93,6 +120,12 @@
       <div id="status" class="status"></div>
     </aside>
   </div>
+  <div class="stage-ctl" id="stageCtl" role="group" aria-label="zoom">
+    <button id="btnZoomOut" class="tb" data-i18n-title="zoomOutTitle" aria-label="zoom out">−</button>
+    <button id="btnZoomReset" class="tb" data-i18n-title="zoomResetTitle">100%</button>
+    <button id="btnZoomIn" class="tb" data-i18n-title="zoomInTitle" aria-label="zoom in">＋</button>
+  </div>
+  <button id="btnSide" class="side-fab" type="button" aria-controls="side" aria-expanded="false"><span class="ic" aria-hidden="true">☰</span> <span data-i18n="sideFab"></span></button>
 </section>
 
 <!-- 新建笔记本 / New notebook -->
@@ -132,6 +165,20 @@
       <button value="save" class="btn primary" data-i18n="save"></button>
     </div>
   </form>
+</dialog>
+
+<!-- 最近删除 / Recently deleted -->
+<dialog id="dlgTrash">
+  <div class="dlg wide">
+    <h2 data-i18n="trash"></h2>
+    <p class="muted" data-i18n="trashDesc"></p>
+    <ul id="trashList" class="trash-list"></ul>
+    <p id="trashEmpty" class="muted hidden" data-i18n="trashEmpty"></p>
+    <div class="dlg-actions">
+      <button id="btnTrashClear" type="button" class="btn" data-i18n="clearTrash"></button>
+      <button id="btnTrashClose" type="button" class="btn primary" data-i18n="close"></button>
+    </div>
+  </div>
 </dialog>
 
 <!-- 设置 / Settings -->
@@ -175,6 +222,20 @@
         <option value="high" data-i18n="effHigh"></option>
       </select>
     </label>
+    <section class="dlg-data" aria-labelledby="demoHead">
+      <h3 id="demoHead" data-i18n="demoHead"></h3>
+      <div class="dlg-data-row"><p id="demoState" class="muted" role="status"></p><button id="btnDemoExit" type="button" class="btn hidden" data-i18n="exitDemo"></button></div>
+    </section>
+    <section class="dlg-data" aria-labelledby="dataHead">
+      <h3 id="dataHead" data-i18n="dataHead"></h3>
+      <p class="muted" data-i18n="backupDesc"></p>
+      <div class="dlg-data-row">
+        <button id="btnBackup" type="button" class="btn" data-i18n="backupBtn"></button>
+        <button id="btnRestore" type="button" class="btn" data-i18n="restoreBtn"></button>
+        <input id="restoreFile" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p id="dataState" class="muted" role="status" aria-live="polite"></p>
+    </section>
     <div class="dlg-actions">
       <button value="cancel" class="btn" data-i18n="cancel"></button>
       <button value="save" class="btn primary" data-i18n="save"></button>
@@ -182,8 +243,41 @@
   </form>
 </dialog>
 
+<!-- 首启引导 / Onboarding：服务端还没有 config.json（firstRun）、没有 Key、且这台浏览器没引导过时弹出；?onboard=1 强制弹出（截图 / 重看引导） -->
+<dialog id="dlgOnboard" aria-labelledby="obTitle">
+  <div class="ob-card">
+    <div class="ob-top">
+      <span class="ob-brand">Dynabook</span>
+      <span id="obNum" class="ob-num"></span>
+      <button id="obSkip" type="button" class="ob-skip" data-i18n="obSkip"></button>
+    </div>
+    <h2 id="obTitle"></h2>
+    <div id="obBody" class="ob-body"></div>
+    <div class="ob-actions">
+      <button id="obBack" type="button" class="btn hidden" data-i18n="obBack"></button>
+      <button id="obAlt" type="button" class="btn hidden"></button>
+      <button id="obNext" type="button" class="btn primary"></button>
+    </div>
+  </div>
+</dialog>
+<!-- 第一屏的小示意：同一张纸上，红色是学习者写的，灰色虚线和黑线是同桌接着画的（颜色全部来自 tokens） -->
+<template id="obFig">
+  <svg class="ob-fig" viewBox="0 0 560 132" aria-hidden="true">
+    <rect class="ob-fig-paper" x="1" y="1" width="558" height="130" rx="6"/>
+    <path class="ob-fig-rule" d="M24 50H536M24 88H536M24 126H536"/>
+    <path class="ob-fig-user" d="M48 104 Q 100 56 152 102"/>
+    <path class="ob-fig-ghost" d="M152 102 Q 204 140 256 100"/>
+    <circle class="ob-fig-ai" cx="318" cy="96" r="22"/>
+    <path class="ob-fig-ai" d="M340 96 L410 96 M398 88 L410 96 L398 104"/>
+    <text class="ob-fig-label" x="48" y="44" data-i18n="obFigYou"></text>
+    <text class="ob-fig-label" x="296" y="44" data-i18n="obFigAi"></text>
+  </svg>
+</template>
+
 <div id="toast" class="toast hidden"></div>
 <svg id="pathSampler" width="0" height="0" style="position:absolute"><path id="samplerPath"/></svg>
 <script type="module" src="app.js"></script>
+<!-- 应用壳：只读 <body data-page>（learn ↔ immersive-notebook 由 app.js 切换）与 <html lang>，自动装 / 卸壳 -->
+<script type="module" src="shell.js"></script>
 </body>
 </html>

@@ -1,0 +1,176 @@
+@import url("tokens.css");
+/* 应用壳（docs/改造计划-2.md 阶段二 T2.1）：全站统一的导航外壳。纸与墨、克制：无阴影、无渐变、无大圆角卡片；
+   颜色一律 var(--…)，字面值只在 tokens.css。三种形态（断点沿用各页写法）：
+     电脑 / 平板 ≥769：左侧竖条导航，展开 200px / 收起 72px；
+     手机 ≤768：底部 tab 栏（56px + 安全区），上方可叠加演示徽标与安装入口两条 28px 的细带；
+     沉浸态（body[data-page^="immersive-"]）：壳被 shell.js 移除，这里的让位也归零。 */
+
+/* ── 宽度与让位（--shell-w 由这里统一定义，各页的 fixed / sticky 元素按它修正偏移）──
+   手机与沉浸态下 --shell-w 恒为 0，页面里的居中计算（toast 等）不必再分支。 */
+:root { --shell-w: 0px; --shell-tab-h: 56px; --shell-demo-h: 0px; --shell-install-h: 0px; }
+@media (min-width: 769px) {
+  :root { --shell-w: 72px; }
+  :root[data-shell-open="1"] { --shell-w: 200px; }
+  body { padding-inline-start: var(--shell-w); }
+}
+/* 电脑默认展开：shell.js 跑之前就按视口给出正确宽度，首屏不跳；手动收起后以 [data-shell-open="0"] 为准 */
+@media (min-width: 1280px) { :root:not([data-shell-open="0"]) { --shell-w: 200px; } }
+@media (max-width: 768px) {
+  :root[data-shell-demo="1"] { --shell-demo-h: 28px; }
+  :root[data-shell-install="1"] { --shell-install-h: 28px; }   /* 安装入口细带（阶段四 T4.2）；与演示细带同时出现时高度相加 */
+  body { padding-bottom: calc(var(--shell-tab-h) + var(--shell-demo-h) + var(--shell-install-h) + env(safe-area-inset-bottom)); }
+}
+body[data-page^="immersive-"] { --shell-w: 0px; padding-inline-start: 0; padding-bottom: 0; }
+
+/* ── 壳本体：竖条（电脑 / 平板）── */
+.shell {
+  position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 10;   /* 低于所有抽屉 / 遮罩 / 浮层（它们 ≥20） */
+  inline-size: var(--shell-w); display: flex; flex-direction: column;
+  background: var(--shell-bg); border-inline-end: 1px solid var(--line);
+  color: var(--ink-soft); font-family: var(--font-sans); font-size: 14px; line-height: 1.3;
+}
+.shell *, .shell *::before, .shell *::after { box-sizing: border-box; }
+.shell a { text-decoration: none; }
+
+/* 品牌：手写体的 D 印记（沿用各页原来的 .brand-mark 语言）+ 展开态的 Dynabook 字样 */
+.shell-brand { order: 0; flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; block-size: 60px; padding-inline: 8px; color: var(--ink); }
+.shell-mark {
+  inline-size: 34px; block-size: 34px; flex: none; display: grid; place-items: center;
+  border: 1.6px solid var(--ink); border-radius: 10px 12px 9px 13px; background: var(--paper-2);
+  font: 700 21px/1 var(--font-hand); transform: rotate(-4deg);
+}
+.shell-name { display: none; font: 700 19px/1 var(--font-hand); letter-spacing: .3px; white-space: nowrap; }
+body[data-page="learn"] .shell-brand .shell-name { display: none; }   /* 书架页的大标题就是 Dynabook 字样，旁边不再重复一遍 */
+
+/* 入口：图标 + 文字。收起态 = 图标在上、短字在下（竖排） */
+.shell-nav { order: 10; display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; }
+.shell-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-block-size: 54px; padding: 6px 2px; border-radius: 14px;
+  color: var(--ink-soft); font-size: 11.5px; line-height: 1; white-space: nowrap;
+  transition: background-color .15s, color .15s;
+}
+.shell-item svg { inline-size: 22px; block-size: 22px; flex: none; }
+.shell-item:hover { background: var(--paper-3); color: var(--ink); }            /* hover / focus = paper-3 胶囊 */
+.shell-item[aria-current="page"] { background: var(--ink); color: var(--paper); } /* 选中 = 墨色实心胶囊 */
+.shell-item[aria-current="page"]:hover { background: var(--ink-hover); color: var(--paper); }
+.shell-brand:focus-visible, .shell-item:focus-visible, .shell-fold:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 5px var(--focus-ring-strong);
+}
+
+/* 底部：挂载点（D 流放「安装到桌面」按钮）→ 演示徽标 → 折叠按钮 */
+.shell-foot { order: 100; margin-block-start: auto; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; }
+.shell-slot { display: flex; flex-direction: column; gap: 6px; }
+.shell-slot:empty { display: none; }
+.shell-fold {
+  display: inline-flex; align-items: center; justify-content: center; inline-size: 100%; min-block-size: 44px;   /* 触控 ≥44px */
+  border: 0; border-radius: 12px; background: none; color: var(--ink-soft); cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+.shell-fold svg { inline-size: 20px; block-size: 20px; }
+.shell-fold:hover { background: var(--paper-3); color: var(--ink); }
+
+/* ── 安装引导（阶段四 T4.2）：只在浏览器派发 beforeinstallprompt 时由 shell.js 渲染 ──
+   电脑 / 平板在底部挂载点里（收起态竖排：主按钮在上、「以后再说」✕ 在下；展开态横排成一长条）；手机是贴在 tab 栏上方的细带；
+   help.html「装到桌面」一节里是独立的一枚（is-inline）。主按钮与 ✕ 的可点面积都 ≥44px。 */
+.shell-install { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 2px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper-2); }
+.shell-install-btn, .shell-install-x { border: 0; background: none; cursor: pointer; font-family: inherit; transition: background-color .15s, color .15s; }
+.shell-install-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-block-size: 44px; min-inline-size: 44px; padding: 6px 4px; border-radius: 10px;   /* 触控 ≥44px */
+  color: var(--ink); font-size: 11.5px; line-height: 1; white-space: nowrap;
+}
+.shell-install-btn svg { inline-size: 20px; block-size: 20px; flex: none; }
+.shell-install-txt { display: none; }   /* 全称只在横排形态显示；竖排时用短字「安装 / Install」 */
+.shell-install-x { align-self: center; display: inline-flex; align-items: center; justify-content: center; inline-size: 44px; min-block-size: 44px; border-radius: 10px; color: var(--ink-soft); }
+.shell-install-x svg { inline-size: 16px; block-size: 16px; }
+.shell-install-btn:hover, .shell-install-x:hover { background: var(--paper-3); color: var(--ink); }
+.shell-install-btn:focus-visible, .shell-install-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 5px var(--focus-ring-strong); }
+.shell-install.is-strip { display: none; }   /* 手机细带：只在 ≤768 出现（规则在下面的手机块里） */
+
+/* 演示徽标：固定文案「演示回放 / Demo replay」，paper-3 底、amber 字；收起态竖排（注意：竖排元素自己的逻辑属性轴会转，
+   所以这里的外边距 / 宽高一律用物理属性；flex 主轴上的 auto 外边距按容器的纵轴吸收剩余空间，把它推到底部） */
+.shell-demo {
+  order: 90; margin-top: auto; display: inline-flex; align-items: center; justify-content: center; align-self: center;
+  min-width: 30px; padding: 10px 0; border-radius: 999px; background: var(--paper-3); color: var(--amber);
+  font-size: 11.5px; line-height: 1.1; letter-spacing: 1px; white-space: nowrap;
+  writing-mode: vertical-rl; text-orientation: mixed;
+}
+.shell-demo ~ .shell-foot { margin-block-start: 0; }   /* 有徽标时它贴底，折叠按钮紧随其后 */
+
+/* 展开态（电脑默认；平板手动展开时同样式）：图标 + 文字横排的胶囊，品牌带字样，折叠按钮靠右 */
+@media (min-width: 769px) {
+  :root[data-shell-open="1"] .shell-brand { justify-content: flex-start; padding-inline: 14px; }
+  :root[data-shell-open="1"] .shell-name { display: inline; }
+  :root[data-shell-open="1"] .shell-nav { padding: 8px 10px; }
+  :root[data-shell-open="1"] .shell-item { flex-direction: row; justify-content: flex-start; gap: 12px; min-block-size: 44px; padding: 0 14px; border-radius: 999px; font-size: 14px; }
+  :root[data-shell-open="1"] .shell-fold { justify-content: flex-end; padding-inline-end: 16px; }
+  :root[data-shell-open="1"] .shell-demo { align-self: stretch; justify-content: flex-start; min-width: 0; min-block-size: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; letter-spacing: 0; writing-mode: horizontal-tb; }
+  /* 安装入口：横排成一长条——主按钮（图标 + 全称）占满，✕ 靠右 */
+  :root[data-shell-open="1"] .shell-install { flex-direction: row; }
+  :root[data-shell-open="1"] .shell-install-btn { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 0 10px; font-size: 13px; }
+  :root[data-shell-open="1"] .shell-install-txt { display: inline; }
+  :root[data-shell-open="1"] .shell-install-txt-s { display: none; }
+  :root[data-shell-open="1"] .shell-install-x { margin-inline-start: auto; }
+}
+
+/* ── 手机（≤768）：底部 tab 栏 ── */
+@media (max-width: 768px) {
+  .shell {
+    inset-block-start: auto; inset-inline: 0; inline-size: auto;
+    block-size: calc(var(--shell-tab-h) + var(--shell-demo-h) + var(--shell-install-h) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-inline-end: 0; border-block-start: 1px solid var(--line);
+  }
+  .shell-brand, .shell-foot { display: none; }
+  .shell-nav { flex-direction: row; gap: 0; padding: 4px 4px 0; }
+  .shell-item { flex: 1 1 0; min-block-size: 48px; min-inline-size: 44px; gap: 3px; border-radius: 12px; font-size: 11px; }   /* 文字 ≥11px，触控 ≥44×44 */
+  /* 演示徽标：贴在 tab 栏上方的一条细带（--paper-3 底、--amber 字） */
+  .shell-demo { order: 0; margin: 0; align-self: stretch; justify-content: center; height: var(--shell-demo-h); min-width: 0; padding: 0 8px; border-radius: 0; border-block-end: 1px solid var(--line); letter-spacing: 0; writing-mode: horizontal-tb; }
+  /* 安装入口：贴在 tab 栏上方的一条细带（演示细带之下），同样的语言——paper-3 底、ink-soft 字、高 28px */
+  .shell-install.is-slot { display: none; }
+  .shell-install.is-strip {
+    order: 0; display: flex; flex-direction: row; align-items: stretch; block-size: var(--shell-install-h); padding: 0;
+    border: 0; border-block-end: 1px solid var(--line); border-radius: 0; background: var(--paper-3); color: var(--ink-soft);
+  }
+  .shell-install.is-strip .shell-install-btn { flex-direction: row; gap: 6px; min-block-size: 0; padding: 0 8px; border-radius: 0; font-size: 12px; }
+  .shell-install.is-strip .shell-install-txt { display: inline; }
+  .shell-install.is-strip .shell-install-txt-s { display: none; }
+  .shell-install.is-strip .shell-install-btn svg { inline-size: 14px; block-size: 14px; }
+  .shell-install.is-strip .shell-install-x { align-self: stretch; inline-size: 40px; min-block-size: 0; margin-inline-start: auto; border-inline-start: 1px solid var(--line); border-radius: 0; }
+  /* 细带视觉高 28px（按钮本身 27px + 1px 底边线）；可点区域向上延伸 17px，凑够 44px 的触控高度（上方是页面的让位区，或不可点的演示细带） */
+  .shell-install.is-strip .shell-install-btn, .shell-install.is-strip .shell-install-x { position: relative; }
+  .shell-install.is-strip .shell-install-btn::before, .shell-install.is-strip .shell-install-x::before { content: ""; position: absolute; inset: -17px 0 0; }
+}
+
+/* help.html「装到桌面」一节里的那一枚：任何宽度都是横排一行、显示全称、没有 ✕（写在最后：优先级要压过上面的展开态与手机规则） */
+.shell-install.is-inline { display: inline-flex; flex-direction: row; margin-block-start: 14px; }
+.shell-install.is-inline .shell-install-btn { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 0 14px; font-size: 14px; }
+.shell-install.is-inline .shell-install-txt { display: inline; }
+.shell-install.is-inline .shell-install-txt-s { display: none; }
+
+/* ── 墨水屏（?eink=1 或设置里开启）：纯白底、纯黑线与字、选中黑底白字、无过渡、无阴影 ── */
+body.eink { --shell-bg: var(--white); }
+body.eink .shell, body.eink .shell-demo { border-color: var(--black); }
+body.eink .shell-demo { background: var(--white); color: var(--black); }
+body.eink .shell, body.eink .shell *, body.eink .shell *::before, body.eink .shell *::after { box-shadow: none !important; transition: none !important; animation: none !important; }
+body.eink .shell-brand, body.eink .shell-item, body.eink .shell-fold { color: var(--black); }
+body.eink .shell-item[aria-current="page"] { background: var(--black); color: var(--white); }
+body.eink .shell-item[aria-current="page"]:hover { background: var(--black); }
+body.eink .shell-item:hover, body.eink .shell-fold:hover { background: var(--white); outline: 1.5px solid var(--black); outline-offset: -1.5px; }
+body.eink .shell-mark { background: var(--white); border-color: var(--black); }
+body.eink .shell-install { background: var(--white); border-color: var(--black); }
+body.eink .shell-install.is-strip { background: var(--white); }
+body.eink .shell-install-btn, body.eink .shell-install-x { color: var(--black); }
+body.eink .shell-install-btn:hover, body.eink .shell-install-x:hover { background: var(--white); outline: 1.5px solid var(--black); outline-offset: -1.5px; }
+body.eink .shell-install-btn:focus-visible, body.eink .shell-install-x:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; box-shadow: none; }
+body.eink .shell-brand:focus-visible, body.eink .shell-item:focus-visible, body.eink .shell-fold:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; box-shadow: none; }
+
+/* 动效只有背景色 / 颜色的 150ms 过渡；系统要求减少动效时不做过渡 */
+@media (prefers-reduced-motion: reduce) { .shell, .shell * { transition: none !important; } }
+
+/* ── 打印：壳与让位一律消失（report.html 要打印 A4）── */
+@media print {
+  .shell, .shell-install { display: none !important; }
+  body, body[data-page^="immersive-"] { padding-inline-start: 0 !important; padding-bottom: 0 !important; }
+}

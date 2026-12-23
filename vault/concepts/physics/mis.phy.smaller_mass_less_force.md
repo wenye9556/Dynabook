@@ -17,6 +17,7 @@ targets:
 cross_links: []
 sources:
   - 万有引力引导课 · 第 3 步错选项分析
+  - 人教版物理必修第一册 第三章（牛顿第三定律：两物体间的相互作用力总是等大反向）；第四章（牛顿第二定律 a = F/m）
 rubric:
   - level: repair
     criterion: 能用“两边箭头等长”说明相互作用力大小相等。

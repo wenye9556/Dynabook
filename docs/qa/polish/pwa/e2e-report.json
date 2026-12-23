@@ -1,0 +1,494 @@
+{
+  "base": "http://127.0.0.1:62674",
+  "phases": {
+    "A": {
+      "seededCaches": [
+        "dynabook-v0"
+      ]
+    },
+    "B": {
+      "scope": "http://127.0.0.1:62674/",
+      "activeState": "activated",
+      "scriptURL": "http://127.0.0.1:62674/sw.js",
+      "controller": "http://127.0.0.1:62674/sw.js",
+      "cacheKeys": [
+        "dynabook-v1"
+      ],
+      "entryCount": 35,
+      "entries": [
+        "/index.html",
+        "/style.css",
+        "/tokens.css",
+        "/shell.css",
+        "/shell.js",
+        "/app.js",
+        "/i18n.js",
+        "/lab.html",
+        "/lab.css",
+        "/lab.js",
+        "/map.html",
+        "/map.css",
+        "/map.js",
+        "/p0.css",
+        "/p0-ui.js",
+        "/i18n-p0.js",
+        "/teacher.html",
+        "/teacher.css",
+        "/teacher.js",
+        "/report.html",
+        "/report.css",
+        "/report.js",
+        "/help.html",
+        "/help.css",
+        "/help.js",
+        "/icon.svg",
+        "/manifest.webmanifest",
+        "/cannon.js",
+        "/orbit.js",
+        "/graph-view.js",
+        "/guide-data.js",
+        "/guide-en.js",
+        "/p0-validate.js",
+        "/roam.js",
+        "/timeline-view.js"
+      ],
+      "forbidden": [],
+      "secure": true,
+      "protocol": "http:",
+      "host": "127.0.0.1",
+      "swTarget": "http://127.0.0.1:62674/sw.js",
+      "pageErrors": [],
+      "installabilityErrors": [],
+      "manifest": {
+        "url": "http://127.0.0.1:62674/manifest.webmanifest",
+        "errors": [],
+        "parsed": {},
+        "data": "{\n  \"name\": \"Dynabook · 会思考、会画画的 AI 学习笔记本\",\n  \"short_name\": \"Dynabook\",\n  \"description\": \"本地优先的 AI 学习笔记本：边讲边画、动手探索、证据驱动学习地图。\",\n  \"lang\": \"zh-CN\",\n  \"dir\": \"ltr\""
+      }
+    },
+    "C": {
+      "desktop-1440": {
+        "beforeInstallCount": 2,
+        "defaultPrevented": true,
+        "after": {
+          "slotBtn": {
+            "x": 11,
+            "y": 795,
+            "w": 113,
+            "h": 44,
+            "display": "flex"
+          },
+          "slotX": {
+            "x": 144,
+            "y": 795,
+            "w": 44,
+            "h": 44,
+            "display": "flex"
+          },
+          "slotBox": {
+            "x": 8,
+            "y": 792,
+            "w": 183,
+            "h": 50,
+            "display": "flex"
+          },
+          "strip": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "none"
+          },
+          "stripBtn": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "flex"
+          },
+          "stripX": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "inline-flex"
+          },
+          "demo": null,
+          "shell": {
+            "x": 0,
+            "y": 0,
+            "w": 200,
+            "h": 900,
+            "display": "flex"
+          },
+          "nav": {
+            "x": 0,
+            "y": 60,
+            "w": 199,
+            "h": 244,
+            "display": "flex"
+          },
+          "bodyPadBottom": "0px",
+          "installH": "0px",
+          "demoH": "0px",
+          "tabH": "56px",
+          "slotTxt": "安装到桌面",
+          "slotTxtShort": "安装",
+          "installCount": 2
+        },
+        "prompted": 1,
+        "gone": {
+          "count": 0,
+          "attr": null,
+          "pad": "0px",
+          "dismissed": null
+        }
+      },
+      "tablet-1024": {
+        "beforeInstallCount": 2,
+        "defaultPrevented": true,
+        "after": {
+          "slotBtn": {
+            "x": 11,
+            "y": 1214,
+            "w": 49,
+            "h": 48,
+            "display": "flex"
+          },
+          "slotX": {
+            "x": 14,
+            "y": 1261,
+            "w": 44,
+            "h": 44,
+            "display": "flex"
+          },
+          "slotBox": {
+            "x": 8,
+            "y": 1211,
+            "w": 55,
+            "h": 98,
+            "display": "flex"
+          },
+          "strip": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "none"
+          },
+          "stripBtn": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "flex"
+          },
+          "stripX": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "inline-flex"
+          },
+          "demo": {
+            "x": 21,
+            "y": 1133,
+            "w": 30,
+            "h": 70,
+            "display": "flex"
+          },
+          "shell": {
+            "x": 0,
+            "y": 0,
+            "w": 72,
+            "h": 1366,
+            "display": "flex"
+          },
+          "nav": {
+            "x": 0,
+            "y": 60,
+            "w": 71,
+            "h": 286,
+            "display": "flex"
+          },
+          "bodyPadBottom": "0px",
+          "installH": "0px",
+          "demoH": "0px",
+          "tabH": "56px",
+          "slotTxt": "安装到桌面",
+          "slotTxtShort": "安装",
+          "installCount": 2
+        },
+        "prompted": 1,
+        "gone": {
+          "count": 0,
+          "attr": null,
+          "pad": "0px",
+          "dismissed": null
+        }
+      },
+      "mobile-390": {
+        "beforeInstallCount": 2,
+        "defaultPrevented": true,
+        "after": {
+          "slotBtn": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "flex"
+          },
+          "slotX": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "inline-flex"
+          },
+          "slotBox": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "display": "none"
+          },
+          "strip": {
+            "x": 0,
+            "y": 761,
+            "w": 390,
+            "h": 28,
+            "display": "flex"
+          },
+          "stripBtn": {
+            "x": 0,
+            "y": 761,
+            "w": 96,
+            "h": 27,
+            "display": "flex"
+          },
+          "stripX": {
+            "x": 350,
+            "y": 761,
+            "w": 40,
+            "h": 27,
+            "display": "flex"
+          },
+          "demo": {
+            "x": 0,
+            "y": 733,
+            "w": 390,
+            "h": 28,
+            "display": "flex"
+          },
+          "shell": {
+            "x": 0,
+            "y": 732,
+            "w": 390,
+            "h": 112,
+            "display": "flex"
+          },
+          "nav": {
+            "x": 0,
+            "y": 789,
+            "w": 390,
+            "h": 52,
+            "display": "flex"
+          },
+          "bodyPadBottom": "112px",
+          "installH": "28px",
+          "demoH": "28px",
+          "tabH": "56px",
+          "slotTxt": "安装到桌面",
+          "slotTxtShort": "安装",
+          "installCount": 2
+        },
+        "prompted": 1,
+        "gone": {
+          "count": 0,
+          "attr": null,
+          "pad": "84px",
+          "dismissed": null
+        }
+      },
+      "dismiss": {
+        "afterX": {
+          "count": 0,
+          "attr": null,
+          "pad": "84px",
+          "flag": "1",
+          "demo": true
+        },
+        "eventAgain": {
+          "count": 0,
+          "attr": null
+        }
+      },
+      "help": {
+        "before": {
+          "slotHidden": false,
+          "shellCount": 0,
+          "section": true
+        },
+        "after": {
+          "slotHidden": false,
+          "btn": {
+            "w": 126,
+            "h": 44
+          },
+          "text": "安装到桌面安装",
+          "shellCount": 0,
+          "cards": 3
+        },
+        "mobile": {
+          "slotHidden": false,
+          "btn": {
+            "y": 706,
+            "w": 126,
+            "h": 44
+          },
+          "inView": true
+        }
+      },
+      "stripHitArea": {
+        "strip": {
+          "x": 0,
+          "y": 761,
+          "w": 390,
+          "h": 28,
+          "display": "flex"
+        },
+        "btnTop": 761,
+        "above16": "shell-install-btn <button>",
+        "above17": "shell-install-btn <button>",
+        "atTop": "shell-install-btn <button>",
+        "bottom": "shell-install-btn <button>",
+        "below": "shell-nav <nav>"
+      },
+      "english": {
+        "lang": "en",
+        "txt": "Install app",
+        "x": "Not now",
+        "btn": "112x44"
+      },
+      "cacheAfterOnline": {
+        "count": 36,
+        "runtime": [
+          "/help-poster.svg"
+        ],
+        "forbidden": []
+      },
+      "pageErrors": []
+    },
+    "D": {
+      "swFetchOnline": "ok 200",
+      "swFetchWithPageSessionOfflineOnly": "ok 200",
+      "swFetchOffline": "fail Failed to fetch",
+      "pages": {
+        "map": {
+          "path": "/map.html",
+          "shell": true,
+          "shellItems": 5,
+          "shelf": false,
+          "books": 0,
+          "resources": 16,
+          "fromNetwork": 0,
+          "nav": {
+            "transfer": 0,
+            "status": 200,
+            "type": "navigate"
+          },
+          "bodyText": "D Dynabook 学习 互动课 地图 教师 帮助 安装到桌面 English 墨水屏 本地学习者 学习地图 · 证据驱动 把每一次作答， 连成一张看得见的地图。 不是替你画好的目录，而是由你的作答、实验和解释留下证据。每个掌握判断都能点回原证据；待确认的建议不会偷偷计分。 导出学习包 ↓ 导入老师任务 ↑ 写一条笔"
+        },
+        "index": {
+          "path": "/index.html",
+          "shell": true,
+          "shellItems": 5,
+          "shelf": true,
+          "books": 2,
+          "resources": 14,
+          "fromNetwork": 0,
+          "nav": {
+            "transfer": 0,
+            "status": 200,
+            "type": "navigate"
+          },
+          "bodyText": "D 学习 互动课 地图 教师 帮助 安装到桌面 Dynabook 会思考、会画画的学习笔记本 English 关于我 设置 最近删除 排序 最近更新 创建时间 标题 连不上 Dynabook 服务：笔记本列表与 AI 暂时用不了。请先在电脑上双击「启动Dynabook.bat」，再刷新这一页。 ✦ 自由实验室 ↗ 01"
+        },
+        "help": {
+          "path": "/help.html",
+          "shell": true,
+          "shellItems": 5,
+          "shelf": false,
+          "books": 0,
+          "resources": 9,
+          "fromNetwork": 0,
+          "nav": {
+            "transfer": 0,
+            "status": 200,
+            "type": "navigate"
+          },
+          "bodyText": "D Dynabook 学习 互动课 地图 教师 帮助 安装到桌面 开始使用 演示视频 三端与墨水屏 装到桌面 学习地图 常见问题 English Dynabook · 使用帮助 会思考、会画画的 AI 学习笔记本 你在纸上写画，笔记本老师在同一张纸上边讲边画。下面按“怎么开始 → 看演示 → 装到桌面 / 换设备 → "
+        }
+      },
+      "pageErrors": [
+        "log: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ]
+    },
+    "E": {
+      "serverDown": true,
+      "swFetch": "fail Failed to fetch",
+      "pages": {
+        "map": {
+          "path": "/map.html",
+          "shell": true,
+          "shellItems": 5,
+          "shelf": false,
+          "books": 0,
+          "resources": 16,
+          "fromNetwork": 0,
+          "nav": {
+            "transfer": 0,
+            "status": 200,
+            "type": "navigate"
+          },
+          "bodyText": "D Dynabook 学习 互动课 地图 教师 帮助 安装到桌面 English 墨水屏 本地学习者 学习地图 · 证据驱动 把每一次作答， 连成一张看得见的地图。 不是替你画好的目录，而是由你的作答、实验和解释留下证据。每个掌握判断都能点回原证据；待确认的建议不会偷偷计分。 导出学习包 ↓ 导入老师任务 ↑ 写一条笔"
+        },
+        "index": {
+          "path": "/index.html",
+          "shell": true,
+          "shellItems": 5,
+          "shelf": true,
+          "books": 2,
+          "resources": 14,
+          "fromNetwork": 0,
+          "nav": {
+            "transfer": 0,
+            "status": 200,
+            "type": "navigate"
+          },
+          "bodyText": "D 学习 互动课 地图 教师 帮助 安装到桌面 Dynabook 会思考、会画画的学习笔记本 English 关于我 设置 最近删除 排序 最近更新 创建时间 标题 连不上 Dynabook 服务：笔记本列表与 AI 暂时用不了。请先在电脑上双击「启动Dynabook.bat」，再刷新这一页。 ✦ 自由实验室 ↗ 01"
+        }
+      },
+      "pageErrors": [
+        "log: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ]
+    }
+  },
+  "shots": [
+    "tmp/qa-d2/install-desktop-1440.png",
+    "tmp/qa-d2/install-tablet-1024.png",
+    "tmp/qa-d2/install-mobile-390.png",
+    "tmp/qa-d2/install-mobile-390-dismissed.png",
+    "tmp/qa-d2/install-help-1440.png",
+    "tmp/qa-d2/install-help-390.png",
+    "tmp/qa-d2/install-desktop-1440-en.png",
+    "tmp/qa-d2/offline-map-1440.png",
+    "tmp/qa-d2/offline-index-1440.png",
+    "tmp/qa-d2/offline-help-1440.png",
+    "tmp/qa-d2/offline-index-390.png",
+    "tmp/qa-d2/server-down-map-1440.png",
+    "tmp/qa-d2/server-down-index-1440.png"
+  ],
+  "browser": "Edg/159.0.4402.78",
+  "swErrors": []
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Dynabook · 会思考、会画画的 AI 学习笔记本",
+  "short_name": "Dynabook",
+  "description": "本地优先的 AI 学习笔记本：边讲边画、动手探索、证据驱动学习地图。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ece8de",
+  "theme_color": "#ece8de",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

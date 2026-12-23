@@ -1,5 +1,8 @@
 export function chemistry(t){
  const salt=t("食盐","Salt"),oil=t("油","Oil"),names=[salt,oil],xs=[153,457];
+ // 手机窄屏（≤768px）粒子数量减半：只改绘制数量，不改选项、判定与文字。
+ const narrow=()=>typeof matchMedia==="function"&&matchMedia("(max-width:768px)").matches;
+ const count=n=>narrow()?Math.ceil(n/2):n;
  function drop(c,x,y,k){
   c.beginPath();c.moveTo(x,y-k);c.bezierCurveTo(x+k,y,x+k*.72,y+k,x,y+k);c.bezierCurveTo(x-k*.72,y+k,x-k,y,x,y-k);
   c.fillStyle="white";c.fill();c.strokeStyle="#111";c.lineWidth=2;c.stroke()
@@ -25,8 +28,10 @@ export function chemistry(t){
    circle(x,y,16);label("O",x,y+5,15);
    for(const p of ends){circle(...p,10);label("H",p[0],p[1]+4,10)}
   }
-  for(let i=0;i<6;i++){
-   const a=i*Math.PI/3;
+  // 放大图里环绕离子的水分子：桌面 6 个（每 60°）；窄屏 3 个（每 120°，朝向规则不变）。
+  const waters=count(6);
+  for(let i=0;i<waters;i++){
+   const a=i*Math.PI*2/waters;
    const rot=s.flipped?(s.zoom===1?progress:1-progress):0;
    water(310+126*Math.cos(a),290+126*Math.sin(a),oilView?a+i:a+rot*Math.PI);
   }
@@ -78,7 +83,11 @@ export function chemistry(t){
   const {c,line,label,circle,action,stroke,progress}=g;
   function item(x,y,k){
    if(k)drop(c,x,y,23);
-   else for(let i=0;i<10;i++){const px=x-27+(i%4)*14+(i>7?14:0),py=y+10-Math.floor(i/4)*12;c.save();c.translate(px,py);c.rotate((i%3)*.22);c.strokeStyle="#111";c.lineWidth=1.6;c.strokeRect(-5,-5,10,10);c.restore()}
+   else{
+    const n=count(10);
+    if(n>5)for(let i=0;i<n;i++){const px=x-27+(i%4)*14+(i>7?14:0),py=y+10-Math.floor(i/4)*12;c.save();c.translate(px,py);c.rotate((i%3)*.22);c.strokeStyle="#111";c.lineWidth=1.6;c.strokeRect(-5,-5,10,10);c.restore()}
+    else for(let i=0;i<n;i++){const px=x-20+(i%3)*14,py=y+8-Math.floor(i/3)*12;c.save();c.translate(px,py);c.rotate((i%3)*.22);c.strokeStyle="#111";c.lineWidth=1.6;c.strokeRect(-5,-5,10,10);c.restore()}
+   }
   }
   xs.forEach((x,i)=>{
    item(x,68,i);label(names[i],x,127,21);
@@ -92,7 +101,7 @@ export function chemistry(t){
      const h=33*(1-mix+mix*settle);
      if(h>1){line([[x-116,259+h],[x+116,259+h]]);for(let j=-113;j<102;j+=10)line([[x+j,259+h],[x+j+h*.45,260]],"#555",1)}
     }
-    for(let j=0;j<44;j++){
+    for(let j=0;j<count(44);j++){
      const px=x-84+(j*47)%168,py=300+(j*67)%156;
      const angle=u*9+j*.73;
      const tx=x+(px-x)*.65+Math.sin(angle)*32,ty=369+(py-369)*.6+Math.cos(angle)*33;

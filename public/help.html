@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ece8de">
+<title>使用帮助 · Dynabook</title>
+<link rel="stylesheet" href="help.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body class="help-page" data-page="help">
+<!-- 回书架的品牌与「回到书架」按钮已统一到左侧 / 底部导航壳（shell.js）；这里只留页内锚点导航与语言切换 -->
+<header class="help-top">
+  <nav class="help-nav" aria-label="页面导航">
+    <a href="#start" data-i18n="navStart">开始使用</a>
+    <a href="#videos" data-i18n="navVideos">演示视频</a>
+    <a href="#devices" data-i18n="navDevices">三端与墨水屏</a>
+    <a href="#install" data-i18n="navInstall">装到桌面</a>
+    <a href="#map" data-i18n="navMap">学习地图</a>
+    <a href="#faq" data-i18n="navFaq">常见问题</a>
+  </nav>
+  <div class="help-actions">
+    <button id="btnLang" class="btn small" type="button">English</button>
+  </div>
+</header>
+
+<main class="help-main">
+  <section class="hero" id="start">
+    <p class="eyebrow" data-i18n="eyebrow">Dynabook · 使用帮助</p>
+    <h1 data-i18n="h1">会思考、会画画的 AI 学习笔记本</h1>
+    <p class="lede" data-i18n="lede">你在纸上写画，笔记本老师在同一张纸上边讲边画。下面按“怎么开始 → 看演示 → 装到桌面 / 换设备 → 看学习记录 → 常见问题”整理。</p>
+    <ol class="steps">
+      <li><strong data-i18n="s1t">打开</strong><span data-i18n="s1d">在电脑上双击「启动Dynabook.bat」，浏览器会自动打开书架。</span></li>
+      <li><strong data-i18n="s2t">先看演示，或填 Key</strong><span data-i18n="s2d">第一次打开会有三步引导。没有模型 Key 也能一键进入演示：笔记本老师会按固定的剧本边讲边画，学习地图里有示例记录。想让它真的回应你，再到「设置」选择服务商、填 API Key（只保存在这台电脑上，不会进备份）。</span></li>
+      <li><strong data-i18n="s3t">开始学习</strong><span data-i18n="s3d">新建一本笔记本写下你想学什么；或者打开三门互动课，直接在画面上动手做实验（不需要 Key）。新建时也可以让 Agent 现场设计一个能动手探索的场景（需要先接通 DeepSeek）。</span></li>
+      <li><strong data-i18n="s4t">留下证据</strong><span data-i18n="s4d">引导课的作答、复习自评和你写下的解释都会留成一条条证据。在学习地图里，每个“已掌握”都能点回当时的原证据。</span></li>
+    </ol>
+    <p class="help-replay"><a class="btn small" href="/index.html?onboard=1" data-i18n="replayOnboard">重看首次引导（这是什么 · 演示 · 填 Key）</a></p>
+  </section>
+
+  <section id="videos" aria-labelledby="videosTitle">
+    <div class="sec-head">
+      <h2 id="videosTitle" data-i18n="videosTitle">演示视频</h2>
+      <p data-i18n="videosSub">点开才加载，不点不占流量。</p>
+    </div>
+    <div id="videoGrid" class="video-grid"></div>
+  </section>
+
+  <section id="devices" aria-labelledby="devicesTitle">
+    <h2 id="devicesTitle" data-i18n="devicesTitle">三端与墨水屏</h2>
+    <div class="cards">
+      <article class="card">
+        <h3 data-i18n="devTablet">平板（竖屏优先）</h3>
+        <p data-i18n="devTabletD">纸面满屏，工具栏收成侧边悬浮条；学习路径与对话改成可呼出的抽屉。双指可以缩放和拖动；用笔落过笔之后，手掌碰到屏幕不会画出线。</p>
+      </article>
+      <article class="card">
+        <h3 data-i18n="devPhone">手机</h3>
+        <p data-i18n="devPhoneD">单栏纵向：工具栏固定在底部，对话是上滑面板；学习地图变成一节节卡片，教师 / 家长端先看摘要。「漫游模式」最适合手机——随手写画，它接一笔。</p>
+      </article>
+      <article class="card">
+        <h3 data-i18n="devPc">电脑</h3>
+        <p data-i18n="devPcD">左边纸面、右边侧栏。快捷键：P 笔 / E 橡皮 / L 圈问 / 空格 问笔记本 / Ctrl+Z 撤销。</p>
+      </article>
+      <article class="card">
+        <h3 data-i18n="devLan">局域网（电纸本、平板）</h3>
+        <p data-i18n="devLanD">在电脑上用「npm run lan」启动，同一 Wi-Fi 下的设备打开窗口里列出的地址，输入 6 位口令即可。墨水屏设备在「设置」里勾选「墨水屏模式」：笔迹加粗纯黑、动画变少、纸张纯白。</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 安装引导（阶段四 T4.2）：iOS Safari 没有 beforeinstallprompt，只能靠这里的文字说明；按钮挂载点由 shell.js 在事件可用时填充 -->
+  <section id="install" aria-labelledby="installTitle">
+    <div class="sec-head">
+      <h2 id="installTitle" data-i18n="installTitle">装到桌面 / 手机主屏幕</h2>
+      <p data-i18n="installSub">Dynabook 可以像普通应用一样从桌面或主屏幕打开，窗口里没有地址栏。它仍然要连着这台电脑上的服务：打开之前先双击「启动Dynabook.bat」；服务没启动时打开，会看到一行提示。</p>
+    </div>
+    <div data-shell-install-slot hidden></div>
+    <div class="cards">
+      <article class="card">
+        <h3 data-i18n="insPc">电脑（Edge / Chrome）</h3>
+        <p data-i18n="insPcD">用 Edge 或 Chrome 打开书架，点地址栏右侧的安装图标，或浏览器右上角「…」菜单里的安装应用项。左侧导航底部的「安装到桌面」按钮也是同一个入口。</p>
+      </article>
+      <article class="card">
+        <h3 data-i18n="insAndroid">Android 手机 / 平板</h3>
+        <p data-i18n="insAndroidD">用 Chrome 打开电脑给出的地址，点右上角「⋮」菜单 →「安装应用」（旧版 Chrome 叫「添加到主屏幕」）。通过局域网地址打开时可能只有「添加到主屏幕」，图标同样会出现在主屏幕上。</p>
+      </article>
+      <article class="card">
+        <h3 data-i18n="insIos">iPhone / iPad</h3>
+        <p data-i18n="insIosD">只能用 Safari：先在电脑上启动局域网模式，让 iPhone 与电脑连同一个 Wi-Fi，用 Safari 打开电脑窗口里列出的地址并输入 6 位口令，然后点底部「分享」→「添加到主屏幕」→「添加」。</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="map" aria-labelledby="mapTitle">
+    <h2 id="mapTitle" data-i18n="mapTitle">学习地图与教师 / 家长端</h2>
+    <div class="cards">
+      <article class="card">
+        <h3 data-i18n="mapStudent">学生：学习地图</h3>
+        <p data-i18n="mapStudentD">每个知识点都能点开看证据、掌握状态与复习建议；「学习轨迹」按日期列出学过什么，并画出掌握度的变化。你自己写的解释先算“待确认”，你点头确认后才计入掌握。</p>
+      </article>
+      <article class="card">
+        <h3 data-i18n="mapTeacher">教师 / 家长</h3>
+        <p data-i18n="mapTeacherD">导入学生的学习包看分析、布置复习任务、审核学生提议收录的笔记，并导出任务包与可打印的报告。家长视图是只读摘要。</p>
+      </article>
+      <article class="card">
+        <h3 data-i18n="mapReport">可打印报告</h3>
+        <p data-i18n="mapReportD">学习报告页按 A4 排版，可以直接打印或存成 PDF，内容与导出的学习包一致。</p>
+      </article>
+      <article class="card">
+        <h3 data-i18n="mapBackup">数据备份</h3>
+        <p data-i18n="mapBackupD">「设置」里的“备份数据 / 恢复数据”会导出笔记本、证据、笔记、任务、掌握度趋势与档案；备份文件里没有 API Key，也没有任何配置。</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faqTitle">
+    <h2 id="faqTitle" data-i18n="faqTitle">常见问题与已知限制</h2>
+    <dl class="faq">
+      <dt data-i18n="q1">为什么它不回应？</dt>
+      <dd data-i18n="a1">先看顶部有没有黄色提示：没有 Key 时笔记本老师不会回应，可以先看演示或到「设置」填 Key。在别的设备上通过局域网使用时，要先输入口令。</dd>
+      <dt data-i18n="q2">我写的东西会被发到网上吗？</dt>
+      <dd data-i18n="a2">只有请求模型时才会发送：当前页的截图、你刚写的那块笔迹的放大图、识别出的候选字和最近几轮对话。互动课与漫游的本地接画都在本机计算。学习记录只保存在这台电脑上。</dd>
+      <dt data-i18n="q3">手机或墨水屏上觉得字小、线细？</dt>
+      <dd data-i18n="a3">纸面可以双指放大。墨水屏设备在「设置」里勾选「墨水屏模式」，笔迹和线条会更粗更黑。</dd>
+      <dt data-i18n="q4">历史课的图是史料吗？</dt>
+      <dd data-i18n="a4">不是。那是为教学画的手绘示意图（图里的台词是拟写的），用来帮你理解；课里出现的年份和事件都核对过史书，节点里附了来源。</dd>
+      <dt data-i18n="q5">数据存在哪里？换电脑怎么办？</dt>
+      <dd data-i18n="a5">全部在这台电脑的 data 文件夹里，不会同步到任何云端。换电脑前到「设置」里“备份数据”，在新电脑上“恢复数据”即可。</dd>
+      <dt data-i18n="q6">在别的设备上打不开？</dt>
+      <dd data-i18n="a6">默认只接受本机访问。要在平板或手机上用，请在电脑上用局域网模式启动（「npm run lan」），设备连同一个 Wi-Fi 并输入窗口里的 6 位口令；打不开时检查防火墙是否放行。</dd>
+    </dl>
+  </section>
+</main>
+
+<footer class="help-foot">
+  <p><span data-i18n="foot1">Dynabook · 所有数据都留在这台电脑上 · 更多说明见</span> <code>README.md</code> / <code>测试指南.md</code></p>
+</footer>
+<script type="module" src="help.js"></script>
+<!-- 应用壳：按 <body data-page="help"> 装左侧 / 底部导航，高亮「帮助」；语言切换时 help.js 会更新 <html lang>，壳自动换文案 -->
+<script type="module" src="shell.js"></script>
+</body>
+</html>

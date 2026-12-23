@@ -1,3 +1,5 @@
+import {hasArt,artEnabled,drawArt} from "./rome/art-render.js";
+
 export function historyLab(t){
  const years=[44,43,31,27],xs=[77,231,385,539],images={};
  const scenes=[
@@ -22,7 +24,7 @@ export function historyLab(t){
     seen(1)&&t("刺杀后次年，三个人获得非常权力。","One year after Caesar died, three men held extraordinary powers."),
     seen(4)&&t("将领能兑现奖赏，士兵对个人的效忠没有随凯撒消失。","Generals could secure rewards. Personal loyalties survived Caesar."),
     seen(2)&&t("亚克兴海战使屋大维击败了主要对手。","At Actium, Octavian defeated key rivals."),
-    seen(3)?t("元老院仍在，实权却向奥古斯都集中。","The Senate survived, but authority shifted toward Augustus."):t("再查前27年的记录，看看元老院后来怎样。","Look at 27 BCE to check what became of the Senate."),
+    seen(3)?t("元老院仍在，实权却向奥古斯都集中。","The Senate survived, but authority shifted toward Augustus."):t("再翻到前27年的分镜，看看元老院后来怎样。","Look at 27 BCE to check what became of the Senate."),
     t("在图旁写下你的解释。","Write your explanation on the sketch.")
   ].filter(Boolean).join("|")
  }
@@ -53,17 +55,24 @@ export function historyLab(t){
   render(s,{c,label,line,circle,stroke,action,progress,draw}){
    const year=stroke&&action==="time"?yearAt(stroke.at(-1)[0]):s.year;
    const scene=stroke&&action==="time"?year:s.scene;
-   const id=files[scene];
-   if(!images[id]){
-    const im=images[id]=new Image();im.onload=draw;im.src="/rome/S0"+id+".png"
+   const id=files[scene],artId="S0"+id;
+   c.save();c.beginPath();c.rect(0,0,620,scene<4?340:478);c.clip();
+   if(hasArt(artId)&&artEnabled()){
+    // 矢量手绘：按落笔进度直接画到 canvas（无位图加载、无灰度滤镜）；场景 0–3 给下方标注留白，场景 4–6 可略大
+    if(scene<4)drawArt(c,artId,{x:48,y:8,w:524,h:325,progress});
+    else drawArt(c,artId,{x:10,y:10,w:600,h:372,progress});
+   }else{
+    if(!images[id]){
+     const im=images[id]=new Image();im.onload=draw;im.src="/rome/S0"+id+".png"
+    }
+    const im=images[id];
+    if(im.naturalWidth){
+     const h=Math.min(460,605*im.height/im.width),w=h*im.width/im.height;
+     c.filter="grayscale(1) contrast(1.28)";c.globalAlpha=.18+.82*progress;
+     c.drawImage(im,310-w/2,12,w,h)
+    }
    }
-   const im=images[id];
-   if(im.naturalWidth){
-    const h=Math.min(460,605*im.height/im.width),w=h*im.width/im.height;
-    c.save();c.beginPath();c.rect(0,0,620,scene<4?340:478);c.clip();
-    c.filter="grayscale(1) contrast(1.28)";c.globalAlpha=.18+.82*progress;
-    c.drawImage(im,310-w/2,12,w,h);c.restore()
-   }
+   c.restore()
    if(scene<4)label([t("一位独裁者","One dictator"),t("后三头同盟","The Second Triumvirate"),t("同盟破裂","Allies become rivals"),t("元首制","The Principate")][scene],310,414,21);
    line([[xs[0],523],[xs[3],523]]);
    xs.forEach((x,i)=>{
@@ -74,7 +83,7 @@ export function historyLab(t){
   },
   footer(s,{line,label}){
    if(s.seen.length<2)return;
-   label(t("已查阅","My evidence"),0,408,17,"#111","left");line([[0,419],[355,419]],"#888",1);
+   label(t("已查阅","Scenes I checked"),0,408,17,"#111","left");line([[0,419],[355,419]],"#888",1);
    label(s.seen.map(i=>"S0"+files[i]).join("   "),0,452,15,"#111","left")
   },
   explain:s=>scenes[s.scene],summary

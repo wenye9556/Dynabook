@@ -1,4 +1,5 @@
 import {gesture,clamp} from "./gesture.js";
+import {hasArt,artEnabled,artSVG,artSlotHTML,hydrateArt} from "./rome/art-render.js";
 export function republic({$,say:s,state,save},causes,events){
   const bottom=s("权力如何重新分配？","Who takes power now?");
   const clues=[
@@ -7,12 +8,17 @@ export function republic({$,say:s,state,save},causes,events){
     s("元老院各派与将领的权力竞争还在继续。","Rival senators and commanders continued to compete.")
   ];
   const coords=[133,400,667];
+  // 凯撒胸像：有矢量（H01）且未回退时，用嵌套矢量替换旧图（H01 为居中胸像，按圆形 bust 裁切放大铺满）
+  const bust=hasArt("H01")&&artEnabled()
+    ?artSVG("H01").replace(' class="art-svg"','').replace('preserveAspectRatio="xMidYMid meet"','preserveAspectRatio="xMidYMid slice"').replace(/^<svg /,'<svg x="310" y="23" width="180" height="195" ')
+    :`<image href="rome/H01.jpg" x="310" y="23" width="180" height="195" preserveAspectRatio="xMidYMid slice" clip-path="url(#bust)"/>`;
+  const painting=hasArt("H02")&&artEnabled()?artSlotHTML("H02","Caesar"):`<img class="art" src="rome/H02.jpg" alt="Caesar">`;
   const html=`<svg viewBox="0 0 800 447" class="diagram" id="puzzle">
     <defs><clipPath id="bust"><circle cx="400" cy="108" r="79"/></clipPath></defs>
     <g id="rays" stroke="#7e94a8" stroke-width="2" stroke-dasharray="6 5">
       ${coords.map(x=>`<path d="M400 169 L${x} 260"/>`).join("")}</g>
     <g id="person"><circle cx="400" cy="108" r="86" stroke="#203043" fill="#fffef9" stroke-width="2"/>
-    <image href="rome/H01.jpg" x="310" y="23" width="180" height="195" preserveAspectRatio="xMidYMid slice" clip-path="url(#bust)"/>
+    <g clip-path="url(#bust)">${bust}</g>
     <text x="400" y="224">${s("凯撒","Caesar")}</text></g>
     <text id="year44" x="400" y="105">${s("公元前 44 年","44 BCE")}</text>
     <text id="after44" x="400" y="143">${s("凯撒遇刺","Caesar assassinated")}</text>
@@ -21,7 +27,7 @@ export function republic({$,say:s,state,save},causes,events){
     <path id="cross" fill="none" stroke="#b43d30" stroke-width="6" stroke-linecap="round"/></svg>
     <div class="row"><button id="restore">${s("回到遇刺前","Before the assassination")}</button><button id="compare">${s("查看后世画作","See a later painting")}</button></div>
     <p id="clue" class="result" aria-live="polite"></p>
-    <figure id="painting" hidden><img class="art" src="rome/H02.jpg" alt="Caesar"><figcaption>${s("后世的艺术重构，不能当作现场记录。","A later reconstruction, not eyewitness evidence.")}</figcaption></figure>`;
+    <figure id="painting" hidden>${painting}<figcaption>${s("后世的艺术重构，不能当作现场记录。","A later reconstruction, not eyewitness evidence.")}</figcaption></figure>`;
   function init(){
     const svg=$("puzzle");
     let start,stroke,hits,choice;
@@ -58,7 +64,7 @@ export function republic({$,say:s,state,save},causes,events){
       },cancel(){$("cross").setAttribute("d","")}
     });
     $("restore").onclick=()=>set(false);
-    $("compare").onclick=()=>{$("painting").hidden=!$("painting").hidden};
+    $("compare").onclick=()=>{$("painting").hidden=!$("painting").hidden;hydrateArt($("painting"))};
   }
   return {html,init};
 }
@@ -80,7 +86,9 @@ export function chronology({$,say:s,state,save},events){
     let index;
     function show(i){
       const [year,name,id,description]=events[i];
-      $("evidence").innerHTML=`<div class="guest"><img class="art" src="rome/${id}.${id[0]==="D"?"png":"jpg"}" alt="${name}"><div><strong>${year} BCE · ${name}</strong><p>${description}</p></div></div>`;
+      const vector=hasArt(id)&&artEnabled();
+      $("evidence").innerHTML=`<div class="guest">${vector?artSlotHTML(id,name):`<img class="art" src="rome/${id}.${id[0]==="D"?"png":"jpg"}" alt="${name}">`}<div><strong>${year} BCE · ${name}</strong><p>${description}</p></div></div>`;
+      hydrateArt($("evidence"));
     }
     function draw(){
       events.forEach((e,i)=>{

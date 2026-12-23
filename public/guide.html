@@ -1,9 +1,15 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ece8de">
 <title>学习手记 · Dynabook</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="guide.css">
+<body data-page="immersive-guide">
+<!-- 沉浸页：不装导航壳（规则见 shell.js 头注释），左上角只留返回书架 -->
 <header><a id="home" href="/">‹　Dynabook</a><span id="book"></span><small id="saved" role="status"></small><button id="print" hidden>打印小结</button></header>
 <main>
 <nav id="steps" aria-label="学习进度"></nav>
@@ -13,6 +19,7 @@
   <div id="sheet">
     <canvas width="1000" height="620" id="drawing"></canvas>
     <img id="image" hidden alt="">
+    <div id="art" class="art-box" hidden></div>
     <canvas width="1000" height="620" id="notes" aria-label="本页手写"></canvas>
   </div>
   <div class="row" id="tools">
@@ -44,4 +51,5 @@
 </div>
 </main>
 <script type="module" src="guide.js"></script>
+</body>
 </html>

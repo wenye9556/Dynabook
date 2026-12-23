@@ -13,6 +13,9 @@ confusable_with: []
 cross_links: []
 sources:
   - 三门引导课共同方法层（P0 教学设计）
+  - "Britannica《scientific method》：假设须经实验的建构与检验；自变量改变时其余变量须受控 https://www.britannica.com/science/scientific-method"
+  - "历史条目的史料对照：Suetonius《Divus Augustus》7 与 Cassius Dio 53.16 对“奥古斯都”称号由来记载不同 https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Cassius_Dio/53*.html"
+  - "历史解释（有争议）：B. Campbell 评 Rosenstein《Rome at War》，Electronic Antiquity 8.2 https://scholar.lib.vt.edu/ejournals/ElAnt/V8N2/Rosenstein.pdf"
 rubric:
   - level: explain
     criterion: 能区分一条观察记录和由它推出的结论。
@@ -28,7 +31,7 @@ rubric:
 ## 在引导课里
 - 物理：读数显示间距 2r 时力是 F/4，这是证据；“引力与距离平方成反比”是对读数的概括。
 - 化学：刚搅拌时看不到整层油，是观察；“油已经溶解”是解释，但静置后重新分层不支持这个解释。
-- 历史：分镜与时间线提供证据；“共和为什么没能恢复”需要多因解释，而且这是一种历史解释，不是唯一答案。
+- 历史：时间线把事件按先后排列，分镜只是帮助理解的教学示意、不是史料本身；“共和为什么没能恢复”需要多因解释，而且这是一种历史解释，不是唯一答案。
 
 ## 关联
 - [[phy.grav.interaction_pair|相互作用力等大反向]]

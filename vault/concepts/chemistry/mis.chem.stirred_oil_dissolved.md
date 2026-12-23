@@ -17,6 +17,7 @@ targets:
 cross_links: []
 sources:
   - 化学引导课 · 第 2 步错选项分析
+  - 人教版化学九年级下册 第九单元 课题1 溶液的形成（乳浊液不稳定，静置后分层）
 rubric:
   - level: repair
     criterion: 能用静置后重新分层的现象说明油没有溶解。

@@ -1,5 +1,12 @@
 import {gesture,clamp} from "./gesture.js";
-const crystals=Array.from({length:12},(_,i)=>`<rect x="${(i%4)*16-32}" y="${Math.floor(i/4)*16-24}" width="15" height="15" fill="#bdc9d6" stroke="#203043"/>`).join("");
+// 手机窄屏（≤768px）粒子/晶体数量减半：只改绘制数量，不改判定逻辑与任何说明文字。
+// 非浏览器环境（node 测试）没有 matchMedia，按桌面数量处理。
+export const particleCount=n=>(typeof matchMedia==="function"&&matchMedia("(max-width:768px)").matches)?Math.ceil(n/2):n;
+// 食盐小碟里的晶体：桌面 12 颗（4 列 × 3 行）保持原样；手机 6 颗时排成 3 列 × 2 行并居中。
+function crystalField(n){
+  const cols=n<=6?3:4,rows=Math.ceil(n/cols);
+  return Array.from({length:n},(_,i)=>`<rect x="${(i%cols)*16-cols*8}" y="${Math.floor(i/cols)*16-rows*8}" width="15" height="15" fill="#bdc9d6" stroke="#203043"/>`).join("");
+}
 const oil='<path d="M0 -34 Q-45 12 -17 24 Q0 36 17 24 Q45 12 0 -34" fill="#f9dc94" stroke="#684a27" stroke-width="2"/>';
 export function bench(s){
   const cup=x=>`<g transform="translate(${x} 0)">
@@ -9,7 +16,7 @@ export function bench(s){
   return `<svg viewBox="0 0 800 466" class="diagram" id="bench">
    ${cup(201)}${cup(599)}
    <text x="201" y="456">A</text><text x="599" y="456">B</text>
-   <g id="sample0"><circle r="48" fill="#f9fcff" stroke="#688697" stroke-dasharray="5 6"/>${crystals}<text y="77">${s("食盐","Salt")}</text></g>
+   <g id="sample0"><circle r="48" fill="#f9fcff" stroke="#688697" stroke-dasharray="5 6"/>${crystalField(particleCount(12))}<text y="77">${s("食盐","Salt")}</text></g>
    <g id="sample1"><circle r="48" fill="#fff9ea" stroke="#b88e4a" stroke-dasharray="5 6"/>${oil}<text y="77">${s("油","Oil")}</text></g>
    </svg><div class="row"><button id="rinse">${s("换两杯清水","Fresh water")}</button><button id="testBoth">${s("同时放入","Drop both")}</button></div>
    <p class="result" id="benchNote" aria-live="polite"></p>`;
@@ -48,15 +55,18 @@ export function mix({$,say:s,eink}){
     contents[i].add(kind);
     const glass=$("liquid"+glasses[i]);
     if(kind===0){
-      glass.insertAdjacentHTML("beforeend",Array.from({length:12},(_,j)=>{
-        const x=-101+(j%4)*67+Math.sin(j*5)*6,y=255+Math.floor(j/4)*62+Math.cos(j*3)*13;
+      const ions=particleCount(12),cols=ions<=6?3:4;
+      // 离子标注保持 Na⁺ 与 Cl⁻ 1:1（NaCl 化学式）：偶数列用棋盘交错；奇数列（窄屏 3 列）若再加行偏移会变成 4:2，故不加。
+      const tag=j=>(j+(cols%2?0:Math.floor(j/cols)))%2?"Cl⁻":"Na⁺";
+      glass.insertAdjacentHTML("beforeend",Array.from({length:ions},(_,j)=>{
+        const x=-101+(j%cols)*67+Math.sin(j*5)*6,y=255+Math.floor(j/cols)*62+Math.cos(j*3)*13;
         return `<g class="dissolve" style="--end:translate(${x}px,${y}px);--delay:${j*35}ms">
           <rect x="-7" y="-7" width="14" height="14" fill="#b3c2d1" stroke="#203043"/>
-          <text y="6">${(j+Math.floor(j/4))%2?"Cl⁻":"Na⁺"}</text></g>`;
+          <text y="6">${tag(j)}</text></g>`;
       }).join(""));
     }else{
       glass.insertAdjacentHTML("beforeend",'<ellipse class="slick" cy="210" rx="77" ry="13" fill="#f7d98b" stroke="#684a27" stroke-width="2"/>'+
-        Array.from({length:13},(_,j)=>`<circle class="drop" r="${5+(j%5)}" fill="#f7d98b" stroke="#684a27" opacity="0"/>`).join(""));
+        Array.from({length:particleCount(13)},(_,j)=>`<circle class="drop" r="${5+(j%5)}" fill="#f7d98b" stroke="#684a27" opacity="0"/>`).join(""));
     }
     note(contents[i].size===2?s("同一杯里，盐的离子散开了，油还在水面。试着用笔搅一搅。","The ions spread while oil stays on top. Stir with your pen."):
       kind?s("用笔在水里搅一搅，松笔后再看。","Stir with your pen, then let the water settle."):s("放大看，盐分成钠离子和氯离子。","Zoom in mentally. Salt separates into sodium and chloride ions."));
