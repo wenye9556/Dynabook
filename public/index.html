@@ -195,11 +195,12 @@
       <select id="provider">
         <option value="minimax">MiniMax (M4)</option>
         <option value="anthropic">Anthropic Claude</option>
+        <option value="custom" data-i18n="providerCustom"></option>
       </select>
     </label>
     <p id="keyState" class="muted"></p>
     <label><span><span id="keyLabel">API Key</span><span data-i18n="keySuffix"></span></span><input id="apiKey" type="password" autocomplete="off" data-i18n-ph="keyPh"></label>
-    <label><span data-i18n="model"></span><input id="modelName"></label>
+    <label><span id="modelLabel" data-i18n="model"></span><input id="modelName"></label>
     <label id="baseURLWrap"><span data-i18n="mmRegion"></span>
       <select id="mmRegion">
         <option value="intl" data-i18n="mmIntl"></option>
@@ -208,6 +209,9 @@
       </select>
       <input id="baseURL" class="hidden" placeholder="https://.../anthropic">
     </label>
+    <!-- 自定义接口：地址、模型、Key 三项必填（模型与 Key 用上面两个输入框） -->
+    <label id="customURLWrap" class="hidden"><span data-i18n="customURL"></span><input id="customBaseURL" type="url" placeholder="https://…" autocomplete="off" spellcheck="false"></label>
+    <p id="customNote" class="muted hidden" data-i18n="customNote"></p>
     <label><span data-i18n="speed"></span>
       <select id="speed">
         <option value="fast" data-i18n="speedFast"></option>

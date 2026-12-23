@@ -1964,17 +1964,25 @@ $("#restoreFile").onchange = async (e) => {
 };
 
 function fillProviderFields(id) {
-  const P = cfg.providers[id];
-  $("#keyLabel").textContent = t("keyLabel", P.label);
-  $("#keyState").textContent = P.hasKey ? t("keyOk", P.label) : t("keyMissing", P.label);
+  const P = cfg.providers[id], custom = id === "custom";
+  // 「自定义接口」的名称跟着界面语言走（服务商表里只有中文名）
+  const label = custom ? t("providerCustom") : P.label;
+  $("#keyLabel").textContent = t("keyLabel", label);
+  $("#keyState").textContent = P.hasKey ? t("keyOk", label) : t("keyMissing", label);
   $("#apiKey").value = "";
-  $("#modelName").placeholder = P.defaultModel;
+  // 模型：其余两家留空用默认；自定义接口没有默认，必填
+  $("#modelLabel").dataset.i18n = custom ? "modelCustom" : "model";
+  $("#modelLabel").textContent = t(custom ? "modelCustom" : "model");
+  $("#modelName").placeholder = custom ? "" : P.defaultModel;
   $("#modelName").value = P.model === P.defaultModel ? "" : P.model;
   $("#baseURLWrap").classList.toggle("hidden", id !== "minimax");
   const region = P.baseURL === MM_URLS.intl ? "intl" : P.baseURL === MM_URLS.cn ? "cn" : "custom";
   $("#mmRegion").value = region;
   $("#baseURL").value = P.baseURL;
   $("#baseURL").classList.toggle("hidden", region !== "custom");
+  $("#customURLWrap").classList.toggle("hidden", !custom);
+  $("#customNote").classList.toggle("hidden", !custom);
+  $("#customBaseURL").value = P.baseURL;
 }
 const MM_URLS = { intl: "https://api.minimax.io/anthropic", cn: "https://api.minimaxi.com/anthropic" };
 $("#mmRegion").onchange = () => {
@@ -2087,14 +2095,21 @@ $("#dlgSettings").addEventListener("close", async () => {
   if ($("#dlgSettings").returnValue !== "save") return;
   setEink($("#eink").checked);
   const provider = $("#provider").value;
+  const baseURL = (provider === "custom" ? $("#customBaseURL") : $("#baseURL")).value.trim();
   const saved = await api("/api/config", { method: "POST", body: {
     lang: $("#langSel").value, provider, apiKey: $("#apiKey").value, model: $("#modelName").value.trim(), effort: $("#effort").value, speed: $("#speed").value,
-    ...(provider === "minimax" ? { baseURL: $("#baseURL").value.trim() } : {}),
+    ...(provider !== "anthropic" ? { baseURL } : {}),
   } });
   // 配好 Key 就退出演示态：服务端接下来按 Key 走真实模型（--mock 启动时演示态锁死，不退）
   if (saved.hasKey && cfg.demoActive && !cfg.mockLocked) return exitDemo("switchedToReal");
   loadShelf();
   toast(t("settingsSaved"));
+});
+// 自定义接口三项必填（Key 以前存过的话可以留空）：没填全就不让「保存」关掉设置框，免得存进去一个用不了的配置
+$("#dlgSettings").addEventListener("submit", (e) => {
+  if (e.submitter?.value !== "save" || $("#provider").value !== "custom") return;
+  const ok = /^https:\/\/\S+$/.test($("#customBaseURL").value.trim()) && $("#modelName").value.trim() && ($("#apiKey").value.trim() || cfg.providers?.custom?.hasKey);
+  if (!ok) { e.preventDefault(); toast(t("customIncomplete"), 6000); }
 });
 
 function setEink(on) {

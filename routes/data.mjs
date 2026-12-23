@@ -2,10 +2,11 @@
 import fs from "node:fs";
 import {
   CONFIG_FILE, DEMO_FILE, PROFILE_FILE, PROVIDERS,
-  providerOf, hasCredentials, loadConfig, saveConfig, langOf,
+  providerOf, hasCredentials, loadConfig, saveConfig, langOf, normalizeBaseURL, customComplete, flashEndpoint,
   isMock, demoActive, MOCK_FLAG, loadProfile, writeJson,
 } from "../lib/store.mjs";
 import { sendJson, readBody, bodyObject, httpError } from "../lib/http.mjs";
+import { ERR } from "../prompts.mjs";
 import { LAN } from "../lib/lan.mjs";
 import { exportBackup, importBackup } from "../lib/backup.mjs";
 import { seedDemo } from "../lib/demo-seed.mjs";
@@ -19,7 +20,7 @@ export async function handleData(req, res, url, p, m) {
       return [id, { label: P.label, model: P.model, fastModel: PROVIDERS[id].fastModel, baseURL: P.baseURL, hasKey: hasCredentials(cfg, id), defaultModel: PROVIDERS[id].model, defaultBaseURL: PROVIDERS[id].baseURL }];
     }));
     // firstRun / mockLocked / demoActive 三个演示模式字段见 lib/mock.mjs 头注释；firstRun 只读判断，不写任何文件
-    sendJson(res, 200, { provider: cfg.provider, hasKey: hasCredentials(cfg), flashAvailable:!!process.env.DEEPSEEK_API_KEY, effort: cfg.effort, speed: cfg.speed, lang: cfg.lang, providers, mock: isMock(), lan: LAN, firstRun: !MOCK_FLAG && !fs.existsSync(CONFIG_FILE), mockLocked: MOCK_FLAG, demoActive: demoActive() });
+    sendJson(res, 200, { provider: cfg.provider, hasKey: hasCredentials(cfg), flashAvailable: Boolean(flashEndpoint(cfg)), effort: cfg.effort, speed: cfg.speed, lang: cfg.lang, providers, mock: isMock(), lan: LAN, firstRun: !MOCK_FLAG && !fs.existsSync(CONFIG_FILE), mockLocked: MOCK_FLAG, demoActive: demoActive() });
     return true;
   }
   if (p === "/api/config" && m === "POST") {
@@ -37,10 +38,13 @@ export async function handleData(req, res, url, p, m) {
       else if (/^[A-Za-z0-9._:@-]+$/.test(model)) cfg.models[id] = model;
     }
     if (typeof body.baseURL === "string") {
-      const u = body.baseURL.trim();
+      // 存成不带 /v1 的根地址（使用者填 https://xxx/v1 也行）；自定义接口只能走 https
+      const u = normalizeBaseURL(body.baseURL);
       if (!u) delete cfg.baseURLs[id];
-      else if (/^https:\/\/[^\s]+$/.test(u)) cfg.baseURLs[id] = u.replace(/\/+$/, "");
+      else if (/^https:\/\/\S+$/.test(u)) cfg.baseURLs[id] = u;
     }
+    // 自定义接口没有默认值：选了它、这次又存了 Key，地址和模型就必须同时在——否则存进去也用不了，每次调用都会报「还没填全」
+    if (id === "custom" && typeof body.apiKey === "string" && body.apiKey.trim() && !customComplete(cfg)) throw httpError(400, ERR[cfg.lang].customIncomplete);
     saveConfig(cfg);
     sendJson(res, 200, { ok: true, hasKey: hasCredentials(cfg) });
     return true;

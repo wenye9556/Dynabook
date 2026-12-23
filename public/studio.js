@@ -33,7 +33,7 @@ function rawLog(message){
 function friendly(raw){
   const s=String(raw||"");
   if(/没有配置|没有 Key|还没有填 Key|no key|api key/i.test(s))return T("还没有填 Key：请到「设置」里填一个，或先看演示。","No key yet: add one in Settings, or try the demo.");
-  if(/DEEPSEEK_API_KEY|自由实验室需要|自由实验室现在还不能用|还没有接通/i.test(s))return T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里填好 Key，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to add a key in Settings, then reopen Dynabook. To see it first, enter the demo from the shelf.");
+  if(/DEEPSEEK_API_KEY|自由实验室需要|自由实验室现在还不能用|还没有接通/i.test(s))return T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里选「自定义接口」，把接口地址、模型和 Key 填好，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to choose “Custom endpoint” in Settings and fill in the address, model and key, then reopen Dynabook. To see it first, enter the demo from the shelf.");
   if(/超时|timeout|timed out/i.test(s))return T("这次等得太久了，请再试一次。","That took too long. Please try again.");
   if(/failed to fetch|fetch failed|networkerror|load failed/i.test(s))return T("连不上 Dynabook：请先在电脑上双击「启动Dynabook.bat」，再刷新这一页。","Can’t reach Dynabook: start it on the computer first, then reload this page.");
   if(/场景太大|too large|too big/i.test(s))return T("这个场景太大了，请新开一页再试。","This scene is too big. Start a new page and try again.");
@@ -336,6 +336,6 @@ function applyLang(){
 fetch("/api/config").then(r=>r.json()).then(c=>{
   EN=c.lang==="en";
   $("model").textContent=c.mock?T("演示回放","Demo replay"):T("现场创作","Live studio");   // 不显示厂商 / 模型名
-  if(!c.mock&&!c.flashAvailable)$("alert").textContent=T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里填好 Key，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to add a key in Settings, then reopen Dynabook. To see it first, enter the demo from the shelf.");
+  if(!c.mock&&!c.flashAvailable)$("alert").textContent=T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里选「自定义接口」，把接口地址、模型和 Key 填好，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to choose “Custom endpoint” in Settings and fill in the address, model and key, then reopen Dynabook. To see it first, enter the demo from the shelf.");
   applyLang();
 }).catch(()=>{});
