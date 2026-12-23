@@ -61,7 +61,7 @@ async function studioTurn(req,res) {
   const discovery=context.engine==="discovery";
   if (isMock()&&!discovery) return sendJson(res,200,{...demoScene(context),model:"Mock"});
   if (isMock()) return sendJson(res,200,{...demoDiscovery(context),model:"Mock"});
-  if (!process.env.DEEPSEEK_API_KEY) throw httpError(400,"自由实验室需要 DEEPSEEK_API_KEY");
+  if (!process.env.DEEPSEEK_API_KEY) throw httpError(400,"自由实验室现在还不能用：请让这台电脑的主人到「设置」里填好 Key");
   const input=JSON.stringify(context);
   if(input.length>110000) throw httpError(413,"场景太大，请新开一页");
   const content=[{type:"text",text:input}];
@@ -78,7 +78,7 @@ async function studioTurn(req,res) {
       if(context.phase==="audit"&&typeof result?.issue==="string")return sendJson(res,200,{issue:result.issue.slice(0,1000)});
       if(!result?.text)throw Error();
       return sendJson(res,200,{text:String(result.text).slice(0,800)});
-    }catch{throw httpError(503,"DeepSeek review unavailable")}finally{clearTimeout(timeout)}
+    }catch{throw httpError(503,"自由实验室这次没能复查画面，请稍后再试")}finally{clearTimeout(timeout)}
   }
   const streaming=req.headers.accept==="application/x-ndjson";
   if(streaming)res.writeHead(200,{"Content-Type":"application/x-ndjson; charset=utf-8","Cache-Control":"no-store"});

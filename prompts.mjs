@@ -255,28 +255,29 @@ export const CTX = {
   },
 };
 
-// 服务端报错文字
+// 服务端报错文字。其中若干条会原样进界面的状态栏 / toast（流式 error 事件、档案更新、进入演示），所以一律用学习者语言：
+// 不出现厂商名、HTTP 状态码、参数名（max_tokens）、协议词（JSON）；技术细节由调用方写进 console。
 export const ERR = {
   zh: {
-    badKeyMinimax: "MiniMax 的 API Key 无效：请在「设置」里检查 Key，并确认「MiniMax 平台」选对了（国内版和国际版的 Key 不互通）。",
-    badKey: (p) => `${p} 的 API Key 无效：请在「设置」里检查。`,
-    rate: "请求太频繁（限流），稍等再试。",
-    api: (p, s, m) => `${p} API 错误 ${s ?? ""}: ${m}`,
-    noKey: (p) => `还没有配置 ${p} 的 API Key：请在「设置」里填写。`,
-    refusal: "模型拒绝了这次请求。",
-    truncated: "模型输出被截断（max_tokens），可以把思考深度调低。",
-    noJson: "模型没有返回 JSON", badProfile: "模型返回的档案格式不对",
+    badKeyMinimax: "这个 Key 不能用：请到「设置」里检查 Key，并确认「平台」选对了（国内版和国际版的 Key 不互通）。",
+    badKey: "这个 Key 不能用：请到「设置」里检查一下。",
+    rate: "问得太快了，歇一会儿再试。",
+    api: "这次没有连上服务商，请稍后再试。",
+    noKey: "还没有填 Key：请到「设置」里填一个，或先看演示。",
+    refusal: "这次它没有作答，换个问法再试试。",
+    truncated: "这次的回答太长，没有写完。把「思考深度」调低一点再试。",
+    noJson: "这次没听懂它的回答，再试一次。", badProfile: "这次没能整理你的学习档案，稍后再试。",
     noPurpose: "请写下这本笔记的目的", noNotebook: "笔记本不存在",
   },
   en: {
-    badKeyMinimax: "MiniMax rejected the API key. Check the key in Settings and make sure the MiniMax platform is right (China and international keys don't work across platforms).",
-    badKey: (p) => `${p} rejected the API key. Check it in Settings.`,
-    rate: "Too many requests (rate limited). Try again in a moment.",
-    api: (p, s, m) => `${p} API error ${s ?? ""}: ${m}`,
-    noKey: (p) => `No ${p} API key yet. Add one in Settings.`,
-    refusal: "The model declined this request.",
-    truncated: "The model's output was cut off (max_tokens). Try a lower thinking effort.",
-    noJson: "The model didn't return JSON", badProfile: "The model returned the profile in the wrong format",
+    badKeyMinimax: "That key doesn't work. Check it in Settings and make sure the platform is right (China and international keys don't work across platforms).",
+    badKey: "That key doesn't work. Please check it in Settings.",
+    rate: "That's a lot of questions in a row. Wait a moment and try again.",
+    api: "Couldn't reach the provider this time. Please try again later.",
+    noKey: "No key yet: add one in Settings, or try the demo.",
+    refusal: "It declined to answer this time. Try asking in a different way.",
+    truncated: "The answer was too long to finish. Try a lower thinking depth.",
+    noJson: "That reply couldn't be understood. Please try again.", badProfile: "Your learning profile couldn't be updated this time. Please try again later.",
     noPurpose: "Please write what this notebook is for", noNotebook: "Notebook not found",
   },
 };

@@ -32,8 +32,8 @@ function rawLog(message){
 // 红线 11：把技术性错误映射成学习者语言；原始 message 只进 console 与开发日志（?dev=1）
 function friendly(raw){
   const s=String(raw||"");
-  if(/没有配置|没有 Key|no key|api key/i.test(s))return T("还没有填 Key：请到「设置」里填一个，或先看演示。","No key yet: add one in Settings, or try the demo.");
-  if(/DEEPSEEK_API_KEY|自由实验室需要|还没有接通/i.test(s))return T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里填好 Key，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to add a key in Settings, then reopen Dynabook. To see it first, enter the demo from the shelf.");
+  if(/没有配置|没有 Key|还没有填 Key|no key|api key/i.test(s))return T("还没有填 Key：请到「设置」里填一个，或先看演示。","No key yet: add one in Settings, or try the demo.");
+  if(/DEEPSEEK_API_KEY|自由实验室需要|自由实验室现在还不能用|还没有接通/i.test(s))return T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里填好 Key，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to add a key in Settings, then reopen Dynabook. To see it first, enter the demo from the shelf.");
   if(/超时|timeout|timed out/i.test(s))return T("这次等得太久了，请再试一次。","That took too long. Please try again.");
   if(/场景太大|too large|too big/i.test(s))return T("这个场景太大了，请新开一页再试。","This scene is too big. Start a new page and try again.");
   return T("这次没有成功，请再试一次。","That didn't work. Please try again.");

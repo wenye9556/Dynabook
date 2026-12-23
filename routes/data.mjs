@@ -57,7 +57,7 @@ export async function handleData(req, res, url, p, m) {
   // 进入演示：只在没有任何 Key 时可用（有 Key 返回 409，前端据此不显示入口）；写入演示态并种演示数据
   if (p === "/api/demo/enter" && m === "POST") {
     await readBody(req);
-    if (hasCredentials(loadConfig())) throw httpError(409, "已配置模型 Key，无需进入演示模式");
+    if (hasCredentials(loadConfig())) throw httpError(409, "这台电脑已经填了 Key，不需要再进入演示");
     const r = seedDemo();
     writeJson(DEMO_FILE, { active: true, updatedAt: new Date().toISOString() });
     sendJson(res, 200, { ok: true, appended: r.appended, firstTime: r.firstTime, counts: r.counts });

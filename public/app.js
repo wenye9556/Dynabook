@@ -51,9 +51,9 @@ const page = () => nb.pages[nb.pageIndex];
 function friendlyError(raw) {
   const s = String(raw || "");
   console.warn("[error]", s);
-  if (/没有配置|没有 Key|no key|api key|apikey/i.test(s)) return t("errNeedKey");
+  if (/没有配置|没有 Key|还没有填 Key|no key|api key|apikey/i.test(s)) return t("errNeedKey");
   if (/笔记本不存在|notebook not found|noNotebook/i.test(s)) return t("errNoNotebook");
-  if (/请求太大|too large|too big/i.test(s)) return t("errTooLarge");
+  if (/请求太大|内容太多|too large|too big/i.test(s)) return t("errTooLarge");
   if (/超时|timeout|timed out/i.test(s)) return t("errTimeout");
   return t("failGeneric");
 }

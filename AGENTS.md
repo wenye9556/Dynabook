@@ -21,18 +21,18 @@
 | `public/` | 前端全部：9 个多页面 HTML（index / lab / guide / studio / discovery / map / teacher / report / help）+ 原生 ES Module + CSS（颜色字面值只在 `tokens.css`）；应用壳 `shell.js` / `shell.css`、手写 Service Worker `sw.js`、图标。无构建步骤，源码即发布物 |
 | `routes/` | 服务端路由模块（M3-1 拆出）：`data.mjs`（配置 / 演示端点 / 档案 / 备份）、`notebooks.mjs`、`p0.mjs`（地图 / 证据 / 复习 / 任务包 / 报告 / 笔记 / 提案）、`ai.mjs`（七个模型调用点 + 反思）、`static.mjs` |
 | `lib/` | 服务端模块：P0 后端（`vault` / `mastery` / `evidence` / `guide-sync` / `notes` / `assignments` / `report` / `service` / `config` / `backup` / `mastery-history` / `demo-seed`）+ 服务端公共模块（`http.mjs` HTTP 工具、`store.mjs` 存储与配置、`ai-client.mjs` 模型客户端与手写识别、`mock.mjs` 演示回放、`lan.mjs` 局域网口令门） |
-| `prompts.mjs` | 笔记本老师的系统提示词、反思、上下文模板、错误文案、插画师、漫游、互动课提示词；**协议冻结，一个字符不改** |
+| `prompts.mjs` | 笔记本老师的系统提示词、反思、上下文模板、错误文案、插画师、漫游、互动课提示词。**提示词正文与输出协议冻结**：不得改写既有提示词；只允许两类改动——① 在文件末尾追加新的常量并带版本注释（如 T3 的诊断提示词、T4 的版本号）；② `ERR` 报错文案表的措辞（它会原样进状态栏 / toast，所以用学习者语言，红线 11），改它要同步依赖原文的测试断言并在执行记录里说明 |
 | `vault/` | Obsidian 兼容知识库：27 个节点（17 concept / 4 method / 6 misconception）+ `_meta/guide-map.json` + `_staging/proposals.json`；永不删除 |
 | `data/` | 运行时数据（gitignore）：`config.json`（Key 只存这里）、`profile.json`、`notebooks/`、`learners/local/evidence.jsonl`（只追加）；永不删除 |
-| `test/` | `node --test` 测试（21 个文件 136 项）+ `scripts/lint-vault.mjs`；真起服务的测试一律临时数据目录 + vault 副本 + 随机端口 |
+| `test/` | `node --test` 测试（22 个文件；用例数以 `npm run check` 的输出为准，只增不减）+ `scripts/lint-vault.mjs`；真起服务的测试一律临时数据目录 + vault 副本 + 随机端口 |
 | `scripts/` | `lint-vault.mjs`、`seed-demo.mjs`、`qa-shots.mjs`（无头 Edge + CDP 截图巡检）、`check-full.mjs`、`ink-svg.mjs`、`art-src/`（历史课插图生成源） |
-| `docs/` | 产品规格（宪法）、架构、验证矩阵、路线图、各轮改造计划（`改造计划-4.md` 为当前任务书）、内容审计、打磨清单、清理清单、改进建议、`qa/`（39 张截图基线 + `report.json` + `polish/` 走查证据） |
+| `docs/` | 产品规格（宪法）、架构、验证矩阵、路线图、各轮改造计划（`改造计划-4.md` 为当前任务书，末尾是逐轮执行记录与验收）、检查者交接文档（`验收交接.md`）、内容审计、打磨清单、清理清单、改进建议、`qa/`（39 张截图基线 + `report.json` + `polish/` 走查证据） |
 
 ## 3. 常用命令
 
 ```bash
 npm start                 # node server.mjs，http://localhost:5178（本机模式）
-npm run check             # 发版前唯一入口：node --test（136 项）+ vault lint（0 错 0 警）
+npm run check             # 发版前唯一入口：node --test（全量，只增不减）+ vault lint（0 错 0 警）
 npm run check:full        # check + 自建临时服务（mock）跑 13 页 × 3 尺寸 = 39 张截图与 console 巡检，产物 tmp/qa-check
 npm run lint:vault        # 只跑 vault 与 guide-map 校验
 npm run demo:seed         # 幂等种演示数据（临时目录用 DYNA_DATA_DIR / DYNA_VAULT_DIR 隔离）

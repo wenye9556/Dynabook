@@ -155,7 +155,8 @@ test("runtime demo: firstRun → enter → playable without a key → exit → b
     const nb = (await req(base, "POST", "/api/notebooks", { purpose: "月亮为什么绕着地球转？", lang: "zh" })).data;
     assert.equal(nb.mode, undefined, "普通笔记本");
     const denied = await sse(base, "/api/ai/turn", { notebookId: nb.id, pageIndex: 0, trigger: "start" });
-    assert.ok(denied.error?.includes("API Key"), "课堂回合报没有 Key");
+    // 报错文案已改成学习者语言（不再出现「API Key」）；这里断言的是「明确说还没填 Key」，第 278 行的「回放 / replay」断言不受影响
+    assert.ok(denied.error?.includes("还没有填 Key"), "课堂回合报没有 Key");
     assert.equal(denied.ops.length, 0);
 
     // 2) 进入演示：写入演示态并种数据；不碰 config.json
