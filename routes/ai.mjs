@@ -13,7 +13,7 @@ import {
 } from "../lib/store.mjs";
 import { sendJson, readBody, httpError, apiErrorMessage, ownMessage } from "../lib/http.mjs";
 import { buildRequest, extractJson, buildTurnContext, textTurn, flashReply, recognizeInk, TEXT_PARTNER } from "../lib/ai-client.mjs";
-import { mockTurn, mockDraw, mockTutorReply, mockRoamAction, demoDiscovery, mockReflect } from "../lib/mock.mjs";
+import { mockTurn, mockTurnLines, mockDraw, mockTutorReply, mockRoamAction, demoDiscovery, mockReflect } from "../lib/mock.mjs";
 
 async function guideTurn(req,res){
   const {id,question,step,finish,observation,scene}=await readBody(req,12000);
@@ -380,6 +380,16 @@ async function reflect(res, nb) {
 
 export async function handleAi(req, res, url, p, m) {
   if (p === "/api/ai/turn" && m === "POST") { await aiTurn(req, res); return true; }
+  // HS-7：只读回放（课堂兜底）。复用 mock 剧本，不写任何文件、不 seed 演示数据、不改 demoActive。
+  if (p === "/api/demo/replay" && m === "POST") {
+    const body = await readBody(req, 64 * 1024);
+    const nb = loadNotebook(body.notebookId);
+    const lang = langOf(body.lang || nb.lang);
+    const trigger = ["start", "ask", "idle", "lasso"].includes(body.trigger) ? body.trigger : "idle";
+    const ops = mockTurnLines({ trigger, lasso: body.lasso }, lang, nb);
+    sendJson(res, 200, { ops, lang });
+    return true;
+  }
   if (p === "/api/ai/tutor" && m === "POST") { await tutorTurn(req, res); return true; }
   if (p === "/api/ai/studio" && m === "POST") { await studioTurn(req, res); return true; }
   if (p === "/api/ai/guide" && m === "POST") { await guideTurn(req, res); return true; }

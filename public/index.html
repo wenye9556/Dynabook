@@ -65,6 +65,8 @@
 
 <!-- 笔记本 / Notebook -->
 <section id="notebook" class="view hidden">
+  <!-- HS-7：模型故障时的回放兜底横幅（只在回放态出现；明说预置内容不读字） -->
+  <div id="replayWarn" class="warn mock hidden" role="status"><span data-i18n="replayWarn"></span> <button id="btnReplayExit" class="btn" type="button" data-i18n="replayExit"></button></div>
   <div class="toolbar" id="toolbar" role="toolbar">
     <button id="btnBack" class="tb" data-i18n-title="shelfTitle"><span class="ic" aria-hidden="true">‹</span><span class="lbl" data-i18n="shelf"></span></button>
     <span id="nbTitle" class="nb-title"></span>
@@ -118,7 +120,7 @@
         <ul id="seeView" class="see"></ul>
       </div>
       <div id="status" class="status"></div>
-      <div class="side-actions"><button id="btnStop" class="btn hidden" type="button" data-i18n="stop"></button></div>
+      <div class="side-actions"><button id="btnReplay" class="btn hidden" type="button" data-i18n="replayBtn"></button><button id="btnStop" class="btn hidden" type="button" data-i18n="stop"></button></div>
     </aside>
   </div>
   <div class="stage-ctl" id="stageCtl" role="group" aria-label="zoom">

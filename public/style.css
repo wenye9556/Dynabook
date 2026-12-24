@@ -109,6 +109,9 @@ body.eink * { box-shadow: none !important; transition: none !important; animatio
 .side-actions { display: flex; gap: 6px; margin-top: 6px; }
 .side-actions .btn { min-height: 30px; padding: 3px 10px; font-size: 12px; }
 .status .btn { margin-left: 8px; min-height: 26px; padding: 2px 8px; font-size: 12px; }
+#replayWarn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 12px 0; }
+#replayWarn > span { flex: 1 1 320px; min-width: 0; line-height: 1.6; }
+#replayWarn .btn { flex: none; min-height: 40px; white-space: nowrap; }
 @keyframes pulse { 50% { opacity: .2; } }
 
 /* 三端新增控件在电脑端的默认状态：抽屉 / 悬浮按钮 / 侧栏切换都隐藏 */

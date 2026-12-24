@@ -30,6 +30,8 @@ let activePointer = null;
 let busy = false;              // AI 回合进行中
 let idleTimer = null;
 let turnAbort = null, turnTimedOut = false, turnUserStopped = false, lastTurnTrigger = null;   // HS-4：课堂回合可取消/超时/重试
+let switchToReplayRequested = false;   // HS-7：点「看演示回放」时中止真实请求并切回放
+const DRAW_OPS = new Set(["write", "ellipse", "path", "arrow", "circle", "suggest", "move", "draw", "newpage"]);
 let pendingLasso = null;
 let curTurn = 0;               // 当前 AI 回合的编号（同一回合画的东西互相可以重叠，比如图上的标注）
 let drawing = 0;               // 后台正在画的插图数
@@ -589,6 +591,12 @@ function armIdle(ms) {
 }
 $("#btnAsk").onclick = () => aiTurn("ask");
 $("#btnStop").onclick = () => { turnUserStopped = true; turnAbort?.abort(); };
+$("#btnReplay").onclick = () => { if (!busy) return; switchToReplayRequested = true; turnAbort?.abort(); };
+$("#btnReplayExit").onclick = () => {
+  if (!nb) return;
+  nb.replay = false; hideReplayWarn(); nb.lastSeenAt = Date.now(); scheduleSave();
+  setStatus(cfg.mock ? t("stMock") : cfg.hasKey ? t("stReady") : t("stNoKey"), cfg.mock || !cfg.hasKey ? "err" : "");
+};
 
 // ---------------- 给 AI 看的东西 ----------------
 function snapshot(lasso) {
@@ -1035,31 +1043,67 @@ $("#autoReply").onchange = () => {
 };
 
 
+function showReplayWarn() { $("#replayWarn").classList.remove("hidden"); }
+function hideReplayWarn() { $("#replayWarn").classList.add("hidden"); }
+
+// HS-7：只读回放（不写证据、不 seed、不改演示态）。ops 由 /api/demo/replay 返回，复用现有执行器逐笔画出。
+async function runReplay(trigger, lasso = null) {
+  const res = await fetch("/api/demo/replay", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ notebookId: nb.id, trigger, lasso, lang: nb.lang }),
+  });
+  if (!res.ok) throw userError(t("replayFail"));
+  const data = await res.json();
+  const ops = Array.isArray(data.ops) ? data.ops : [];
+  nb.replay = true; showReplayWarn();
+  curTurn = Date.now();
+  for (const op of ops) {
+    try { await execOp(op); } catch (e) { console.warn("replay op failed", op, e); }
+  }
+  renderBase(); scheduleSave();
+}
+
+async function replayTurn(trigger) {
+  if (busy || !nb) return;
+  busy = true; clearTimeout(idleTimer); lastTurnTrigger = trigger;
+  const lasso = trigger === "lasso" ? pendingLasso : null;
+  pendingLasso = null;
+  try { await runReplay(trigger, lasso); setStatus(t("stReplay")); }
+  catch (e) { setStatus(shown(e), "err", { label: t("retry"), run: () => replayTurn(trigger) }); }
+  finally { busy = false; }
+}
+
 async function aiTurn(trigger) {
   if (busy || !nb) return;
   if (roaming()) return roamTurn(trigger);
+  if (nb.replay) return replayTurn(trigger);   // 已在回放兜底：继续放剧本，直到点「回到真实」
   busy = true;
   clearTimeout(idleTimer);
   lastTurnTrigger = trigger;
-  turnTimedOut = false; turnUserStopped = false;
+  turnTimedOut = false; turnUserStopped = false; switchToReplayRequested = false;
   const ctl = new AbortController();
   turnAbort = ctl;
   const turnTimer = setTimeout(() => { turnTimedOut = true; ctl.abort(); }, 75000);
   $("#btnStop").classList.remove("hidden");
+  $("#btnReplay").classList.add("hidden");
   const lasso = trigger === "lasso" ? pendingLasso : null;
   pendingLasso = null;
   const turnStart = Date.now();
   curTurn = turnStart;
   setStatus(trigger === "start" ? t("stOpening") : t("stLooking"), "busy");
+  let gotDraw = false;
+  // 8s 仍无首个可绘动作：给「看演示回放」按钮（不自动切，真实响应迟到仍照常画）
+  const slowTimer = setTimeout(() => { if (!gotDraw && !turnTimedOut && !turnUserStopped && nb) $("#btnReplay").classList.remove("hidden"); }, 8000);
   let chain = Promise.resolve();
   const enqueue = (op) => { chain = chain.then(() => execOp(op)).catch((e) => console.warn("op failed", op, e)); };
   const handleLine = (line) => {
     const op = parseOp(line);
     if (!op) return;
+    if (!gotDraw && DRAW_OPS.has(op.op)) { gotDraw = true; clearTimeout(slowTimer); $("#btnReplay").classList.add("hidden"); }
     if (op.op === "draw") op._ill = startIllustration(op);
     enqueue(op);
   };
-  let failed = null;
+  let failed = null, needReplay = false;
   try {
     const image = snapshot(lasso);
     const elements = describeElements();
@@ -1070,16 +1114,27 @@ async function aiTurn(trigger) {
     });
     failed = await readLines(res, handleLine);
     await chain;
+    if (failed) needReplay = !turnUserStopped;
   } catch (e) {
-    failed = turnUserStopped ? t("stStopped") : turnTimedOut ? t("errTimeout") : shown(e);
+    if (switchToReplayRequested) { failed = null; needReplay = true; }
+    else { failed = turnUserStopped ? t("stStopped") : turnTimedOut ? t("errTimeout") : shown(e); needReplay = !turnUserStopped; }
   } finally {
-    clearTimeout(turnTimer);
+    clearTimeout(turnTimer); clearTimeout(slowTimer);
     turnAbort = null;
     $("#btnStop").classList.add("hidden");
+    $("#btnReplay").classList.add("hidden");
   }
   if (!nb) { busy = false; return; }   // 回书架时已离开这本笔记本
   nb.lastSeenAt = turnStart;
   busy = false;
+  if (needReplay) {
+    busy = true;
+    try { await runReplay(trigger, lasso); setStatus(t("stReplay")); }
+    catch (e) { setStatus(shown(e), "err", { label: t("retry"), run: () => aiTurn(trigger) }); }
+    finally { busy = false; }
+    renderBase(); scheduleSave();
+    return;
+  }
   if (failed) setStatus(failed, "err", { label: t("retry"), run: () => aiTurn(lastTurnTrigger || "ask") });
   else setStatus(drawing ? t("stDrawing") : t("stYourTurn"));
   renderBase();
@@ -1820,6 +1875,8 @@ async function openNotebook(id) {
   if(nb.mode==="discovery"){location.href="discovery.html?id="+encodeURIComponent(id);return}
   if(nb.mode==="guide"){location.href="guide.html?id="+encodeURIComponent(id);return}
   $("#btnStop").classList.add("hidden");
+  $("#btnReplay").classList.add("hidden");
+  hideReplayWarn();
   pendingLasso = null;
   applyDevice(); setSide(false); resetZoom();
   $("#roamHelp").classList.toggle("hidden", !roaming());
@@ -1852,6 +1909,7 @@ async function openNotebook(id) {
   nb.log.filter((e) => e.who === "see").slice(-8).forEach((e) => addSee(e.text));
   renderPlan();
   setTool("pen");
+  if (nb.replay) showReplayWarn(); else hideReplayWarn();
   if (cfg.mock) setStatus(t("stMock"), "err");
   else setStatus(cfg.hasKey ? t("stReady") : t("stNoKey"), cfg.hasKey ? "" : "err");
   resize();
@@ -1864,6 +1922,8 @@ async function backToShelf() {
   clearTimeout(idleTimer);
   turnUserStopped = true; turnAbort?.abort();
   $("#btnStop").classList.add("hidden");
+  $("#btnReplay").classList.add("hidden");
+  hideReplayWarn();
   await saveNow();
   nb = null;
   document.body.classList.remove("pen-down", "zoomed");
