@@ -277,22 +277,29 @@ async function aiTurn(req, res) {
 
   if (isMock()) return mockTurn(body, send, res, lang, nb);
 
+  // HS-4：课堂回合显式超时（默认 60s；测试用 DYNA_TURN_TIMEOUT_MS 注入短值）。超时/断开时中止上游，回学习者语言。
+  const timeoutMs = Math.min(600000, Math.max(1000, Number(process.env.DYNA_TURN_TIMEOUT_MS) || 60000));
+  const ac = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ac.abort(new Error("turn timeout")); }, timeoutMs);
   let stream;
-  res.on("close", () => { if (!res.writableEnded) stream?.abort(); });
+  res.on("close", () => { ac.abort(); if (!res.writableEnded) stream?.abort(); });
   try {
     const { api, params } = buildRequest(cfg, { system: SYSTEM[lang], messages: [{ role: "user", content }], live: true });
     if (process.env.DYNA_DUMP) fs.writeFileSync(process.env.DYNA_DUMP, JSON.stringify(params));   // 调试：保存最近一次请求
     const t0 = Date.now(); let tFirst = 0;
-    stream = api.stream(params);
-    stream.on("text", (t) => { if (!tFirst) tFirst = Date.now() - t0; send("delta", { t }); });
+    stream = api.stream(params, { signal: ac.signal, maxRetries: 0 });
+    stream.on("text", (t) => { if (ac.signal.aborted) return; if (!tFirst) tFirst = Date.now() - t0; send("delta", { t }); });
     const msg = await stream.finalMessage();
     console.log(`[turn] ${params.model} ${body.trigger} first=${(tFirst / 1000).toFixed(1)}s total=${((Date.now() - t0) / 1000).toFixed(1)}s out=${msg.usage?.output_tokens} think=${msg.usage?.output_tokens_details?.thinking_tokens}`);
     if (msg.stop_reason === "refusal") send("error", { message: ERR[cfg.lang].refusal });
     else if (msg.stop_reason === "max_tokens") send("error", { message: ERR[cfg.lang].truncated });
     send("done", { stop: msg.stop_reason, model: msg.model, usage: msg.usage });
   } catch (e) {
-    if (!res.writableEnded) send("error", { message: apiErrorMessage(e, cfg, providerOf(cfg)) });
-  }
+    if (!res.destroyed && !res.writableEnded) {
+      send("error", { message: timedOut ? ERR[lang].timeout : apiErrorMessage(e, cfg, providerOf(cfg)) });
+    }
+  } finally { clearTimeout(timer); }
   res.end();
 }
 

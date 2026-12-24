@@ -29,6 +29,7 @@ let penSeen = false;           // 用过手写笔后忽略手指触摸（防误�
 let activePointer = null;
 let busy = false;              // AI 回合进行中
 let idleTimer = null;
+let turnAbort = null, turnTimedOut = false, turnUserStopped = false, lastTurnTrigger = null;   // HS-4：课堂回合可取消/超时/重试
 let pendingLasso = null;
 let curTurn = 0;               // 当前 AI 回合的编号（同一回合画的东西互相可以重叠，比如图上的标注）
 let drawing = 0;               // 后台正在画的插图数
@@ -587,6 +588,7 @@ function armIdle(ms) {
   }, ms);
 }
 $("#btnAsk").onclick = () => aiTurn("ask");
+$("#btnStop").onclick = () => { turnUserStopped = true; turnAbort?.abort(); };
 
 // ---------------- 给 AI 看的东西 ----------------
 function snapshot(lasso) {
@@ -1038,6 +1040,12 @@ async function aiTurn(trigger) {
   if (roaming()) return roamTurn(trigger);
   busy = true;
   clearTimeout(idleTimer);
+  lastTurnTrigger = trigger;
+  turnTimedOut = false; turnUserStopped = false;
+  const ctl = new AbortController();
+  turnAbort = ctl;
+  const turnTimer = setTimeout(() => { turnTimedOut = true; ctl.abort(); }, 75000);
+  $("#btnStop").classList.remove("hidden");
   const lasso = trigger === "lasso" ? pendingLasso : null;
   pendingLasso = null;
   const turnStart = Date.now();
@@ -1057,25 +1065,36 @@ async function aiTurn(trigger) {
     const elements = describeElements();
     await saveNow();
     const res = await fetch("/api/ai/turn", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
       body: JSON.stringify({ notebookId: nb.id, pageIndex: nb.pageIndex, trigger, lasso, image, elements }),
     });
     failed = await readLines(res, handleLine);
     await chain;
   } catch (e) {
-    failed = shown(e);
+    failed = turnUserStopped ? t("stStopped") : turnTimedOut ? t("errTimeout") : shown(e);
+  } finally {
+    clearTimeout(turnTimer);
+    turnAbort = null;
+    $("#btnStop").classList.add("hidden");
   }
+  if (!nb) { busy = false; return; }   // 回书架时已离开这本笔记本
   nb.lastSeenAt = turnStart;
   busy = false;
-  if (failed) setStatus(failed, "err"); else setStatus(drawing ? t("stDrawing") : t("stYourTurn"));
+  if (failed) setStatus(failed, "err", { label: t("retry"), run: () => aiTurn(lastTurnTrigger || "ask") });
+  else setStatus(drawing ? t("stDrawing") : t("stYourTurn"));
   renderBase();
   scheduleSave();
   if (hasNewUserInk()) armIdle(IDLE_MS);
 }
 
-function setStatus(text, cls = "") {
+function setStatus(text, cls = "", action = null) {
   const el = $("#status");
   el.textContent = text; el.className = "status " + cls;
+  if (action && action.label && typeof action.run === "function") {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn"; b.textContent = action.label; b.onclick = action.run;
+    el.append(b);
+  }
 }
 
 // ---------------- 指令执行 ----------------
@@ -1800,6 +1819,7 @@ async function openNotebook(id) {
   nb = await api(`/api/notebooks/${id}`);
   if(nb.mode==="discovery"){location.href="discovery.html?id="+encodeURIComponent(id);return}
   if(nb.mode==="guide"){location.href="guide.html?id="+encodeURIComponent(id);return}
+  $("#btnStop").classList.add("hidden");
   pendingLasso = null;
   applyDevice(); setSide(false); resetZoom();
   $("#roamHelp").classList.toggle("hidden", !roaming());
@@ -1842,6 +1862,8 @@ async function openNotebook(id) {
 async function backToShelf() {
   if (roaming()) clearRoam();
   clearTimeout(idleTimer);
+  turnUserStopped = true; turnAbort?.abort();
+  $("#btnStop").classList.add("hidden");
   await saveNow();
   nb = null;
   document.body.classList.remove("pen-down", "zoomed");
