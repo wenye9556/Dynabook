@@ -1,198 +1,95 @@
 {
-  "at": "2026-12-24T02:58:39.212Z",
-  "mode": "mock",
-  "sizes": "1440x900",
+  "at": "2026-12-24T15:26:34.478Z",
+  "tool": "scripts/demo-rehearse.mjs",
+  "mode": "mock + 演示种子",
+  "window": "1440,900",
+  "lang": "zh",
+  "script": "docs/演示脚本.md v2.1",
   "runs": [
     {
       "run": 1,
-      "notebookId": "94a252c8-53b2-4141-bbf0-51b15726e7fc",
-      "openMs": 604,
-      "firstDrawMs": 604,
-      "turnDoneMs": 16102,
-      "askMs": 2482,
-      "totalMs": 18731,
       "consoleErrors": [],
-      "slowWaits": 0,
-      "status": "轮到你了",
-      "errorStatus": false,
-      "ok": true,
-      "logTail": "ai: 引力\nai: （画了一幅图：彗星、带环的星球和一条虚线轨道）\nai: 月亮一直被地球拉着，为什么没有掉到地上？先说说你的猜想。\nsee: 你点了「问笔记本」。演示回放不读纸上的内容，接着放上一步。\nai: （给出建议墨迹）\nai: 灰色虚线：如果引力突然消失，月亮会沿这条直线一直飞走。"
+      "defaultOption": "no",
+      "openNotebookMs": 78,
+      "firstDrawMs": 500,
+      "openingDoneMs": 15393,
+      "pageFit": {
+        "viewport": "1410x805",
+        "visiblePct": 51
+      },
+      "liftToRequestMs": 1247,
+      "replyDoneMs": 2375,
+      "ghostAfterReply": true,
+      "mapReadyMs": 1020,
+      "queueBefore": 6,
+      "submitToListMs": 315,
+      "recentTopIsNew": true,
+      "toast": "复习已记录：自评：能讲清楚。",
+      "queueAfter": 6,
+      "drawerReadyMs": 257,
+      "drawerSaysStillNeeded": true,
+      "diagReadyMs": 0,
+      "diagHasSteps": true,
+      "teacherLoadedMs": 212,
+      "totalMs": 30167,
+      "ok": true
     },
     {
       "run": 2,
-      "notebookId": "c1e5cf5b-b5b0-4b7a-b60c-e973355cedfc",
-      "openMs": 513,
-      "firstDrawMs": 513,
-      "turnDoneMs": 15952,
-      "askMs": 2400,
-      "totalMs": 18486,
       "consoleErrors": [],
-      "slowWaits": 0,
-      "status": "轮到你了",
-      "errorStatus": false,
-      "ok": true,
-      "logTail": "ai: 引力\nai: （画了一幅图：彗星、带环的星球和一条虚线轨道）\nai: 月亮一直被地球拉着，为什么没有掉到地上？先说说你的猜想。\nsee: 你点了「问笔记本」。演示回放不读纸上的内容，接着放上一步。\nai: （给出建议墨迹）\nai: 灰色虚线：如果引力突然消失，月亮会沿这条直线一直飞走。"
+      "defaultOption": "no",
+      "openNotebookMs": 63,
+      "firstDrawMs": 434,
+      "openingDoneMs": 15400,
+      "pageFit": {
+        "viewport": "1410x805",
+        "visiblePct": 51
+      },
+      "liftToRequestMs": 1250,
+      "replyDoneMs": 2366,
+      "ghostAfterReply": true,
+      "mapReadyMs": 898,
+      "queueBefore": 6,
+      "submitToListMs": 187,
+      "recentTopIsNew": true,
+      "toast": "复习已记录：自评：能讲清楚。",
+      "queueAfter": 6,
+      "drawerReadyMs": 485,
+      "drawerSaysStillNeeded": true,
+      "diagReadyMs": 1,
+      "diagHasSteps": true,
+      "teacherLoadedMs": 138,
+      "totalMs": 30047,
+      "ok": true
     },
     {
       "run": 3,
-      "notebookId": "763b3619-46dd-4a9a-b00e-1184873eed33",
-      "openMs": 525,
-      "firstDrawMs": 525,
-      "turnDoneMs": 15920,
-      "askMs": 2479,
-      "totalMs": 18535,
       "consoleErrors": [],
-      "slowWaits": 0,
-      "status": "轮到你了",
-      "errorStatus": false,
-      "ok": true,
-      "logTail": "ai: 引力\nai: （画了一幅图：彗星、带环的星球和一条虚线轨道）\nai: 月亮一直被地球拉着，为什么没有掉到地上？先说说你的猜想。\nsee: 你点了「问笔记本」。演示回放不读纸上的内容，接着放上一步。\nai: （给出建议墨迹）\nai: 灰色虚线：如果引力突然消失，月亮会沿这条直线一直飞走。"
+      "defaultOption": "no",
+      "openNotebookMs": 77,
+      "firstDrawMs": 437,
+      "openingDoneMs": 15406,
+      "pageFit": {
+        "viewport": "1410x805",
+        "visiblePct": 51
+      },
+      "liftToRequestMs": 1245,
+      "replyDoneMs": 2385,
+      "ghostAfterReply": true,
+      "mapReadyMs": 850,
+      "queueBefore": 6,
+      "submitToListMs": 60,
+      "recentTopIsNew": true,
+      "toast": "复习已记录：自评：能讲清楚。",
+      "queueAfter": 6,
+      "drawerReadyMs": 154,
+      "drawerSaysStillNeeded": true,
+      "diagReadyMs": 0,
+      "diagHasSteps": true,
+      "teacherLoadedMs": 193,
+      "totalMs": 29555,
+      "ok": true
     }
   ],
-  "allPass": true,
-  "note": "顶层 runs 是 v1 脚本（证据一拍在课堂页）的 3 次彩排，保留作历史；现行脚本的彩排在 scriptV2。",
-  "scriptV2": {
-    "at": "2026-12-24T14:24:43.600Z",
-    "mode": "mock + 演示种子",
-    "window": "1440,900",
-    "script": "v2（证据一拍走今日复习）",
-    "runs": [
-      {
-        "run": 1,
-        "firstDrawMs": 389,
-        "openingDoneMs": 15545,
-        "pageFit": {
-          "viewport": "1410x805",
-          "visiblePct": 51
-        },
-        "liftToRequestMs": 1245,
-        "coreReplyDoneMs": 2399,
-        "ghostAfterReply": true,
-        "seeAfterReply": [
-          "你停笔了一会儿。演示回放不读纸上的内容，接着放上一步。"
-        ],
-        "acceptMs": 1,
-        "navMode": "click x1",
-        "mapReadyMs": 1145,
-        "reviewDialogOpenMs": 10,
-        "reviewDialogTitle": "误解：距离翻倍，引力减半",
-        "reviewNoteOnScreen": "自评会计入证据，但权重较低，不能单独让概念达到“基本掌握”；误解需要间隔复习或老师确认才能解除。",
-        "submitToListMs": 196,
-        "reviewBeatMs": 644,
-        "toast": "复习已记录：自评：能讲清楚。",
-        "queueBefore": 6,
-        "queueAfter": 6,
-        "reviewedItemStillQueued": true,
-        "recentBefore": [
-          "密度与分层油变重会沉到下层，但仍然和水不互溶；密度只决定上下位置，不决定能否溶解。自评：能讲清楚12-23",
-          "引力与距离平方反比三分之一修正后答对12-21"
-        ],
-        "recentAfter": [
-          "误解：距离翻倍，引力减半距离翻倍，引力变成四分之一，不是一半：引力跟距离的平方成反比。自评：能讲清楚12-24",
-          "密度与分层油变重会沉到下层，但仍然和水不互溶；密度只决定上下位置，不决定能否溶解。自评：能讲清楚12-23"
-        ],
-        "statsAfter": [],
-        "drawerOpenMs": 3,
-        "drawerReadyMs": 98,
-        "drawerHead": "常见误解 · 物理误解：距离翻倍，引力减半把平方反比当成一次反比：距离×2 时以为引力只剩 1/2。物理常见误解高中官方知识库×有误解待修复2 条触发/纠正记录已经纠正 1 次；还需 1 次间隔复习或老师确认才能解除。这是建议式诊断：每条判断都能点回证据；自评和待确认建议不能单独让概念达到“基本掌握”。掌握标准 · 可观察的证据能用 r×2 → F×1/4 的读数纠正“距离翻倍引力减半”。能在综合变化中正确使用距离平方的倍数。证据账本 · 2 条自主复习自评：能讲清楚已确认距离翻倍，引力变成四分之一，不是一半：引力",
-        "diagReadyMs": 91,
-        "diagHasSteps": true,
-        "totalMs": 30071,
-        "slowWaits": 0,
-        "consoleErrors": [],
-        "ok": true
-      },
-      {
-        "run": 2,
-        "firstDrawMs": 383,
-        "openingDoneMs": 15425,
-        "pageFit": {
-          "viewport": "1410x805",
-          "visiblePct": 51
-        },
-        "liftToRequestMs": 1247,
-        "coreReplyDoneMs": 2451,
-        "ghostAfterReply": true,
-        "seeAfterReply": [
-          "你停笔了一会儿。演示回放不读纸上的内容，接着放上一步。"
-        ],
-        "acceptMs": 22,
-        "navMode": "click x1",
-        "mapReadyMs": 949,
-        "reviewDialogOpenMs": 1,
-        "reviewDialogTitle": "误解：距离翻倍，引力减半",
-        "reviewNoteOnScreen": "自评会计入证据，但权重较低，不能单独让概念达到“基本掌握”；误解需要间隔复习或老师确认才能解除。",
-        "submitToListMs": 61,
-        "reviewBeatMs": 400,
-        "toast": "复习已记录：自评：能讲清楚。",
-        "queueBefore": 6,
-        "queueAfter": 6,
-        "reviewedItemStillQueued": true,
-        "recentBefore": [
-          "误解：距离翻倍，引力减半距离翻倍，引力变成四分之一，不是一半：引力跟距离的平方成反比。自评：能讲清楚12-24",
-          "密度与分层油变重会沉到下层，但仍然和水不互溶；密度只决定上下位置，不决定能否溶解。自评：能讲清楚12-23"
-        ],
-        "recentAfter": [
-          "误解：距离翻倍，引力减半距离翻倍，引力变成四分之一，不是一半：引力跟距离的平方成反比。自评：能讲清楚12-24",
-          "密度与分层油变重会沉到下层，但仍然和水不互溶；密度只决定上下位置，不决定能否溶解。自评：能讲清楚12-23"
-        ],
-        "statsAfter": [],
-        "drawerOpenMs": 1,
-        "drawerReadyMs": 220,
-        "drawerHead": "常见误解 · 物理误解：距离翻倍，引力减半把平方反比当成一次反比：距离×2 时以为引力只剩 1/2。物理常见误解高中官方知识库×有误解待修复3 条触发/纠正记录已经纠正 1 次；还需 1 次间隔复习或老师确认才能解除。这是建议式诊断：每条判断都能点回证据；自评和待确认建议不能单独让概念达到“基本掌握”。掌握标准 · 可观察的证据能用 r×2 → F×1/4 的读数纠正“距离翻倍引力减半”。能在综合变化中正确使用距离平方的倍数。证据账本 · 3 条自主复习自评：能讲清楚已确认距离翻倍，引力变成四分之一，不是一半：引力",
-        "diagReadyMs": 63,
-        "diagHasSteps": true,
-        "totalMs": 29141,
-        "slowWaits": 0,
-        "consoleErrors": [],
-        "ok": true
-      },
-      {
-        "run": 3,
-        "firstDrawMs": 438,
-        "openingDoneMs": 15471,
-        "pageFit": {
-          "viewport": "1410x805",
-          "visiblePct": 51
-        },
-        "liftToRequestMs": 1253,
-        "coreReplyDoneMs": 2358,
-        "ghostAfterReply": true,
-        "seeAfterReply": [
-          "你停笔了一会儿。演示回放不读纸上的内容，接着放上一步。"
-        ],
-        "acceptMs": 1,
-        "navMode": "click x1",
-        "mapReadyMs": 884,
-        "reviewDialogOpenMs": 11,
-        "reviewDialogTitle": "误解：距离翻倍，引力减半",
-        "reviewNoteOnScreen": "自评会计入证据，但权重较低，不能单独让概念达到“基本掌握”；误解需要间隔复习或老师确认才能解除。",
-        "submitToListMs": 54,
-        "reviewBeatMs": 418,
-        "toast": "复习已记录：自评：能讲清楚。",
-        "queueBefore": 6,
-        "queueAfter": 6,
-        "reviewedItemStillQueued": true,
-        "recentBefore": [
-          "误解：距离翻倍，引力减半距离翻倍，引力变成四分之一，不是一半：引力跟距离的平方成反比。自评：能讲清楚12-24",
-          "误解：距离翻倍，引力减半距离翻倍，引力变成四分之一，不是一半：引力跟距离的平方成反比。自评：能讲清楚12-24"
-        ],
-        "recentAfter": [
-          "误解：距离翻倍，引力减半距离翻倍，引力变成四分之一，不是一半：引力跟距离的平方成反比。自评：能讲清楚12-24",
-          "误解：距离翻倍，引力减半距离翻倍，引力变成四分之一，不是一半：引力跟距离的平方成反比。自评：能讲清楚12-24"
-        ],
-        "statsAfter": [],
-        "drawerOpenMs": 25,
-        "drawerReadyMs": 234,
-        "drawerHead": "常见误解 · 物理误解：距离翻倍，引力减半把平方反比当成一次反比：距离×2 时以为引力只剩 1/2。物理常见误解高中官方知识库×有误解待修复4 条触发/纠正记录已经纠正 1 次；还需 1 次间隔复习或老师确认才能解除。这是建议式诊断：每条判断都能点回证据；自评和待确认建议不能单独让概念达到“基本掌握”。掌握标准 · 可观察的证据能用 r×2 → F×1/4 的读数纠正“距离翻倍引力减半”。能在综合变化中正确使用距离平方的倍数。证据账本 · 4 条自主复习自评：能讲清楚已确认距离翻倍，引力变成四分之一，不是一半：引力",
-        "diagReadyMs": 125,
-        "diagHasSteps": true,
-        "totalMs": 29028,
-        "slowWaits": 0,
-        "consoleErrors": [],
-        "ok": true
-      }
-    ],
-    "allPass": true
-  }
+  "allPass": true
 }
