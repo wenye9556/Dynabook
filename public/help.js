@@ -89,10 +89,13 @@ const STR = {
   },
 };
 
-let lang = "zh", langChosen = false;   // langChosen：这台设备上明确选过语言（本地存储或地址参数）
+let lang = "zh", langChosen = false;   // langChosen：这台设备上明确选过语言（地址参数或本地存储）
 try {
+  // 与地图、书架同一套优先级：网址 ?lang > 本设备选过的语言（本地存储）> 服务端配置
+  const fromUrl = new URLSearchParams(location.search).get("lang");
   const stored = localStorage.getItem("dyna.lang");
-  if (stored === "en" || stored === "zh" || new URLSearchParams(location.search).get("lang") === "en") { lang = stored === "zh" ? "zh" : "en"; langChosen = true; }
+  const chosen = fromUrl === "en" || fromUrl === "zh" ? fromUrl : stored === "en" || stored === "zh" ? stored : null;
+  if (chosen) { lang = chosen; langChosen = true; }
 } catch {}
 
 function applyLang() {
@@ -141,6 +144,11 @@ function renderVideos() {
 $("btnLang").addEventListener("click", () => {
   lang = lang === "zh" ? "en" : "zh";
   try { localStorage.setItem("dyna.lang", lang); } catch {}
+  // 网址里若带着 ?lang=…，摘掉它，否则刷新后又变回去（其余参数与锚点保留）——与地图页切换语言的做法一致
+  try {
+    const u = new URL(location.href);
+    if (u.searchParams.has("lang")) { u.searchParams.delete("lang"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
+  } catch {}
   applyLang();
 });
 
