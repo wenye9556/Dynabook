@@ -5,6 +5,8 @@
 // 不读写真实的 data/ 与 vault/（种子会写提案，必须用副本），不调用任何模型；临时目录用完即删。
 // 用法：
 //   node scripts/demo-rehearse.mjs [--runs 3] [--lang zh|en] [--window 1440,900] [--out reports/demo-rehearsal.json] [--shots <目录>]
+//   node scripts/demo-rehearse.mjs --scenario lang        换一种走法：语言切换全站一致的真实浏览器验证（17 步）
+//   node scripts/demo-rehearse.mjs --check http://127.0.0.1:5178[,http://127.0.0.1:5179]   演示前自检：对着正在运行的实例逐项核对（只发 GET）
 // --shots 额外把每步截图存到指定目录（排查用）。退出码：0 全过，2 有没走通的步骤或 console 错误，1 流程本身失败。
 import fs from "node:fs";
 import net from "node:net";
@@ -14,7 +16,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const USAGE = "用法：node scripts/demo-rehearse.mjs [--runs 3] [--lang zh|en] [--window 1440,900] [--out reports/demo-rehearsal.json] [--shots <目录>]";
+const USAGE = "用法：node scripts/demo-rehearse.mjs [--runs 3] [--lang zh|en] [--window 1440,900] [--out <文件>] [--shots <目录>] [--scenario demo|lang] [--check http://127.0.0.1:5178[,...]]";
 const TEXT = {
   zh: {
     purpose: "万有引力", guess: "不会掉，因为没有重力",
@@ -30,21 +32,133 @@ const TEXT = {
 export const TIMINGS = ["firstDrawMs", "openingDoneMs", "liftToRequestMs", "replyDoneMs", "mapReadyMs", "submitToListMs", "drawerReadyMs", "diagReadyMs", "teacherLoadedMs"];
 
 export function parseArgs(argv) {
-  const o = { runs: 3, lang: "zh", window: "1440,900", out: path.join(ROOT, "reports", "demo-rehearsal.json"), shots: null, help: false };
+  const o = { runs: 3, lang: "zh", window: "1440,900", out: path.join(ROOT, "reports", "demo-rehearsal.json"), shots: null, scenario: "demo", check: null, help: false };
+  let outGiven = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") o.help = true;
     else if (a === "--runs") o.runs = Number(argv[++i]);
     else if (a === "--lang") o.lang = argv[++i];
     else if (a === "--window") o.window = argv[++i];
-    else if (a === "--out") o.out = path.resolve(ROOT, argv[++i]);
+    else if (a === "--out") { o.out = path.resolve(ROOT, argv[++i]); outGiven = true; }
     else if (a === "--shots") o.shots = path.resolve(ROOT, argv[++i]);
+    else if (a === "--scenario") o.scenario = argv[++i];
+    else if (a === "--check") o.check = argv[++i];
     else throw new Error("不认识的参数：" + a + "\n" + USAGE);
   }
+  if (!["demo", "lang"].includes(o.scenario)) throw new Error("--scenario 只能是 demo 或 lang\n" + USAGE);
+  if (o.check !== null && o.check !== undefined) {
+    if (o.scenario !== "demo") throw new Error("--check 不能和 --scenario 一起用\n" + USAGE);
+    o.check = String(o.check).split(",").map((s) => s.trim()).filter(Boolean);
+    if (!o.check.length || o.check.some((u) => !/^https?:\/\/\S+$/.test(u))) throw new Error("--check 要是一个或多个地址，形如 http://127.0.0.1:5178\n" + USAGE);
+    if (!outGiven) o.out = path.join(ROOT, "tmp", "demo-readiness.json");   // 自检报告不占用彩排报告的位置
+    return o;
+  }
+  if (o.scenario === "lang") { o.runs = 1; o.lang = "zh"; return o; }   // 语言验证固定 1 遍，从中文配置开始
   if (!Number.isInteger(o.runs) || o.runs < 1 || o.runs > 10) throw new Error("--runs 要是 1–10 的整数\n" + USAGE);
   if (!TEXT[o.lang]) throw new Error("--lang 只能是 zh 或 en\n" + USAGE);
   if (!/^\d{3,5},\d{3,5}$/.test(o.window)) throw new Error("--window 形如 1440,900\n" + USAGE);
   return o;
+}
+
+// 演示前自检：对着已经在运行的实例逐项核对（只发 GET，不改任何数据）。对应 docs/演示脚本.md §1「自检」里能用接口核对的那几条。
+// 任何一项不过就不通过；没过的那行写原因与下一步。
+export async function checkReadiness(base, fetchImpl = fetch) {
+  const rows = [];
+  const add = (name, ok, detail = "") => rows.push({ name, ok: Boolean(ok), detail });
+  const root = String(base).replace(/\/+$/, "");
+  const get = async (p) => {
+    const res = await fetchImpl(root + p, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  };
+  let cfg;
+  try { cfg = await get("/api/config"); add("服务在线", true, root); }
+  catch (e) { add("服务在线", false, "连不上：" + (e.message || e)); return { base: root, rows, ok: false }; }
+  const replay = Boolean(cfg.mockLocked || cfg.demoActive), real = Boolean(cfg.hasKey) && !replay;
+  const mode = cfg.mockLocked ? "--mock 固定演示模式" : cfg.demoActive ? "运行时演示态" : cfg.hasKey ? "真实模型（已配 Key）" : "没配 Key，也没进演示";
+  add("AI 有回应来源", replay || real, mode + (real ? "（提醒：模型不可用时，回应要等一会儿才出现「看演示回放」按钮）" : ""));
+  let graph = null;
+  try { graph = await get("/api/graph"); } catch (e) { add("地图可读", false, String(e.message || e)); }
+  if (graph) {
+    const queue = graph.reviewQueue?.items?.length ?? 0, recent = Array.isArray(graph.recentEvidence) ? graph.recentEvidence.length : 0;
+    add("地图可读", true, (Array.isArray(graph.nodes) ? graph.nodes.length : "—") + " 个节点");
+    add("今日复习至少 1 项", queue > 0, queue + " 项（为 0 就先跑 npm run demo:seed）");
+    add("最近证据有内容", recent > 0, recent + " 条");
+  }
+  let list = null;
+  try { list = await get("/api/notebooks"); } catch (e) { add("笔记本列表可读", false, String(e.message || e)); }
+  if (list) {
+    const plain = list.filter((x) => !x.guide && x.mode !== "discovery");
+    add("笔记本列表可读", true, list.length + " 本");
+    add("有可预开的课堂笔记本", plain.length > 0, plain.slice(0, 2).map((x) => x.title || x.purpose || x.id).join(" / ") || "新建一本「普通笔记本」，等开场画完");
+  }
+  return { base: root, rows, ok: rows.every((x) => x.ok) };
+}
+
+// 语言切换全站一致的真实浏览器验证（修复在 public/i18n.js 的 readPreferredLang / rememberLang 与 public/help.js）：
+// 地图页切英文 → 回书架应是英文；书架切回 → 地图跟着变；设置里的语言下拉选英文 → 两边都英文；
+// 网址带 ?lang=en 时点切换应生效；帮助页同理。每一步记「实际 / 期望」。
+async function languageSteps({ cdp, ev, waitFor, base, r }) {
+  const steps = r.steps = [];
+  const step = (name, got, want) => steps.push({ name, got, want, ok: got === want });
+  const go = async (url, ready) => {
+    await cdp.send("Page.navigate", { url });
+    await waitFor("document.readyState === 'complete'");
+    if (ready) await waitFor(ready);
+    await sleep(300);
+  };
+  const langOf = () => ev("document.documentElement.lang");
+  const serverLang = async () => (await (await fetch(base + "/api/config")).json()).lang;
+  const SHELF = "document.querySelectorAll('#books .book').length > 0 && !document.querySelector('#shelf').classList.contains('hidden')";
+  const MAP = "!!document.querySelector('#btnDiagnose')";
+  const clickNav = async (label) => {
+    const before = await ev("location.pathname");
+    await ev(`(() => { const a = [...document.querySelectorAll('a')].find(x => ${label}.test(x.textContent.trim()) && /\\.html$/.test(x.getAttribute('href') || '')); if (!a) return false; a.click(); return true; })()`);
+    await waitFor(`document.readyState === 'complete' && location.pathname !== ${JSON.stringify(before)}`);
+    await sleep(600);
+  };
+  const toggle = async (ready, ms) => { await ev("document.querySelector('#btnLang').click(); true"); await sleep(ms); await waitFor(ready); await sleep(300); };
+
+  await go(base + "/index.html?dev=1", SHELF);
+  step("初始（服务端配置 zh，本设备没选过）：书架", await langOf(), "zh-CN");
+  await clickNav("/^(地图|Map)$/");
+  await waitFor(MAP);
+  await toggle("document.readyState === 'complete' && " + MAP, 1200);
+  step("地图页点语言按钮后：地图", await langOf(), "en");
+  step("此时服务端配置的语言（没被改动）", await serverLang(), "zh");
+  await clickNav("/^(学习|Learn)$/");
+  await waitFor(SHELF);
+  step("回到书架（修复前会是 zh-CN）", await langOf(), "en");
+  await toggle(SHELF, 900);
+  step("书架点语言按钮后：书架", await langOf(), "zh-CN");
+  step("此时服务端配置的语言", await serverLang(), "zh");
+  await clickNav("/^(地图|Map)$/");
+  await waitFor(MAP);
+  step("再到地图（本设备已选 zh）", await langOf(), "zh-CN");
+  await clickNav("/^(学习|Learn)$/");
+  await waitFor(SHELF);
+  await ev("document.querySelector('#btnSettings').click(); true");
+  await waitFor("document.querySelector('#dlgSettings') && document.querySelector('#dlgSettings').open", 6000);
+  await ev("(() => { document.querySelector('#langSel').value = 'en'; document.querySelector('#dlgSettings button[value=\"save\"]').click(); return true; })()");
+  await sleep(1200); await waitFor(SHELF); await sleep(500);
+  step("设置里选 English 保存后：书架", await langOf(), "en");
+  step("此时服务端配置的语言", await serverLang(), "en");
+  await go(base + "/index.html?dev=1&lang=en", SHELF);
+  step("网址 ?lang=en：书架", await langOf(), "en");
+  await toggle(SHELF, 900);
+  step("点语言按钮后：书架", await langOf(), "zh-CN");
+  step("点语言按钮后：网址（参数被摘掉）", await ev("location.search"), "?dev=1");
+  await ev("localStorage.setItem('dyna.lang', 'en'); true");
+  await go(base + "/help.html?lang=zh", "!!document.querySelector('#btnLang')");
+  step("帮助页：网址 ?lang=zh、本设备 en", await langOf(), "zh-CN");
+  await ev("document.querySelector('#btnLang').click(); true");
+  await sleep(300);
+  step("帮助页点语言按钮后：帮助页", await langOf(), "en");
+  step("帮助页点语言按钮后：网址", await ev("location.search"), "");
+  step("帮助页点语言按钮后：本设备", await ev("localStorage.getItem('dyna.lang')"), "en");
+  await go(base + "/index.html?dev=1", SHELF);
+  step("回到书架（跟随帮助页的选择）", await langOf(), "en");
 }
 
 // 一遍算不算走通：每一步都有耗时、最近证据第一条是刚写的那句、接受建议出现过、诊断卡有步骤行、全程 0 console 错误
@@ -90,7 +204,8 @@ class CDP {
   close() { try { this.ws.close(); } catch {} }
 }
 
-export async function rehearse({ runs, lang, window: win, shots }) {
+export async function rehearse({ runs, lang, window: win, shots, scenario = "demo" }) {
+  const isLang = scenario === "lang";
   const T = TEXT[lang];
   const edge = findEdge();
   if (!edge) throw new Error("找不到 Edge，可设置环境变量 EDGE_PATH");
@@ -157,6 +272,10 @@ export async function rehearse({ runs, lang, window: win, shots }) {
       };
       const BUSY = `(() => { try { return window.dyna.busy(); } catch { return false; } })()`;
       try {
+        r.scenario = scenario;
+        if (isLang) {
+          await languageSteps({ cdp, ev, waitFor, base, r });
+        } else {
         await cdp.send("Page.navigate", { url: base + "/index.html?dev=1" });
         // ---- 0:00 预开成品页（彩排里现场新建来得到它；台上应提前打开）----
         await waitFor(`document.querySelectorAll('#books .book:not(.book-new)').length > 0`);
@@ -218,17 +337,26 @@ export async function rehearse({ runs, lang, window: win, shots }) {
         r.teacherLoadedMs = await waitFor(`[...document.querySelectorAll('.toast, [role=status]')].some(x => ${lang === "en" ? "/Loaded this computer/.test(x.textContent)" : "/已载入本机学习包/.test(x.textContent)"})`, 20000);
         await shot("5-teacher");
         r.totalMs = Date.now() - tOpen;
+        }
       } catch (e) { r.error = String(e.message).slice(0, 300); }
-      r.ok = judge(r);
+      // 语言验证：每一步「实际 = 期望」且无报错才算过；彩排：见 judge
+      r.ok = isLang
+        ? !r.error && (r.steps || []).length > 0 && r.steps.every((s) => s.ok) && errors.length === 0
+        : judge(r);
       results.push(r);
       cdp.close();
       try { await fetch(`http://127.0.0.1:${debugPort}/json/close/${target.id}`); } catch {}
-      console.log(`${lang} 第 ${n}/${runs} 遍：${r.ok ? "通过" : "未通过"}（首笔 ${r.firstDrawMs ?? "—"}ms，抬笔→回应 ${r.liftToRequestMs ?? "—"}ms，回应完成 ${r.replyDoneMs ?? "—"}ms，提交→最近证据 ${r.submitToListMs ?? "—"}ms${r.error ? "，" + r.error : ""}）`);
+      if (isLang) {
+        const bad = (r.steps || []).filter((s) => !s.ok).map((s) => `${s.name}（实际 ${JSON.stringify(s.got)}，期望 ${JSON.stringify(s.want)}）`);
+        console.log(`语言切换验证：${r.ok ? "通过" : "未通过"}（${(r.steps || []).filter((s) => s.ok).length}/${(r.steps || []).length} 步${r.error ? "，" + r.error : ""}${bad.length ? "，" + bad.join("；") : ""}）`);
+      } else {
+        console.log(`${lang} 第 ${n}/${runs} 遍：${r.ok ? "通过" : "未通过"}（首笔 ${r.firstDrawMs ?? "—"}ms，抬笔→回应 ${r.liftToRequestMs ?? "—"}ms，回应完成 ${r.replyDoneMs ?? "—"}ms，提交→最近证据 ${r.submitToListMs ?? "—"}ms${r.error ? "，" + r.error : ""}）`);
+      }
     }
   } finally {
     await cleanup();
   }
-  return { at: new Date().toISOString(), tool: "scripts/demo-rehearse.mjs", mode: "mock + 演示种子", window: win, lang, script: "docs/演示脚本.md v2.1", runs: results, allPass: results.every((r) => r.ok) };
+  return { at: new Date().toISOString(), tool: "scripts/demo-rehearse.mjs", mode: "mock + 演示种子", window: win, lang, scenario, script: scenario === "lang" ? "语言切换全站一致（17 步）" : "docs/演示脚本.md v2.1", runs: results, allPass: results.every((r) => r.ok) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -236,12 +364,27 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try { args = parseArgs(process.argv.slice(2)); }
   catch (e) { console.error(e.message); process.exit(1); }
   if (args.help) { console.log(USAGE); process.exit(0); }
-  if (!fs.existsSync(path.join(ROOT, "data", "config.json"))) { console.error("找不到 data/config.json：彩排要借用它的配置副本（mock 模式不会调用模型）。先启动一次 Dynabook 再试。"); process.exit(1); }
-  try {
-    const report = await rehearse(args);
+  if (args.check) {
+    // 演示前自检：不启浏览器、不启服务，只对给定地址逐项核对
+    const report = { at: new Date().toISOString(), tool: "scripts/demo-rehearse.mjs", kind: "演示前自检", instances: [] };
+    for (const one of await Promise.all(args.check.map((b) => checkReadiness(b)))) {
+      report.instances.push(one);
+      console.log(`${one.ok ? "✓" : "✗"} ${one.base} 自检${one.ok ? "通过" : "未通过"}`);
+      for (const row of one.rows) console.log(`  ${row.ok ? "✓" : "✗"} ${row.name}${row.detail ? "：" + row.detail : ""}`);
+    }
     fs.mkdirSync(path.dirname(args.out), { recursive: true });
     fs.writeFileSync(args.out, JSON.stringify(report, null, 2) + "\n", "utf8");
-    console.log(`${report.allPass ? "全过" : "有未通过"}：${report.runs.filter((r) => r.ok).length}/${report.runs.length}，console 错误 ${report.runs.reduce((n, r) => n + r.consoleErrors.length, 0)} 个。报告：${args.out}`);
-    process.exit(report.allPass ? 0 : 2);
-  } catch (e) { console.error("彩排流程失败：" + e.message); process.exit(1); }
+    const all = report.instances.every((x) => x.ok);
+    console.log(`自检${all ? "全过" : "有未过"}：${report.instances.filter((x) => x.ok).length}/${report.instances.length}。报告：${args.out}`);
+    process.exitCode = all ? 0 : 2;   // 自检只发过请求：让进程自然退出（刚连过的网络句柄还在收尾，Windows 上立刻 process.exit() 会触发断言）
+  } else {
+    if (!fs.existsSync(path.join(ROOT, "data", "config.json"))) { console.error("找不到 data/config.json：彩排要借用它的配置副本（mock 模式不会调用模型）。先启动一次 Dynabook 再试。"); process.exit(1); }
+    try {
+      const report = await rehearse(args);
+      fs.mkdirSync(path.dirname(args.out), { recursive: true });
+      fs.writeFileSync(args.out, JSON.stringify(report, null, 2) + "\n", "utf8");
+      console.log(`${report.allPass ? "全过" : "有未通过"}：${report.runs.filter((r) => r.ok).length}/${report.runs.length}，console 错误 ${report.runs.reduce((n, r) => n + r.consoleErrors.length, 0)} 个。报告：${args.out}`);
+      process.exit(report.allPass ? 0 : 2);   // 彩排起过服务与浏览器：收尾后直接退出，不让残留句柄拖住
+    } catch (e) { console.error("彩排流程失败：" + e.message); process.exit(1); }
+  }
 }
