@@ -1,0 +1,35 @@
+{
+  "at": "2026-12-24T03:00:10.164Z",
+  "cases": [
+    {
+      "case": "model-500",
+      "bannerMs": 71,
+      "drawnMs": 21,
+      "doneMs": 15682,
+      "bannerText": "演示回放 · 预置内容，不读你写的字。模型恢复后可点「回到真实」。\n回到真实",
+      "status": "演示回放 · 已回应",
+      "log": "ai: 速度\nai: 引力\nai: （画了一幅图：彗星、带环的星球和一条虚线轨道）\nai: 月亮一直被地球拉着，为什么没有掉到地上？先说说你的猜想。",
+      "errors": [],
+      "nbId": "a7b8bf8a-b3a5-4b4f-9fe1-866c2ed2d2f7",
+      "ok": true
+    },
+    {
+      "case": "slow-11s",
+      "btnMs": null,
+      "btnAppeared": true,
+      "bannerEarly": false,
+      "realDrawnMs": 11536,
+      "bannerLate": false,
+      "btnAfter": false,
+      "done": true,
+      "errors": [],
+      "ok": true
+    }
+  ],
+  "evidenceFiles": {
+    "demoJson": false,
+    "evidence": false,
+    "profile": false
+  },
+  "allPass": true
+}
