@@ -1910,12 +1910,14 @@ $("#dlgNew").addEventListener("close", async () => {
 $("#btnProfile").onclick = async () => {
   const prof = await api("/api/profile");
   $("#profileText").value = prof.text || "";
+  $("#profileAge").value = prof.age || "";
+  $("#profilePref").value = prof.preference || "";
   $("#profileHistory").innerHTML = (prof.history || []).slice().reverse().map((h) =>
     `<li>${new Date(h.at).toLocaleString()} 《${escapeHtml(h.notebook)}》: ${h.changes.map(escapeHtml).join("; ")}</li>`).join("") || `<li>${t("none")}</li>`;
   $("#dlgProfile").showModal();
 };
 $("#dlgProfile").addEventListener("close", async () => {
-  if ($("#dlgProfile").returnValue === "save") { await api("/api/profile", { method: "POST", body: { text: $("#profileText").value } }); toast(t("profileSaved")); }
+  if ($("#dlgProfile").returnValue === "save") { await api("/api/profile", { method: "POST", body: { text: $("#profileText").value, age: $("#profileAge").value, preference: $("#profilePref").value } }); toast(t("profileSaved")); }
 });
 
 // ---------------- 设置：数据备份 / 恢复（只调用 /api/data/*，不碰 Key 与模型配置） ----------------

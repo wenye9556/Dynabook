@@ -79,7 +79,9 @@ export async function handleData(req, res, url, p, m) {
   if (p === "/api/profile" && m === "POST") {
     const body = await readBody(req);
     const prof = loadProfile();
-    prof.text = String(body.text ?? "");
+    if (body.text !== undefined) prof.text = String(body.text ?? "");
+    if (body.age !== undefined) prof.age = String(body.age ?? "").trim().slice(0, 20);
+    if (body.preference !== undefined) prof.preference = String(body.preference ?? "").trim().slice(0, 80);
     prof.updatedAt = new Date().toISOString();
     writeJson(PROFILE_FILE, prof);
     sendJson(res, 200, prof);
