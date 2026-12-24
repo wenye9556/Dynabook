@@ -3,7 +3,7 @@ import { t, setLang, getLang, applyI18n } from "./i18n.js";
 import {guides,matchGuide,courseFor} from "./guide-data.js";
 import { echo, extend, glyphRuns, localAction, place, repeats, validAction } from "./roam.js";
 const W = 1200, H = 1600;                 // 一页纸的逻辑尺寸
-const IDLE_MS = 2600;                     // 停笔多久后自动回应
+const IDLE_MS = 1200;                     // 停笔多久后自动回应（汉字笔间停顿常在 0.3–1s：再短会在字没写完时发请求；落笔时 clearTimeout 会取消它）
 const FONT_ZH = 'KaiTi, STKaiti, "楷体", "Kaiti SC", serif';
 const FONT_EN = '"Segoe Print", "Ink Free", "Comic Sans MS", "Chalkboard SE", cursive';   // 圆润、偏卡通的手写体
 const hasCJK = (s) => /[　-鿿＀-￯]/.test(s);
