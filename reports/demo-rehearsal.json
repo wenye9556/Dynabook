@@ -1,0 +1,53 @@
+{
+  "at": "2026-12-24T02:58:39.212Z",
+  "mode": "mock",
+  "sizes": "1440x900",
+  "runs": [
+    {
+      "run": 1,
+      "notebookId": "94a252c8-53b2-4141-bbf0-51b15726e7fc",
+      "openMs": 604,
+      "firstDrawMs": 604,
+      "turnDoneMs": 16102,
+      "askMs": 2482,
+      "totalMs": 18731,
+      "consoleErrors": [],
+      "slowWaits": 0,
+      "status": "轮到你了",
+      "errorStatus": false,
+      "ok": true,
+      "logTail": "ai: 引力\nai: （画了一幅图：彗星、带环的星球和一条虚线轨道）\nai: 月亮一直被地球拉着，为什么没有掉到地上？先说说你的猜想。\nsee: 你点了「问笔记本」。演示回放不读纸上的内容，接着放上一步。\nai: （给出建议墨迹）\nai: 灰色虚线：如果引力突然消失，月亮会沿这条直线一直飞走。"
+    },
+    {
+      "run": 2,
+      "notebookId": "c1e5cf5b-b5b0-4b7a-b60c-e973355cedfc",
+      "openMs": 513,
+      "firstDrawMs": 513,
+      "turnDoneMs": 15952,
+      "askMs": 2400,
+      "totalMs": 18486,
+      "consoleErrors": [],
+      "slowWaits": 0,
+      "status": "轮到你了",
+      "errorStatus": false,
+      "ok": true,
+      "logTail": "ai: 引力\nai: （画了一幅图：彗星、带环的星球和一条虚线轨道）\nai: 月亮一直被地球拉着，为什么没有掉到地上？先说说你的猜想。\nsee: 你点了「问笔记本」。演示回放不读纸上的内容，接着放上一步。\nai: （给出建议墨迹）\nai: 灰色虚线：如果引力突然消失，月亮会沿这条直线一直飞走。"
+    },
+    {
+      "run": 3,
+      "notebookId": "763b3619-46dd-4a9a-b00e-1184873eed33",
+      "openMs": 525,
+      "firstDrawMs": 525,
+      "turnDoneMs": 15920,
+      "askMs": 2479,
+      "totalMs": 18535,
+      "consoleErrors": [],
+      "slowWaits": 0,
+      "status": "轮到你了",
+      "errorStatus": false,
+      "ok": true,
+      "logTail": "ai: 引力\nai: （画了一幅图：彗星、带环的星球和一条虚线轨道）\nai: 月亮一直被地球拉着，为什么没有掉到地上？先说说你的猜想。\nsee: 你点了「问笔记本」。演示回放不读纸上的内容，接着放上一步。\nai: （给出建议墨迹）\nai: 灰色虚线：如果引力突然消失，月亮会沿这条直线一直飞走。"
+    }
+  ],
+  "allPass": true
+}
