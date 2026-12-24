@@ -1,0 +1,392 @@
+{
+  "asOf": "2026-12-22T10:05:49.257Z",
+  "sample": {
+    "evidence": 28,
+    "bySource": {
+      "exposure": 12,
+      "guide_step": 11,
+      "reflection": 3,
+      "review_self": 2
+    },
+    "nodes": 27,
+    "withEvidence": 12,
+    "byState": {
+      "misconception": 5,
+      "insufficient": 4,
+      "emerging": 4,
+      "secure": 1,
+      "unseen": 13
+    }
+  },
+  "curves": {
+    "current": {
+      "label": "现有 0/1/2/7/14",
+      "intervals": {
+        "misconception": 0,
+        "insufficient": 1,
+        "emerging": 2,
+        "secure": 7,
+        "transfer": 14
+      }
+    },
+    "candidate": {
+      "label": "候选 1/3/7/15/30",
+      "intervals": {
+        "misconception": 1,
+        "insufficient": 3,
+        "emerging": 7,
+        "secure": 15,
+        "transfer": 30
+      }
+    }
+  },
+  "totals": {
+    "nodes": 27,
+    "scheduledCurrent": 9,
+    "scheduledCandidate": 9,
+    "dueNowCurrent": 8,
+    "dueNowCandidate": 4,
+    "withinWeekCurrent": 9,
+    "withinWeekCandidate": 8
+  },
+  "shiftDays": {
+    "min": 1,
+    "median": 5,
+    "max": 8
+  },
+  "buckets": {
+    "current": {
+      "overdue": 8,
+      "today": 0,
+      "week": 1,
+      "later": 0,
+      "none": 18
+    },
+    "candidate": {
+      "overdue": 3,
+      "today": 1,
+      "week": 4,
+      "later": 1,
+      "none": 18
+    }
+  },
+  "next7Days": {
+    "current": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "candidate": [
+      1,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0
+    ]
+  },
+  "nodes": [
+    {
+      "nodeId": "chem.ions.water_orientation",
+      "title": "水分子极性与离子朝向",
+      "type": "concept",
+      "state": "emerging",
+      "stateLabel": "初步理解",
+      "dueCurrent": "2026-12-21T08:40:23.377Z",
+      "dueCandidate": "2026-12-26T08:40:23.377Z",
+      "bucketCurrent": "overdue",
+      "bucketCandidate": "week"
+    },
+    {
+      "nodeId": "chem.mixture.density_layering",
+      "title": "密度与分层",
+      "type": "concept",
+      "state": "secure",
+      "stateLabel": "基本掌握",
+      "dueCurrent": "2026-12-28T08:40:23.377Z",
+      "dueCandidate": "2027-01-05T08:40:23.377Z",
+      "bucketCurrent": "week",
+      "bucketCandidate": "later"
+    },
+    {
+      "nodeId": "chem.solubility.dispersion_vs_dissolution",
+      "title": "分散 ≠ 溶解",
+      "type": "concept",
+      "state": "emerging",
+      "stateLabel": "初步理解",
+      "dueCurrent": "2026-12-21T08:40:23.377Z",
+      "dueCandidate": "2026-12-26T08:40:23.377Z",
+      "bucketCurrent": "overdue",
+      "bucketCandidate": "week"
+    },
+    {
+      "nodeId": "chem.solubility.dissolution",
+      "title": "溶解",
+      "type": "concept",
+      "state": "insufficient",
+      "stateLabel": "证据不足",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "chem.solubility.emulsification",
+      "title": "搅拌、乳化与静置",
+      "type": "concept",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "hist.rome.causal_mechanism",
+      "title": "因果机制",
+      "type": "concept",
+      "state": "insufficient",
+      "stateLabel": "证据不足",
+      "dueCurrent": "2026-12-20T08:40:23.377Z",
+      "dueCandidate": "2026-12-22T08:40:23.377Z",
+      "bucketCurrent": "overdue",
+      "bucketCandidate": "today"
+    },
+    {
+      "nodeId": "hist.rome.event_vs_structure",
+      "title": "事件与长期结构",
+      "type": "concept",
+      "state": "insufficient",
+      "stateLabel": "证据不足",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "hist.rome.evidence_interpretation",
+      "title": "史料、分镜与历史解释",
+      "type": "concept",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "hist.rome.form_vs_power",
+      "title": "形式与实权",
+      "type": "concept",
+      "state": "misconception",
+      "stateLabel": "有误解待修复",
+      "dueCurrent": "2026-12-19T08:40:23.377Z",
+      "dueCandidate": "2026-12-20T08:40:23.377Z",
+      "bucketCurrent": "overdue",
+      "bucketCandidate": "overdue"
+    },
+    {
+      "nodeId": "hist.rome.long_term_pressures",
+      "title": "长期压力",
+      "type": "concept",
+      "state": "insufficient",
+      "stateLabel": "证据不足",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "hist.rome.timeline",
+      "title": "公元前后与关键时间线",
+      "type": "concept",
+      "state": "emerging",
+      "stateLabel": "初步理解",
+      "dueCurrent": "2026-12-21T08:40:23.377Z",
+      "dueCandidate": "2026-12-26T08:40:23.377Z",
+      "bucketCurrent": "overdue",
+      "bucketCandidate": "week"
+    },
+    {
+      "nodeId": "method.control_variables",
+      "title": "控制变量",
+      "type": "method",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "method.evidence_explanation",
+      "title": "证据与解释",
+      "type": "method",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "method.model_representation",
+      "title": "模型与表征",
+      "type": "method",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "method.multi_factor",
+      "title": "多因分析",
+      "type": "method",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "mis.chem.light_oil_not_dissolve",
+      "title": "误解：油轻所以不溶于水",
+      "type": "misconception",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "mis.chem.stirred_oil_dissolved",
+      "title": "误解：搅拌后看不到油层=溶解",
+      "type": "misconception",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "mis.hist.caesar_death_restores_republic",
+      "title": "误解：刺杀凯撒=共和复兴",
+      "type": "misconception",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "mis.hist.institutions_equal_republic",
+      "title": "误解：元老院仍在=共和国恢复",
+      "type": "misconception",
+      "state": "misconception",
+      "stateLabel": "有误解待修复",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "mis.phy.distance_linear",
+      "title": "误解：距离翻倍，引力减半",
+      "type": "misconception",
+      "state": "misconception",
+      "stateLabel": "有误解待修复",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "mis.phy.smaller_mass_less_force",
+      "title": "误解：质量小的星受力更小",
+      "type": "misconception",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "phy.grav.distance_inverse_square",
+      "title": "引力与距离平方反比",
+      "type": "concept",
+      "state": "misconception",
+      "stateLabel": "有误解待修复",
+      "dueCurrent": "2026-12-19T08:40:23.377Z",
+      "dueCandidate": "2026-12-20T08:40:23.377Z",
+      "bucketCurrent": "overdue",
+      "bucketCandidate": "overdue"
+    },
+    {
+      "nodeId": "phy.grav.interaction_pair",
+      "title": "相互作用力等大反向",
+      "type": "concept",
+      "state": "emerging",
+      "stateLabel": "初步理解",
+      "dueCurrent": "2026-12-21T08:40:23.377Z",
+      "dueCandidate": "2026-12-26T08:40:23.377Z",
+      "bucketCurrent": "overdue",
+      "bucketCandidate": "week"
+    },
+    {
+      "nodeId": "phy.grav.joint_change",
+      "title": "质量与距离同时变化",
+      "type": "concept",
+      "state": "misconception",
+      "stateLabel": "有误解待修复",
+      "dueCurrent": "2026-12-19T08:40:23.377Z",
+      "dueCandidate": "2026-12-20T08:40:23.377Z",
+      "bucketCurrent": "overdue",
+      "bucketCandidate": "overdue"
+    },
+    {
+      "nodeId": "phy.grav.mass_acceleration",
+      "title": "质量与加速度",
+      "type": "concept",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "phy.grav.mass_product",
+      "title": "引力与质量乘积成正比",
+      "type": "concept",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    },
+    {
+      "nodeId": "phy.grav.point_mass_model",
+      "title": "质点模型与适用条件",
+      "type": "concept",
+      "state": "unseen",
+      "stateLabel": "未接触",
+      "dueCurrent": null,
+      "dueCandidate": null,
+      "bucketCurrent": "none",
+      "bucketCandidate": "none"
+    }
+  ]
+}
