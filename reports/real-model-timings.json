@@ -1,0 +1,322 @@
+{
+  "schema": "dynabook.real-model-timings.v1",
+  "at": "2026-12-24T23:12:22.686Z",
+  "provider": "custom",
+  "baseURL": "https://open.bigmodel.cn/api/anthropic",
+  "model": "GLM-5.3-Flash",
+  "promptVersion": "prompts-v1",
+  "budget": {
+    "cap": 40,
+    "usedByHs9": 40,
+    "g0": 1,
+    "total": 41,
+    "stoppedAtCap": true
+  },
+  "note": "耗时为服务端或页面实测；不含 Key。「课堂」各项经无头浏览器走真实链路（手写 → 问笔记本），firstDrawableMs 是页面上看到 AI 第一笔的时间。",
+  "g0": {
+    "at": "2026-12-25",
+    "provider": "custom",
+    "baseURL": "https://open.bigmodel.cn/api/anthropic",
+    "model": "GLM-5.3-Flash",
+    "calls": 1,
+    "passed": true,
+    "request": {
+      "endpoint": "/api/ai/turn",
+      "trigger": "start",
+      "image": "public/rome/H01.jpg（约 106KB 的历史课插图）"
+    },
+    "status": 200,
+    "firstByteMs": 1687,
+    "firstDeltaMs": 1687,
+    "firstDrawableMs": 3473,
+    "totalMs": 5093,
+    "deltas": 292,
+    "ops": [
+      "see",
+      "write",
+      "ellipse",
+      "ellipse",
+      "ellipse",
+      "write"
+    ],
+    "errors": [],
+    "serverLog": "[turn] GLM-5.3-Flash start first=1.7s total=5.1s out=306"
+  },
+  "classroom": {
+    "opening": {
+      "endpoint": "/api/ai/turn",
+      "trigger": "start",
+      "model": "GLM-5.3-Flash",
+      "firstDrawableMs": 1263,
+      "totalMs": 8221,
+      "ok": true
+    },
+    "firstInkMs": [
+      1263,
+      1502,
+      1628,
+      1695,
+      2326,
+      2366,
+      3009,
+      3311,
+      3822
+    ],
+    "wholeTurnMs": [
+      8221,
+      15310,
+      17133,
+      18396,
+      18916,
+      19241,
+      19945,
+      24519,
+      30378
+    ],
+    "modelSide": {
+      "source": "服务端日志 [turn]",
+      "firstTokenSec": [
+        1.2,
+        2.9
+      ],
+      "totalSec": [
+        4.2,
+        7.5
+      ],
+      "outputTokens": [
+        339,
+        548
+      ],
+      "note": "模型 4–7.5 秒输出完；课堂上整轮 8–30 秒，其余是手绘动画逐笔播放的时间"
+    },
+    "consoleErrors": 0
+  },
+  "handwritingProxy": {
+    "method": "每题新开一页，用应用自带的手写渲染写出词或图，点「问笔记本」，读模型输出的「看到」一行与回复。笔迹是字体渲染的，不是真人手写；共 5 个样本，不能代替 HS-0 的 20 题真人实测。",
+    "read": 5,
+    "total": 5,
+    "items": [
+      {
+        "label": "vision:月亮",
+        "kind": "词",
+        "written": "月亮",
+        "read": true,
+        "seeQuote": "学习者没直接答苹果的问题，反而写了'月亮'两个字——好奇月亮会不会也掉",
+        "firstDrawableMs": 2366,
+        "totalMs": 19241
+      },
+      {
+        "label": "vision:引力",
+        "kind": "词",
+        "written": "引力",
+        "read": true,
+        "seeQuote": "学习者写了'引力'两个字的答案：月亮不掉下来是引力在拉——答对了",
+        "firstDrawableMs": 1628,
+        "totalMs": 18396
+      },
+      {
+        "label": "vision:速度越大落得越远",
+        "kind": "句子",
+        "written": "速度越大，落得越远",
+        "read": true,
+        "seeQuote": "（这一轮没有单独的「看到」行）回复原话：你说的完全对——速度够大，'落得远'就变成了'永远落不到地'",
+        "firstDrawableMs": 2326,
+        "totalMs": 24519
+      },
+      {
+        "label": "vision:gravity",
+        "kind": "英文",
+        "written": "gravity",
+        "read": true,
+        "seeQuote": "学习者写了'gravity'——意思大概是月亮沿一条被引力拉着的线走",
+        "firstDrawableMs": 3009,
+        "totalMs": 17133
+      },
+      {
+        "label": "vision:圆+箭头",
+        "kind": "图",
+        "written": "一个圆和一支箭头",
+        "read": true,
+        "seeQuote": "学习者画了一个圆和一支斜向上的箭头——像是月亮沿轨道出发的样子",
+        "firstDrawableMs": 3822,
+        "totalMs": 30378
+      }
+    ]
+  },
+  "profileAB": {
+    "method": "同一本笔记本、每轮新开一页写同一句「什么是向心力」，只改「关于我」里的年龄与讲解偏好。",
+    "verdict": "偏好（足球、先提问）肉眼可见地改变了讲法；年龄（初二 / 高三）差别较温和：高三更简洁、去掉了日常例子。",
+    "items": [
+      {
+        "age": "初二",
+        "preference": "",
+        "firstDrawableMs": 1502,
+        "totalMs": 19945,
+        "replyExcerpt": "ai: 好问题！先把这个弄明白。 / ai: 向心力：转圈时指向圆心的拉力 / ai: 往里的拉 + 往前的跑 = 转圈 / ai: 绳子甩小球也一样： / ai: 绳子拉力就是向心力，松手就飞出去 / ai: 月亮的向心力是谁提供的？写下你的答案"
+      },
+      {
+        "age": "高三",
+        "preference": "",
+        "firstDrawableMs": 3311,
+        "totalMs": 18916,
+        "replyExcerpt": "ai: 再看一眼月亮，你就懂了。 / ai: 向心力：一直指着圆心的力 / ai: 往里拽 + 往前跑 = 转圈 / ai: 要是没有这个往里的拽， / ai: 月亮的向心力是谁给的？"
+      },
+      {
+        "age": "初二",
+        "preference": "喜欢足球，希望先被提问再听讲解",
+        "firstDrawableMs": 1695,
+        "totalMs": 15310,
+        "replyExcerpt": "ai: 这次不背定义，画出来看。 / ai: 往里拽 + 往前跑 = 转圈 / ai: 这个往里拽的力， / ai: 就叫向心力。 / ai: 你踢足球，球在空中转弯吗？ / ai: 什么力让香蕉球拐弯？"
+      }
+    ]
+  },
+  "endpoints": [
+    {
+      "n": 10,
+      "endpoint": "/api/ai/guide",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 16361,
+      "ok": true
+    },
+    {
+      "n": 11,
+      "endpoint": "/api/ai/guide",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 7921,
+      "ok": true
+    },
+    {
+      "n": 12,
+      "endpoint": "/api/ai/roam",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 1176,
+      "ok": true
+    },
+    {
+      "n": 13,
+      "endpoint": "/api/ai/roam",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 1596,
+      "ok": true
+    },
+    {
+      "n": 14,
+      "endpoint": "/api/notebooks/:id/reflect",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 3416,
+      "ok": true
+    },
+    {
+      "n": 15,
+      "endpoint": "/api/notebooks/:id/reflect",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 3239,
+      "ok": true
+    },
+    {
+      "n": 16,
+      "endpoint": "/api/agent/diagnose",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 12185,
+      "ok": true
+    },
+    {
+      "n": 17,
+      "endpoint": "/api/agent/diagnose",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 12958,
+      "ok": true
+    },
+    {
+      "n": 18,
+      "endpoint": "/api/ai/draw",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": 0,
+      "firstDrawableMs": 691,
+      "totalMs": 12277,
+      "ok": true
+    },
+    {
+      "n": 19,
+      "endpoint": "/api/ai/tutor",
+      "model": "GLM-5.3-Flash",
+      "status": 200,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 1946,
+      "ok": true
+    },
+    {
+      "n": 20,
+      "endpoint": "/api/ai/studio",
+      "model": "GLM-5.3-Flash",
+      "status": 502,
+      "errorKind": null,
+      "firstByteMs": null,
+      "firstDrawableMs": null,
+      "totalMs": 131,
+      "ok": false
+    }
+  ],
+  "evalLive": {
+    "command": "node scripts/eval-golden.mjs --live",
+    "questions": 20,
+    "passed": 19,
+    "totalMs": 144127,
+    "perQuestionMs": {
+      "min": 3259,
+      "median": 6212,
+      "max": 20040
+    },
+    "via": "/api/ai/guide（引导课追问）",
+    "failed": [
+      {
+        "n": 15,
+        "subject": "history",
+        "target": "hist.rome.long_term_pressures",
+        "ms": 13196,
+        "cause": "没拿到有效回复（非 200）；脚本没有记下原因，耗时 13 秒，不是超时；额度已满未重试"
+      }
+    ]
+  },
+  "limits": [
+    "自由实验室（/api/ai/studio）在这个地址下不可用：它直接调用对话接口（地址 + /v1/chat/completions），而该服务商只提供 Anthropic 兼容端点。其余原本走对话接口的调用（引导课追问、漫游快速读页、导师快速通道、自由探索的复查）已改为走 Anthropic 协议。",
+    "引导课追问 7.9–16.4 秒，比课堂慢；这条通道没有关思考的参数。",
+    "识别测试是代理测试：字体渲染的笔迹、5 个样本、每页除测试内容外是空白。"
+  ]
+}

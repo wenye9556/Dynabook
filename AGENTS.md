@@ -25,7 +25,7 @@
 | `prompts.mjs` | 笔记本老师的系统提示词、反思、上下文模板、错误文案、插画师、漫游、互动课提示词。**提示词正文与输出协议冻结**：不得改写既有提示词；只允许两类改动——① 在文件末尾追加新的常量并带版本注释（如 T3 的诊断提示词、T4 的版本号）；② `ERR` 报错文案表的措辞（它会原样进状态栏 / toast，所以用学习者语言，红线 11），改它要同步依赖原文的测试断言并在执行记录里说明 |
 | `vault/` | Obsidian 兼容知识库：27 个节点（17 concept / 4 method / 6 misconception）+ `_meta/guide-map.json` + `_staging/proposals.json`；永不删除 |
 | `data/` | 运行时数据（gitignore）：`config.json`（Key 只存这里）、`profile.json`、`notebooks/`、`learners/local/evidence.jsonl`（只追加）；永不删除 |
-| `test/` | `node --test` 测试（40 个文件；用例数以 `npm run check` 的输出为准，只增不减）+ `scripts/lint-vault.mjs`；真起服务的测试一律临时数据目录 + vault 副本 + 随机端口 |
+| `test/` | `node --test` 测试（41 个文件；用例数以 `npm run check` 的输出为准，只增不减）+ `scripts/lint-vault.mjs`；真起服务的测试一律临时数据目录 + vault 副本 + 随机端口 |
 | `scripts/` | `lint-vault.mjs`、`seed-demo.mjs`、`qa-shots.mjs`（无头 Edge + CDP 截图巡检，默认 15 页）、`check-full.mjs`、`eval-golden.mjs`（20 题评测）、`ink-svg.mjs`、`art-src/`（历史课插图生成源） |
 | `docs/` | 产品规格（宪法）、架构、验证矩阵、路线图、各轮改造计划（`改造计划-5.md` 为当前任务书，`改造计划-4.md` 及更早各轮保留作历史；每份末尾是执行记录与验收）、检查者交接文档（`验收交接.md`）、内容审计、打磨清单、清理清单、改进建议、功能导览（小白版）、`qa/`（39 张截图基线 + `report.json` + `polish/` 走查证据） |
 

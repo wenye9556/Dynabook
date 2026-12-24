@@ -1,0 +1,190 @@
+{
+  "schema": "dynabook.eval-golden.v1",
+  "mode": "live",
+  "promptVersion": "prompts-v1",
+  "questions": 20,
+  "passed": 19,
+  "totalMs": 144127,
+  "items": [
+    {
+      "n": 1,
+      "subject": "physics",
+      "target": "phy.grav.distance_inverse_square",
+      "ok": true,
+      "ms": 4855,
+      "textLen": 78,
+      "sources": 3
+    },
+    {
+      "n": 2,
+      "subject": "physics",
+      "target": "phy.grav.distance_inverse_square",
+      "ok": true,
+      "ms": 3726,
+      "textLen": 100,
+      "sources": 3
+    },
+    {
+      "n": 3,
+      "subject": "physics",
+      "target": "mis.phy.distance_linear",
+      "ok": true,
+      "ms": 5066,
+      "textLen": 89,
+      "sources": 3
+    },
+    {
+      "n": 4,
+      "subject": "physics",
+      "target": "phy.grav.mass_acceleration",
+      "ok": true,
+      "ms": 6522,
+      "textLen": 103,
+      "sources": 3
+    },
+    {
+      "n": 5,
+      "subject": "physics",
+      "target": "mis.phy.smaller_mass_less_force",
+      "ok": true,
+      "ms": 4243,
+      "textLen": 100,
+      "sources": 3
+    },
+    {
+      "n": 6,
+      "subject": "physics",
+      "target": "phy.grav.point_mass_model",
+      "ok": true,
+      "ms": 9247,
+      "textLen": 95,
+      "sources": 3
+    },
+    {
+      "n": 7,
+      "subject": "physics",
+      "target": "phy.grav.distance_inverse_square",
+      "ok": true,
+      "ms": 4836,
+      "textLen": 98,
+      "sources": 3
+    },
+    {
+      "n": 8,
+      "subject": "physics",
+      "target": "phy.grav.mass_acceleration",
+      "ok": true,
+      "ms": 20040,
+      "textLen": 109,
+      "sources": 3
+    },
+    {
+      "n": 9,
+      "subject": "chemistry",
+      "target": "chem.solubility.dissolution",
+      "ok": true,
+      "ms": 3727,
+      "textLen": 93,
+      "sources": 3
+    },
+    {
+      "n": 10,
+      "subject": "chemistry",
+      "target": "mis.chem.stirred_oil_dissolved",
+      "ok": true,
+      "ms": 10181,
+      "textLen": 103,
+      "sources": 3
+    },
+    {
+      "n": 11,
+      "subject": "chemistry",
+      "target": "mis.chem.light_oil_not_dissolve",
+      "ok": true,
+      "ms": 11723,
+      "textLen": 98,
+      "sources": 3
+    },
+    {
+      "n": 12,
+      "subject": "chemistry",
+      "target": "chem.mixture.density_layering",
+      "ok": true,
+      "ms": 6212,
+      "textLen": 73,
+      "sources": 3
+    },
+    {
+      "n": 13,
+      "subject": "chemistry",
+      "target": "chem.ions.water_orientation",
+      "ok": true,
+      "ms": 3259,
+      "textLen": 84,
+      "sources": 3
+    },
+    {
+      "n": 14,
+      "subject": "chemistry",
+      "target": "chem.solubility.dispersion_vs_dissolution",
+      "ok": true,
+      "ms": 4078,
+      "textLen": 101,
+      "sources": 3
+    },
+    {
+      "n": 15,
+      "subject": "history",
+      "target": "hist.rome.long_term_pressures",
+      "ok": false,
+      "ms": 13196,
+      "textLen": 0,
+      "sources": 0
+    },
+    {
+      "n": 16,
+      "subject": "history",
+      "target": "hist.rome.event_vs_structure",
+      "ok": true,
+      "ms": 5719,
+      "textLen": 117,
+      "sources": 3
+    },
+    {
+      "n": 17,
+      "subject": "history",
+      "target": "hist.rome.timeline",
+      "ok": true,
+      "ms": 6412,
+      "textLen": 97,
+      "sources": 3
+    },
+    {
+      "n": 18,
+      "subject": "history",
+      "target": "hist.rome.causal_mechanism",
+      "ok": true,
+      "ms": 3571,
+      "textLen": 110,
+      "sources": 3
+    },
+    {
+      "n": 19,
+      "subject": "history",
+      "target": "mis.hist.institutions_equal_republic",
+      "ok": true,
+      "ms": 8805,
+      "textLen": 97,
+      "sources": 3
+    },
+    {
+      "n": 20,
+      "subject": "history",
+      "target": "mis.hist.caesar_death_restores_republic",
+      "ok": true,
+      "ms": 8706,
+      "textLen": 107,
+      "sources": 3
+    }
+  ]
+}

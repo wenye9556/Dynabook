@@ -112,6 +112,9 @@ async function startServer(mock) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-eval-"));
   const vaultDir = path.join(dataDir, "vault");
   fs.cpSync(path.join(ROOT, "vault"), vaultDir, { recursive: true });
+  // 真实模式（--live）：借用一份 data/config.json 的副本（服务商、地址、模型、Key），否则临时目录里看不到「自定义接口」，
+  // 会误报「没有配置 Key」。只复制到临时目录，stop() 时连同它一起删掉；真实的 data/ 不写不动。mock 模式不需要。
+  if (!mock) { try { fs.copyFileSync(path.join(ROOT, "data", "config.json"), path.join(dataDir, "config.json")); } catch {} }
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, PORT: String(port), DYNA_DATA_DIR: dataDir, DYNA_VAULT_DIR: vaultDir };

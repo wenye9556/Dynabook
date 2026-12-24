@@ -1,0 +1,29 @@
+{
+  "at": "2026-12-25",
+  "provider": "custom",
+  "baseURL": "https://open.bigmodel.cn/api/anthropic",
+  "model": "GLM-5.3-Flash",
+  "calls": 1,
+  "passed": true,
+  "request": {
+    "endpoint": "/api/ai/turn",
+    "trigger": "start",
+    "image": "public/rome/H01.jpg（约 106KB 的历史课插图）"
+  },
+  "status": 200,
+  "firstByteMs": 1687,
+  "firstDeltaMs": 1687,
+  "firstDrawableMs": 3473,
+  "totalMs": 5093,
+  "deltas": 292,
+  "ops": [
+    "see",
+    "write",
+    "ellipse",
+    "ellipse",
+    "ellipse",
+    "write"
+  ],
+  "errors": [],
+  "serverLog": "[turn] GLM-5.3-Flash start first=1.7s total=5.1s out=306"
+}
