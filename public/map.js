@@ -528,6 +528,18 @@ function startReview(item) {
   }
 }
 
+// 提交复习后，让刚记下的那条证据进入视野：「最近证据」排在今日复习下面，电脑 / 平板布局里常在屏幕外。
+// 已经看得见就不动；手机单列布局不滚（提交后多半要接着复习下一项）；墨水屏与「减少动态效果」下直接跳到位，不做平滑滚动。
+function revealRecentEvidence() {
+  if (window.innerWidth <= 768) return;
+  const first = $("recentEvidence").querySelector("li");
+  if (!first) return;
+  const box = first.getBoundingClientRect();
+  if (box.top >= 0 && box.bottom <= window.innerHeight) return;
+  try { first.scrollIntoView({ block: "center", behavior: prefersMotion() ? "smooth" : "auto" }); }
+  catch { first.scrollIntoView({ block: "center" }); }
+}
+
 async function submitReview(ev) {
   ev.preventDefault();
   if (!reviewCtx) return;
@@ -547,6 +559,7 @@ async function submitReview(ev) {
     closeDialog(reviewDialog);
     reviewCtx = null;
     await loadGraph({ silent: true });
+    revealRecentEvidence();
   } catch (e) {
     toast(errMsg(e), "error", 4200);
     btn.disabled = false;

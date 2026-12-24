@@ -198,6 +198,8 @@ export async function rehearse({ runs, lang, window: win, shots }) {
         await ev(`document.querySelector('#reviewSubmit').click(); true`);
         r.submitToListMs = await waitFor(`(() => { const d = document.querySelector('#reviewDialog'); return d && !d.open && (document.querySelector('#recentEvidence li')?.textContent || '').includes(${JSON.stringify(T.explainKey)}); })()`);
         r.recentTopIsNew = await ev(`(document.querySelector('#recentEvidence li')?.textContent || '').includes(${JSON.stringify(T.explainKey)})`);
+        await sleep(800);   // 电脑 / 平板布局：页面会把最新一条证据平滑滚到眼前，等它停稳
+        r.recentTopInView = await ev(`(() => { const b = document.querySelector('#recentEvidence li')?.getBoundingClientRect(); return Boolean(b) && b.top >= 0 && b.bottom <= innerHeight; })()`);
         r.toast = await ev(`[...document.querySelectorAll('.toast, [role=status]')].map(x => (x.textContent || '').trim()).filter(Boolean).slice(-1)[0] || null`);
         r.queueAfter = await ev(`document.querySelectorAll('#reviewQueue .review-item').length`);
         if (shots) { await ev(`document.querySelector('.recent-panel').scrollIntoView({ block: 'end' }); true`); await sleep(300); await shot("3-map-after-submit"); }
