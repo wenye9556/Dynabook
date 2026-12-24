@@ -217,6 +217,31 @@ export const STR = {
 let lang = "zh";
 export const getLang = () => lang;
 export function setLang(l) { lang = l === "en" ? "en" : "zh"; document.documentElement.lang = lang === "en" ? "en" : "zh-CN"; }
+// 界面语言在本设备上的优先级，与地图等页面（i18n-p0.js）同一套：网址 ?lang > 本设备选过的语言（本地存储）> 服务端配置。
+// 纯函数，便于测试；没有本设备选择、或浏览器对象不可用时返回 null（调用方退回服务端配置）。
+export function readPreferredLang(search, storage) {
+  try {
+    const p = new URLSearchParams(typeof search === "string" ? search : "").get("lang");
+    if (p === "en" || p === "zh") return p;
+  } catch {}
+  try {
+    const s = storage?.getItem?.("dyna.lang");
+    if (s === "en" || s === "zh") return s;
+  } catch {}
+  return null;
+}
+// 把这台设备选定的界面语言记进本地存储：所有页面都认它，回到书架 / 笔记本也跟着走。
+// 网址里若带着 ?lang=…，先摘掉，否则刷新后它仍会压过这次选择（其余参数与锚点保留）。
+export function rememberLang(next, { storage = globalThis.localStorage, url = globalThis.location?.href, history = globalThis.history } = {}) {
+  try { storage?.setItem?.("dyna.lang", next); } catch {}
+  try {
+    if (url && history?.replaceState) {
+      const u = new URL(url);
+      if (u.searchParams.has("lang")) { u.searchParams.delete("lang"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
+    }
+  } catch {}
+  return next;
+}
 export function t(key, ...args) {
   const v = STR[lang][key] ?? STR.zh[key] ?? key;
   return typeof v === "function" ? v(...args) : v;

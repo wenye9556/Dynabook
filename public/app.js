@@ -1,5 +1,5 @@
 // Dynabook 前端：书架 / 画板 / AI 指令执行器
-import { t, setLang, getLang, applyI18n } from "./i18n.js";
+import { t, setLang, getLang, applyI18n, readPreferredLang, rememberLang } from "./i18n.js";
 import {guides,matchGuide,courseFor} from "./guide-data.js";
 import { echo, extend, glyphRuns, localAction, place, repeats, validAction } from "./roam.js";
 const W = 1200, H = 1600;                 // 一页纸的逻辑尺寸
@@ -1815,7 +1815,9 @@ async function loadShelf() {
   let offline = false;
   try { cfg = await api("/api/config"); }
   catch { offline = true; cfg = { provider: "minimax", providers: {}, lang: getLang(), mock: false, hasKey: false }; }
-  setLang(cfg.lang);
+  // 界面语言与地图等页面同一套优先级：网址 ?lang > 本设备选过的语言 > 服务端配置。
+  // 以前这里只认服务端配置：在地图 / 帮助页切过语言后，回到书架还是旧语言（红线 6：切换语言不得残留）。
+  setLang(readPreferredLang(location.search, localStorage) || cfg.lang);
   $("#mockWarnText").dataset.i18n = cfg.mockLocked ? "mockWarn" : "demoWarn";   // --mock 启动（锁死）与运行时演示态的横幅文案不同
   // 手机上运行时演示态换一句短的（.only-narrow）；--mock 锁死时短句整个隐藏，各宽度都显示完整的 --mock 说明
   $("#mockWarnShort").classList.toggle("hidden", !!cfg.mockLocked);
@@ -2180,6 +2182,7 @@ $("#dlgSettings").addEventListener("close", async () => {
   setEink($("#eink").checked);
   const provider = $("#provider").value;
   const baseURL = (provider === "custom" ? $("#customBaseURL") : $("#baseURL")).value.trim();
+  rememberLang($("#langSel").value);   // 语言下拉选的值同样记到本设备
   const saved = await api("/api/config", { method: "POST", body: {
     lang: $("#langSel").value, provider, apiKey: $("#apiKey").value, model: $("#modelName").value.trim(), effort: $("#effort").value, speed: $("#speed").value,
     ...(provider !== "anthropic" ? { baseURL } : {}),
@@ -2213,7 +2216,9 @@ function toast(msg, ms = 3000) {
 
 // 书架上的一键切换语言（界面语言；新建的笔记本也用这个语言）
 $("#btnLang").onclick = async () => {
-  await api("/api/config", { method: "POST", body: { lang: getLang() === "en" ? "zh" : "en" } });
+  const next = getLang() === "en" ? "zh" : "en";
+  rememberLang(next);   // 记到本设备，再照旧存给服务端作默认值
+  await api("/api/config", { method: "POST", body: { lang: next } });
   loadShelf();
 };
 
