@@ -615,6 +615,7 @@ function stopDiagTicker() {
 async function startDiagnose() {
   if (diag.status === "loading") return;
   const run = ++diagRun;
+  const startedAt = Date.now();
   const btn = $("btnDiagnose");
   btn.disabled = true;
   btn.setAttribute("aria-busy", "true");
@@ -626,7 +627,7 @@ async function startDiagnose() {
   try {
     const result = await requestDiagnose();
     if (run !== diagRun) return;
-    diag = { status: "done", result, error: null, added: false, kept: false };
+    diag = { status: "done", result, error: null, added: false, kept: false, elapsedMs: Date.now() - startedAt };
   } catch (e) {
     if (run !== diagRun) return;
     console.warn("[diagnose] failed:", e?.name || "", e?.reason || "", e?.message || "");
@@ -671,7 +672,7 @@ function renderDiag() {
   // 没 Key 时重试没有意义（先去设置或看演示），所以只有超时 / 没能完成才给「再试一次」
   else if (diag.status === "error") panel.replaceChildren(diagHead(title), diagStateBody(t(DIAG_ERR_KEY[diag.error?.reason] || DIAG_ERR_KEY.failed), diag.error?.reason !== "noKey"));
   else if (diag.result?.empty) panel.replaceChildren(diagHead(title), diagStateBody(t("diag.empty", DIAG_DAYS), false));
-  else panel.replaceChildren(diagHead(title, diag.result.demo), diagResultBody(diag.result));
+  else panel.replaceChildren(diagHead(title, diag.result.demo), diagResultBody(diag.result, diag.elapsedMs));
 }
 
 function diagLoadingBody() {
@@ -759,10 +760,23 @@ function diagSeqItem(s, n) {
   );
 }
 
-function diagResultBody(r) {
+function diagStepsRow(r, elapsedMs) {
+  const steps = Array.isArray(r?.steps) ? r.steps : [];
+  if (!steps.length) return null;
+  return h("div", { class: "diag-steps", "aria-label": t("diag.stepsTitle") },
+    h("span", { class: "diag-steps-title" }, t("diag.stepsTitle")),
+    ...steps.map((s) => h("span", { class: "diag-step" },
+      h("span", { class: "diag-step-name" }, t(`diag.step.${s}`)),
+    )),
+    Number.isFinite(elapsedMs) ? h("span", { class: "diag-step-ms" }, t("diag.stepsTotal", Math.max(0, Math.round(elapsedMs / 1000)))) : null,
+  );
+}
+
+function diagResultBody(r, elapsedMs = null) {
   const weak = r.weakPoints || [], mis = r.misconceptions || [], seq = r.reviewSequence || [];
   return h("div", { class: "diag-body" },
     r.summary ? h("p", { class: "diag-overview" }, r.summary) : null,
+    diagStepsRow(r, elapsedMs),
     h("div", { class: "diag-grid" },
       h("div", { class: "diag-col" },
         h("p", { class: "section-title" }, t("diag.weakTitle")),
