@@ -149,13 +149,14 @@ body[data-page="learn"] .shell-brand .shell-name { display: none; }   /* 书架�
 .shell-install.is-inline .shell-install-txt { display: inline; }
 .shell-install.is-inline .shell-install-txt-s { display: none; }
 
-/* ── 墨水屏（?eink=1 或设置里开启）：纯白底、纯黑线与字、选中黑底白字、无过渡、无阴影 ── */
+/* ── 墨水屏（?eink=1 或设置里开启）：纯白底、纯黑线与字、无过渡、无阴影。
+   颜色不作为唯一的信息载体（红线 7）：选中项 = 黑白反转 + 外圈描边 + 加粗字；徽标 = 描边成形（文字本身就是它的意思）；焦点 = 黑色轮廓线 ── */
 body.eink { --shell-bg: var(--white); }
-body.eink .shell, body.eink .shell-demo { border-color: var(--black); }
-body.eink .shell-demo { background: var(--white); color: var(--black); }
+body.eink .shell { border-color: var(--black); }
+body.eink .shell-demo { background: var(--white); color: var(--black); border: 1.5px solid var(--black); }
 body.eink .shell, body.eink .shell *, body.eink .shell *::before, body.eink .shell *::after { box-shadow: none !important; transition: none !important; animation: none !important; }
 body.eink .shell-brand, body.eink .shell-item, body.eink .shell-fold { color: var(--black); }
-body.eink .shell-item[aria-current="page"] { background: var(--black); color: var(--white); }
+body.eink .shell-item[aria-current="page"] { background: var(--black); color: var(--white); outline: 1.5px solid var(--black); outline-offset: 2px; font-weight: 700; }
 body.eink .shell-item[aria-current="page"]:hover { background: var(--black); }
 body.eink .shell-item:hover, body.eink .shell-fold:hover { background: var(--white); outline: 1.5px solid var(--black); outline-offset: -1.5px; }
 body.eink .shell-mark { background: var(--white); border-color: var(--black); }

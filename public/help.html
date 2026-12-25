@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ece8de">
 <title>使用帮助 · Dynabook</title>
+<script>
+  // 首屏语言：与 help.js 同一优先级（网址 ?lang > 本设备选过的语言 > 「设置」里的界面语言），在正文画出来之前先定下
+  // <html lang> 与标题。正文的底稿是中文：语言可能不是中文时先不画（help.js 套好文案后摘掉记号），英文界面不会先闪一下中文。
+  (function () {
+    try { document.documentElement.setAttribute("data-lang-pending", ""); } catch (e) { return; }
+    setTimeout(function () { document.documentElement.removeAttribute("data-lang-pending"); }, 1500);   // 兜底：help.js 没能运行时也要把正文放出来
+    try {
+      var l = new URLSearchParams(location.search).get("lang");
+      if (l !== "en" && l !== "zh") l = localStorage.getItem("dyna.lang");
+      if (l !== "en" && l !== "zh") return;   // 没明确选过：先按中文底稿等 help.js 问「设置」里的界面语言
+      document.documentElement.lang = l === "en" ? "en" : "zh-CN";
+      document.title = l === "en" ? "Dynabook · Help" : "使用帮助 · Dynabook";
+    } catch (e) {}
+  })();
+</script>
 <link rel="stylesheet" href="help.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -14,7 +29,7 @@
 <body class="help-page" data-page="help">
 <!-- 回书架的品牌与「回到书架」按钮已统一到左侧 / 底部导航壳（shell.js）；这里只留页内锚点导航与语言切换 -->
 <header class="help-top">
-  <nav class="help-nav" aria-label="页面导航">
+  <nav class="help-nav" data-i18n-aria="navAria" aria-label="页面导航">
     <a href="#start" data-i18n="navStart">开始使用</a>
     <a href="#videos" data-i18n="navVideos">演示视频</a>
     <a href="#devices" data-i18n="navDevices">三端与墨水屏</a>
@@ -54,7 +69,7 @@
     <div class="cards">
       <article class="card">
         <h3 data-i18n="devTablet">平板（竖屏优先）</h3>
-        <p data-i18n="devTabletD">纸面满屏，工具栏收成侧边悬浮条；学习路径与对话改成可呼出的抽屉。双指可以缩放和拖动；用笔落过笔之后，手掌碰到屏幕不会画出线。</p>
+        <p data-i18n="devTabletD">纸面满屏，工具栏收成侧边悬浮条；学习路径与对话改成可呼出的抽屉。没用过笔的时候，可以双指缩放和拖动；用过一次笔之后，手掌碰到屏幕不会画出线，双指缩放也不再响应，放大缩小请用纸面左下角的「＋ / −」按钮。</p>
       </article>
       <article class="card">
         <h3 data-i18n="devPhone">手机</h3>
@@ -66,7 +81,7 @@
       </article>
       <article class="card">
         <h3 data-i18n="devLan">局域网（电纸本、平板）</h3>
-        <p data-i18n="devLanD">在电脑上用「npm run lan」启动，同一 Wi-Fi 下的设备打开窗口里列出的地址，输入 6 位口令即可。墨水屏设备在「设置」里勾选「墨水屏模式」：笔迹加粗纯黑、动画变少、纸张纯白。</p>
+        <p data-i18n="devLanD">在电脑上用「npm run lan」启动，同一 Wi-Fi 下的设备打开窗口里列出的地址，输入 6 位口令即可。墨水屏设备在「设置」里勾选「墨水屏模式」：笔迹加粗、变成纯黑，界面不再做过渡动画（纸面底色不变）。这个选择会记在这台设备上，换页也保持；想退出，回到「设置」取消勾选，或点地图页上的「墨水屏」按钮。</p>
       </article>
     </div>
   </section>
@@ -99,7 +114,7 @@
     <div class="cards">
       <article class="card">
         <h3 data-i18n="mapStudent">学生：学习地图</h3>
-        <p data-i18n="mapStudentD">每个知识点都能点开看证据、掌握状态与复习建议；「学习轨迹」按日期列出学过什么，并画出掌握度的变化。你自己写的解释先算“待确认”，你点头确认后才计入掌握。</p>
+        <p data-i18n="mapStudentD">每个知识点都能点开看证据、掌握状态与复习建议；「学习轨迹」按日期列出学过什么，并画出掌握度的变化。计分规则：引导课结尾的最终解释会先记成「待确认建议」，你确认之后才计分；复习里的自评和你写的解释会直接记下，但分量较轻，单靠它们到不了「基本掌握」；同一处误解，要在不同的日子里纠正过才会解除。</p>
       </article>
       <article class="card">
         <h3 data-i18n="mapTeacher">教师 / 家长</h3>
@@ -120,15 +135,20 @@
     <h2 id="faqTitle" data-i18n="faqTitle">常见问题与已知限制</h2>
     <dl class="faq">
       <dt data-i18n="q1">为什么它不回应？</dt>
-      <dd data-i18n="a1">先看顶部有没有黄色提示：没有 Key 时笔记本老师不会回应，可以先看演示或到「设置」填 Key。在别的设备上通过局域网使用时，要先输入口令。</dd>
+      <dd data-i18n="a1">先看顶部有没有黄色提示。没填 Key 时，笔记本老师不读你写的内容，会自动改放一段预置的演示回放；想让它真的回应你，到「设置」选服务商、填 Key。在别的设备上通过局域网使用时，要先输入口令。</dd>
+      <!-- 隐私三条：发了什么、发给谁（q2）→ 什么时候不发（q7）→ 漫游与「快速」功能（q8）。措辞与代码对账，见 help.js 的注释 -->
       <dt data-i18n="q2">我写的东西会被发到网上吗？</dt>
-      <dd data-i18n="a2">只有请 AI 同桌回应时才会发送：当前页的截图、你刚写的那块笔迹的放大图、识别出的候选字和最近几轮对话。互动课与漫游的本地接画都在本机计算。学习记录只保存在这台电脑上。</dd>
+      <dd data-i18n="a2">笔记本和学习记录都存在这台电脑上，不会同步到云端。只有你请 AI 同桌帮忙时才会发送，接收方是「设置」里选定的模型服务商。每次回应会发送：这一页的截图；「关于我」里的学习者档案（你自己写的介绍，以及填了的年龄 / 年级和讲解偏好）；这本笔记本想学什么、学到了哪一步；最近几轮交流。合上笔记本让它更新档案时，会发送档案和这本笔记本里的全部交流；在地图上点「帮我看看这周卡在哪」时，会发送档案和最近的学习记录。Key 只存在这台电脑上，只发给所填的服务商，不会进备份文件。发出去的内容由服务商按它自己的规定处理。</dd>
+      <dt data-i18n="q7">哪些时候完全不会发送？</dt>
+      <dd data-i18n="a7">没填 Key 的时候，笔记本老师只放演示回放；没填 Key、也没开「快速图文」的时候，漫游全在本机接画——这些都不发送任何内容。三门互动课完全在本机运行。引导课也在本机运行，课里的追问在没配「快速」通道时用本地资料回答。</dd>
+      <dt data-i18n="q8">漫游、「快速图文」和自由实验室呢？</dt>
+      <dd data-i18n="a8">漫游里你写的字先由这台电脑认出来。只要填了 Key 或开着「快速图文」，认出的字和最近几句交流就会发给服务商；需要它看图时、以及开着「快速图文」时，还会带上这一页的截图和笔迹放大图。「快速图文」、课里的追问和自由实验室走另一条「快速」通道，是这台电脑的主人另外配好的（一般就是「设置」里的「自定义接口」）；没配就不发送，自由实验室也用不了。</dd>
       <dt data-i18n="q3">手机或墨水屏上觉得字小、线细？</dt>
-      <dd data-i18n="a3">纸面可以双指放大。墨水屏设备在「设置」里勾选「墨水屏模式」，笔迹和线条会更粗更黑。</dd>
+      <dd data-i18n="a3">纸面可以用双指放大；用过笔之后双指不再缩放，改用纸面左下角的「＋ / −」按钮。墨水屏设备在「设置」里勾选「墨水屏模式」，笔迹和线条会更粗更黑。</dd>
       <dt data-i18n="q4">历史课的图是史料吗？</dt>
       <dd data-i18n="a4">不是。那是为教学画的手绘示意图（图里的台词是拟写的），用来帮你理解；课里出现的年份和事件都核对过史书，节点里附了来源。</dd>
       <dt data-i18n="q5">数据存在哪里？换电脑怎么办？</dt>
-      <dd data-i18n="a5">全部保存在这台电脑上，不会同步到任何云端。换电脑前到「设置」里“备份数据”，在新电脑上“恢复数据”即可。</dd>
+      <dd data-i18n="a5">笔记本、学习记录和「关于我」里的档案都保存在这台电脑上，不会同步到任何云端。换电脑前到「设置」里“备份数据”，在新电脑上“恢复数据”即可；备份文件里不含 Key。</dd>
       <dt data-i18n="q6">在别的设备上打不开？</dt>
       <dd data-i18n="a6">默认只接受本机访问。要在平板或手机上用，请在电脑上用局域网模式启动（「npm run lan」），设备连同一个 Wi-Fi 并输入窗口里的 6 位口令；打不开时检查防火墙是否放行。</dd>
     </dl>
@@ -137,6 +157,7 @@
 
 <footer class="help-foot">
   <p><span data-i18n="foot1">Dynabook · 所有数据都留在这台电脑上</span></p>
+  <p><span data-i18n="foot2">请 AI 同桌帮忙时，这一页的截图、「关于我」里的档案和最近几轮交流会发给你选定的模型服务商。</span></p>
 </footer>
 <script type="module" src="help.js"></script>
 <!-- 应用壳：按 <body data-page="help"> 装左侧 / 底部导航，高亮「帮助」；语言切换时 help.js 会更新 <html lang>，壳自动换文案 -->

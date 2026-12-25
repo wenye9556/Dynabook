@@ -10,6 +10,7 @@
 //   没写 data-page、或不在上表 → 不装壳。
 // 入口与顺序（产品规格第 4 节，不得增删）：学习 index.html → 互动课 lab.html → 地图 map.html → 教师 teacher.html → 帮助 help.html。
 // 当前页不渲染为链接（<a aria-current="page"> 去掉 href），避免自跳转。
+// 墨水屏开关也在这里统一落到 <body class="eink">（见 syncEink）：网址 ?eink=1 记到本设备，之后每个装壳页都认。
 //
 // 接入：页面在 <head> 引 shell.css、在 <body> 末尾引本模块，并在 <body data-page="…"> 上声明。
 // 页面脚本不必 import 本模块——只要改 document.body.dataset.page，本模块用 MutationObserver 监听后自动装 / 卸壳；
@@ -194,7 +195,24 @@ function dismissInstall() {
   syncInstall();
 }
 
+// ─── 墨水屏开关（全站）───
+// 与各页读的是同一个本设备键 dyna.eink。网址 ?eink=1 立即生效并记住，之后每个装壳页都从本设备读回，点导航换页不再变回彩色；
+// 去掉网址参数不会自动退出（退出走「设置」里的勾选框、地图等页的「墨水屏」按钮）。?eink=0 是退出参数（地图 / 教师 / 报告页
+// 原本就认），同样记住。书架页例外：app.js 只在加载时认 ?eink=1，壳若替它摘掉 body.eink，界面会和它的墨迹状态对不上。
+const EINK_KEY = "dyna.eink";
+function syncEink() {
+  if (typeof location === "undefined" || typeof localStorage === "undefined" || !document.body) return;
+  try {
+    const param = new URLSearchParams(location.search).get("eink");
+    const leave = param === "0" && pageOf() !== "learn";
+    const on = param === "1" ? true : leave ? false : localStorage.getItem(EINK_KEY) === "1";
+    if (param === "1" || leave) localStorage.setItem(EINK_KEY, on ? "1" : "0");
+    document.body.classList[on ? "add" : "remove"]("eink");
+  } catch {}
+}
+
 function boot() {
+  syncEink();
   if (root().dataset.shellBound) return renderShell();     // 幂等：重复 import / 调用不会重复绑定
   root().dataset.shellBound = "1";
   renderShell();

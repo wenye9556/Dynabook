@@ -93,6 +93,17 @@ h3 { font-size: 16px; }
 
 body.eink { --bg: var(--white); --paper: var(--white); --paper-2: var(--white); --paper-3: var(--panel-bg); --shadow-sm: none; box-shadow: none; }
 body.eink .card, body.eink .steps li, body.eink .video-card { box-shadow: none; border-width: 1.5px; }
+/* 墨水屏下的帮助页整页黑白，颜色不作为唯一的信息载体（红线 7）：链接靠下划线区分，点缀色转黑；无过渡、无动画、不做背景模糊 */
+body.eink .help-top { background: var(--white); backdrop-filter: none; }
+body.eink a { color: var(--black); text-decoration: underline; text-decoration-thickness: 1.5px; }
+body.eink .hero .eyebrow, body.eink .video-card .vc-tag { color: var(--black); }
+body.eink .steps li::before { background: var(--black); color: var(--white); }
+body.eink .btn { background: var(--white); border-color: var(--black); color: var(--black); text-decoration: none; }
+body.eink *, body.eink *::before, body.eink *::after { box-shadow: none !important; transition: none !important; animation: none !important; }
+:root:has(body.eink) { scroll-behavior: auto; }   /* 锚点跳转不做平滑滚动 */
+
+/* 语言还没定下来之前先不画正文（记号由 help.html 头部的脚本挂上，help.js 套好文案后摘掉）：英文界面不会先闪一下中文 */
+html[data-lang-pending] body { visibility: hidden; }
 
 @media (max-width: 720px) {
   /* 顶栏一行：锚点导航占满剩余宽度、可横向滑动，语言按钮固定在最右 */
