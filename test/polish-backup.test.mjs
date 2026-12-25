@@ -251,9 +251,13 @@ test("备份往返：档案历史的笔记本名与改动经真实接口导出�
     const base = `http://127.0.0.1:${portA}`;
     const created = await req(base, "POST", "/api/notebooks", { purpose: "万有引力为什么会让人掉下来", title: "引力本", motivation: "好奇", depth: "理解", lang: "zh" });
     assert.equal(created.status, 200);
+    // 先给笔记本留一条对话记录再合上：这里要测的是「合上一本用过的笔记本会记下历史」，空白笔记本不在此列
+    const used = await req(base, "PUT", `/api/notebooks/${created.data.id}`, { log: [{ who: "see", text: "苹果为什么往下掉，月亮为什么不掉下来？" }] });
+    assert.equal(used.status, 200);
     const closed = await req(base, "POST", `/api/notebooks/${created.data.id}/reflect`);
     assert.equal(closed.status, 200);
     assert.equal(closed.data.ok, true);
+    assert.notEqual(closed.data.skipped, true, "用过的笔记本合上时要记历史");
     profileA = (await req(base, "GET", "/api/profile")).data;
     const last = profileA.history.at(-1);
     assert.equal(last.notebook, "引力本");
@@ -350,9 +354,9 @@ test("备份导入：旧备份的档案历史缺 notebook / changes 时照样能
 
 test("演示回放：恢复备份后的档案（历史条目缺 notebook / changes）合上笔记本回 200 而不是 500", async (t) => {
   t.after(cleanupMade);
-  // 旧版本导入后落盘的形状：历史条目只剩 at 与 summary
+  // 旧版本导入后落盘的形状：历史条目只剩 at 与 summary。笔记本里留一条对话记录——用过的笔记本合上时才会记历史
   const dataDir = tmp("dynabook-polish-backup-reflect-"), vaultDir = copyVault();
-  writeNb(dataDir, nb("nb-restored", { title: "恢复回来的本子", purpose: "看看恢复后还能不能合上", depth: "理解" }));
+  writeNb(dataDir, nb("nb-restored", { title: "恢复回来的本子", purpose: "看看恢复后还能不能合上", depth: "理解", log: [{ who: "see", text: "恢复之后还能接着学吗？" }] }));
   fs.writeFileSync(profileFile(dataDir), JSON.stringify({ text: "## 基本背景\n恢复回来的档案", history: [{ at: T, summary: "" }], updatedAt: T }), "utf8");
   const port = await freePort();
   const child = await startServer(port, dataDir, vaultDir);
@@ -497,6 +501,63 @@ test("档案历史：每条的改动说明最多 100 条，超出截断，其余
   const [first, second] = readJson(profileFile(dataDir)).history;
   assert.deepEqual(first.changes, many.slice(0, 100), "只留前 100 条");
   assert.deepEqual(second.changes, ["只有一条"]);
+});
+
+// 干跑目录的探针：给 fs.mkdtempSync 包一层（原样放行），记下这次导入在系统临时目录里建了哪些干跑目录。
+// 不去比对整个临时目录的前后清单——node --test 并行跑多个测试文件，别的进程也会建同名目录：比对清单会假红，照着清单删更会误删别人的。
+const SCRATCH_PREFIX = "dynabook-backup-check-";   // 与 lib/backup.mjs 里干跑目录的前缀一致
+function watchScratch() {
+  const realMkdir = fs.mkdtempSync, created = [];
+  fs.mkdtempSync = (prefix, ...rest) => {
+    const dir = realMkdir(prefix, ...rest);
+    if (path.basename(dir).startsWith(SCRATCH_PREFIX)) created.push(dir);
+    return dir;
+  };
+  return { created, restore: () => { fs.mkdtempSync = realMkdir; } };
+}
+
+test("备份导入：证据校验的干跑目录用完即删；清理自己出错也不影响校验结果", (t) => {
+  t.after(cleanupMade);
+  // 干跑里会写进学习包证据的副本（含学生原话），所以目录不能留在系统临时目录里
+  const good = { evidence: [ev({ id: "ev-dry-ok", dedupeKey: "dry|ok", quote: "学生写下的话" })] };
+  const bad = { evidence: [ev({ id: "ev-dry-1", dedupeKey: "dry|1" }), ev({ id: "ev-dry-2", dedupeKey: "dry|2", outcome: "bogus" })] };
+  const watch = watchScratch();
+  const realRm = fs.rmSync;
+  const warnings = [];
+  try {
+    // ① 成功路径与被拒路径：干跑目录都建过，也都被删掉
+    assert.deepEqual(importBackup(good, { dataDir: tmp() }).evidence, { appended: 1, skipped: 0 });
+    assert.throws(() => importBackup(bad, { dataDir: tmp() }), rejected("outcome 不合法：bogus"));
+    assert.equal(watch.created.length, 2, "两次导入各建过一个干跑目录");
+    for (const dir of watch.created) {
+      assert.equal(path.dirname(dir), os.tmpdir(), `建在系统临时目录下：${dir}`);
+      assert.equal(fs.existsSync(dir), false, `用完即删：${dir}`);
+    }
+
+    // ② 清理自己出错（目录被占用、杀毒软件拦着）：校验结果要原样带回去
+    fs.rmSync = (p, ...rest) => {
+      if (String(p).includes(SCRATCH_PREFIX)) throw Object.assign(new Error("resource busy or locked"), { code: "EBUSY" });
+      return realRm(p, ...rest);
+    };
+    const realWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(" "));
+    try {
+      const still = tmp();
+      assert.deepEqual(importBackup(good, { dataDir: still }).evidence, { appended: 1, skipped: 0 }, "合法包照常导入，不因为清理失败而失败");
+      assert.equal(readLedger({ dataDir: still }).length, 1);
+      assert.throws(() => importBackup(bad, { dataDir: still }), rejected("outcome 不合法：bogus"), "不合法的包仍回原来那句 400，而不是清理的报错");
+    } finally {
+      console.warn = realWarn;
+      fs.rmSync = realRm;
+    }
+    assert.equal(warnings.length, 2, "每次清理失败记一句");
+    assert.ok(warnings.every((w) => w.includes(SCRATCH_PREFIX)), "记的是没删掉的那个目录");
+  } finally {
+    watch.restore();
+    fs.rmSync = realRm;
+    // 故意让清理失败而留下的目录，由本用例自己收尾
+    for (const dir of watch.created) realRm(dir, { recursive: true, force: true });
+  }
 });
 
 // ---------- 起一个隔离的 --mock 实例（写法同 test/hs-profile.test.mjs） ----------
