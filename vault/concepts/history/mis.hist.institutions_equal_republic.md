@@ -23,6 +23,14 @@ rubric:
     criterion: 能比较“共和机构仍在”和“谁实际掌权”两类证据。
   - level: repair
     criterion: 能用元首制说明制度形式与实际权力可以分离。
+title_en: "Misconception: The Senate still exists = the Republic is restored"
+summary_en: "Looking only at whether the republican institutions were kept, not at who actually holds real power."
+stage_en: "Junior and senior high"
+rubric_en:
+  - level: repair
+    criterion: "Can compare the two kinds of evidence: “the republican institutions are still there” and “who actually holds power”."
+  - level: repair
+    criterion: "Can use the Principate to show that the form of the institutions and real power can be separate."
 ---
 
 # 误解：元老院仍在=共和国恢复
@@ -37,3 +45,17 @@ rubric:
 
 ## 关联
 - [[hist.rome.form_vs_power|形式与实权]]
+
+<!-- lang: en -->
+# Misconception: The Senate still exists = the Republic is restored
+
+## Why it’s easy to get wrong
+Seeing that the Senate and the other institutions are still there makes it seem as if the system has not changed; but what an institution is called and whether it can make decisions are not the same thing.
+
+## Correction evidence
+In 27 BCE, Octavian received the title “Augustus”; the republican institutions remained, yet real power was further concentrated. To judge whether the Republic was restored, look at who controls the army, the finances and decision-making, not only at whether the institutions exist.
+
+Note: “receiving the title Augustus in 27 BCE, with the republican institutions still in place” is historical fact (Suetonius, Divus Augustus 7; Cassius Dio 53.17); judging whether the Republic was restored by “who holds real power” is a historical interpretation.
+
+## Related
+- [[hist.rome.form_vs_power|Form versus real power]]

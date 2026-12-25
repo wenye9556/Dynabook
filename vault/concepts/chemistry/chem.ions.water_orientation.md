@@ -25,6 +25,14 @@ rubric:
     criterion: 能说出水分子氧端带部分负电、氢端带部分正电。
   - level: apply
     criterion: 能判断 Na⁺ 周围水分子的氧端朝向，Cl⁻ 周围水分子的氢端朝向。
+title_en: "Water molecule polarity and ion orientation"
+summary_en: "The oxygen end of a water molecule is slightly negative and the hydrogen ends are slightly positive; they turn toward Na⁺ and Cl⁻ respectively, helping to keep the dispersed ions stable."
+stage_en: "Junior high · extension"
+rubric_en:
+  - level: explain
+    criterion: "Can state that the oxygen end of a water molecule carries a partial negative charge and the hydrogen ends carry a partial positive charge."
+  - level: apply
+    criterion: "Can judge which way the oxygen ends of the water molecules point around Na⁺, and which way the hydrogen ends point around Cl⁻."
 ---
 
 # 水分子极性与离子朝向
@@ -43,3 +51,21 @@ rubric:
 ## 关联
 - [[chem.solubility.dissolution|溶解]]
 - [[method.model_representation|模型与表征]]
+
+<!-- lang: en -->
+# Water molecule polarity and ion orientation
+
+## In one sentence
+The oxygen end of a water molecule is slightly negative and the hydrogen ends are slightly positive; they turn toward Na⁺ and Cl⁻ respectively, helping to keep the dispersed ions stable.
+
+Teaching extension: the polarity of water molecules, partial charges and hydration are high school content and are not required by the junior high curriculum. This card answers “why can salt stay stably dispersed in water”, an explanation that goes beyond junior high.
+
+## Examples
+When table salt is added to water, the sodium ion Na⁺ is positively charged, and the oxygen ends (partially negative) of the water molecules around it point toward it; the chloride ion Cl⁻ is negatively charged, and the hydrogen ends (partially positive) of the water molecules around it point toward it. Surrounded this way by water molecules, the ions stay stably dispersed in the water.
+
+## Common misconceptions
+“The water molecules turn because the chloride ion is heavier.” The turning of the water molecules is decided by the attraction between charges, and has nothing to do with how heavy the ions are.
+
+## Related
+- [[chem.solubility.dissolution|Dissolution]]
+- [[method.model_representation|Models and representation]]

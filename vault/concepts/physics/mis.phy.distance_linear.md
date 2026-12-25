@@ -22,6 +22,14 @@ rubric:
     criterion: 能用 r×2 → F×1/4 的读数纠正“距离翻倍引力减半”。
   - level: repair
     criterion: 能在综合变化中正确使用距离平方的倍数。
+title_en: "Misconception: Double the distance, half the pull"
+summary_en: "Mistaking the inverse-square law for a simple inverse law: when the distance is ×2, thinking only 1/2 of the pull is left."
+stage_en: "High school"
+rubric_en:
+  - level: repair
+    criterion: "Can use the reading r×2 → F×1/4 to correct “double the distance, half the pull”."
+  - level: repair
+    criterion: "Can use the factor for the square of the distance correctly when several things change at once."
 ---
 
 # 误解：距离翻倍，引力减半
@@ -35,3 +43,16 @@ rubric:
 ## 关联
 - [[phy.grav.distance_inverse_square|引力与距离平方反比]]
 - [[phy.grav.joint_change|质量与距离同时变化]]
+
+<!-- lang: en -->
+# Misconception: Double the distance, half the pull
+
+## Why it’s easy to get wrong
+“Inverse” sounds as if the distance is multiplied by 2 and the result is divided by 2; but the gravitational force is inversely proportional to the **square** of the distance, so when the distance is multiplied by 2, the denominator has to be multiplied by 2² = 4.
+
+## Correction evidence
+Look at the readings: at a distance of 2r the force is F/4, and at 3r it is F/9. If students still choose “one third” or “half”, they need to go back to the comparison experiment that changes only the distance and read it again.
+
+## Related
+- [[phy.grav.distance_inverse_square|Gravitational force and the inverse square of distance]]
+- [[phy.grav.joint_change|Changing mass and distance together]]

@@ -20,6 +20,14 @@ rubric:
     criterion: 能说出一个模型保留了哪些关键关系、省略了哪些细节。
   - level: transfer
     criterion: 能在新情境中判断某个模型是否适用。
+title_en: "Models and representation"
+summary_en: "Use simplified models, diagrams or storyboards to capture the key relationships, and know what a model leaves out."
+stage_en: "Cross-subject"
+rubric_en:
+  - level: explain
+    criterion: "Can state which key relationships a model keeps and which details it leaves out."
+  - level: transfer
+    criterion: "Can judge, in a new situation, whether a model applies."
 ---
 
 # 模型与表征
@@ -37,3 +45,20 @@ rubric:
 - [[chem.solubility.dissolution|溶解]]
 - [[chem.ions.water_orientation|水分子极性与离子朝向]]
 - [[hist.rome.evidence_interpretation|史料、分镜与历史解释]]
+
+<!-- lang: en -->
+# Models and representation
+
+## In one sentence
+Use simplified models, diagrams or storyboards to capture the key relationships, and know what a model leaves out.
+
+## In the guided lessons
+- Physics: the point-mass model simplifies the two stars to points that have mass, takes r in the formula as the distance between centers, and ignores shape, size and rotation.
+- Chemistry: a particle model explains “the salt you can’t see”: not being visible on the macroscopic scale does not mean nothing is there; the water molecule model helps explain why ions can disperse.
+- History: a simple storyboard is a kind of teaching representation that helps sort out events and long-term pressures, but it is not an original ancient source.
+
+## Related
+- [[phy.grav.point_mass_model|The point-mass model and when it applies]]
+- [[chem.solubility.dissolution|Dissolution]]
+- [[chem.ions.water_orientation|Water molecule polarity and ion orientation]]
+- [[hist.rome.evidence_interpretation|Sources, storyboards and historical interpretation]]

@@ -25,6 +25,14 @@ rubric:
     criterion: 能说出互不相溶液体中，密度小的在上层。
   - level: apply
     criterion: 能判断“密度决定浮沉，但不决定是否溶解”。
+title_en: "Density and layering"
+summary_en: "Among liquids that do not mix, the less dense one is on top; density affects which layer is on top, but does not decide whether something dissolves."
+stage_en: "Junior high"
+rubric_en:
+  - level: explain
+    criterion: "Can state that among liquids that do not mix, the less dense one is on top."
+  - level: apply
+    criterion: "Can judge that “density decides floating and sinking, but not whether something dissolves”."
 ---
 
 # 密度与分层
@@ -42,3 +50,20 @@ rubric:
 - [[chem.solubility.dispersion_vs_dissolution|分散 ≠ 溶解]]
 - [[method.control_variables|控制变量]]
 - [[mis.chem.light_oil_not_dissolve|误解：油轻所以不溶于水]]
+
+<!-- lang: en -->
+# Density and layering
+
+## In one sentence
+Among liquids that do not mix, the less dense one is on top; density affects which layer is on top, but does not decide whether something dissolves.
+
+## Examples
+Cooking oil is less dense than water, so the oil layer floats on the water. In the thought experiment, only the density of this liquid is changed to be greater than that of water: it sinks to the bottom layer, but it still separates into two layers with the water, and it has not dissolved.
+
+## Common misconceptions
+“Oil does not dissolve in water because it is light.” Density can only explain why the oil is on top; it cannot explain why oil does not dissolve in water. For that, look at how the oil and the water interact.
+
+## Related
+- [[chem.solubility.dispersion_vs_dissolution|Dispersion ≠ dissolution]]
+- [[method.control_variables|Controlling variables]]
+- [[mis.chem.light_oil_not_dissolve|Misconception: Oil does not dissolve in water because it is light]]

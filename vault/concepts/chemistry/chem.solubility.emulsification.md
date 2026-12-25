@@ -25,6 +25,14 @@ rubric:
     criterion: 能说出搅拌使油暂时分散成小油滴，静置后油滴会重新聚并。
   - level: apply
     criterion: 能用“刚搅拌/静置后”的对比解释为什么不能只看搅拌时的现象。
+title_en: "Stirring, emulsification and standing"
+summary_en: "Stirring can break oil up temporarily into small droplets; without an emulsifier, the droplets join together again after standing and separate back into layers."
+stage_en: "Junior high"
+rubric_en:
+  - level: explain
+    criterion: "Can state that stirring disperses the oil temporarily as small droplets, and that after standing the droplets join together again."
+  - level: apply
+    criterion: "Can use the contrast between “just stirred” and “after standing” to explain why you cannot look only at what you see while stirring."
 ---
 
 # 搅拌、乳化与静置
@@ -42,3 +50,20 @@ rubric:
 - [[chem.solubility.dissolution|溶解]]
 - [[chem.solubility.dispersion_vs_dissolution|分散 ≠ 溶解]]
 - [[mis.chem.stirred_oil_dissolved|误解：搅拌后看不到油层=溶解]]
+
+<!-- lang: en -->
+# Stirring, emulsification and standing
+
+## In one sentence
+Stirring can break oil up temporarily into small droplets; without an emulsifier, the droplets join together again after standing and separate back into layers.
+
+## Examples
+Drop some oil into water and stir: the whole oil layer disappears, but there are small oil droplets dispersed in the water; after standing for a while, the droplets join back into an oil layer that floats on the water. The oil droplets were there all along; only how spread out they are has changed.
+
+## Common misconceptions
+Taking “no whole oil layer can be seen after stirring” to mean “the oil has already dissolved”. Being dispersed as small droplets ≠ dissolving.
+
+## Related
+- [[chem.solubility.dissolution|Dissolution]]
+- [[chem.solubility.dispersion_vs_dissolution|Dispersion ≠ dissolution]]
+- [[mis.chem.stirred_oil_dissolved|Misconception: No oil layer after stirring = dissolved]]

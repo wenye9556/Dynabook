@@ -294,11 +294,13 @@ test("learn-12 · 学习地图：只读账本得出仍在的误解 / 薄弱概�
   try {
     const ledger = fs.readFileSync(path.join(dir, "evidence.jsonl")), assignments = fs.readFileSync(path.join(dir, "assignments.json"));
     const map = readLearningMap({ dataDir, vaultDir: PROBE.vaultDir, now: "2026-12-25T12:00:00.000Z" });
-    assert.deepEqual(map, { misconceptions: ["质量小的星受力更小"], weak: ["因果机制", "质量与距离同时变化"], tasks: ["复习：凯撒与共和国"] });
+    // 打磨轮 DECISIONS.md §3-①：误解节点 mis.phy.smaller_mass_less_force 的标题已由「质量小的星受力更小」改成方向中性的「两颗星受到的引力不相等」，这里同步的是新标题
+    assert.deepEqual(map, { misconceptions: ["两颗星受到的引力不相等"], weak: ["因果机制", "质量与距离同时变化"], tasks: ["复习：凯撒与共和国"] });
     assert.ok(fs.readFileSync(path.join(dir, "evidence.jsonl")).equals(ledger), "账本只读");
     assert.ok(fs.readFileSync(path.join(dir, "assignments.json")).equals(assignments), "任务清单只读");
     const ctx = buildTurnContext(NB, { text: "P" }, BODY, map);
-    assert.match(ctx, /^仍在的误解：质量小的星受力更小$/m);
+    // 打磨轮 DECISIONS.md §3-①：同上，节点标题已改
+    assert.match(ctx, /^仍在的误解：两颗星受到的引力不相等$/m);
     assert.doesNotMatch(ctx, /距离翻倍|引力减半/, "已解除的误解不出现");
     assert.doesNotMatch(ctx, /搅拌、乳化与静置/, "只是看见过、没有任何作答证据的概念不算薄弱");
     // 评审 A3：只有「待确认建议」、没有任何已确认作答证据的概念不算薄弱
@@ -315,7 +317,8 @@ test("learn-12 · 学习地图：只读账本得出仍在的误解 / 薄弱概�
   const noTasks = tmp("dynabook-paths-ledger-"); const dir2 = seedLedger(noTasks, PROBE.vaultDir);
   try {
     fs.writeFileSync(path.join(dir2, "assignments.json"), JSON.stringify({ version: 1, assignments: [] }));
-    assert.deepEqual(readLearningMap({ dataDir: noTasks, vaultDir: PROBE.vaultDir, now: "2026-12-25T12:00:00.000Z" }), { misconceptions: ["质量小的星受力更小"], weak: ["因果机制", "质量与距离同时变化"], tasks: [] });
+    // 打磨轮 DECISIONS.md §3-①：同上，节点标题已改成方向中性的新标题
+    assert.deepEqual(readLearningMap({ dataDir: noTasks, vaultDir: PROBE.vaultDir, now: "2026-12-25T12:00:00.000Z" }), { misconceptions: ["两颗星受到的引力不相等"], weak: ["因果机制", "质量与距离同时变化"], tasks: [] });
   } finally { rm(noTasks); }
 });
 
@@ -353,7 +356,8 @@ test("learn-12 · 学习地图：知识库卡片没变时不再重新解析（�
       fs.utimesSync(card, later, later);   // 只改修改时间：也算变了
       third = readLearningMap({ dataDir, vaultDir });
       afterThird = reads;
-      fs.writeFileSync(card, fs.readFileSync(card, "utf8").replace("误解：质量小的星受力更小", "误解：改过的标题"));   // 改内容
+      // 打磨轮 DECISIONS.md §3-①：同上，节点标题已改；把现在的标题换掉，验证「内容变了才重读」
+      fs.writeFileSync(card, fs.readFileSync(card, "utf8").replace("误解：两颗星受到的引力不相等", "误解：改过的标题"));   // 改内容
       fourth = readLearningMap({ dataDir, vaultDir });
     } finally { fs.readFileSync = realRead; }
     assert.ok(afterFirst > 0, "第一次要读卡片");
@@ -586,7 +590,8 @@ describe("server-05 / learn-12 / learn-13a / server-17 / T9 · 普通地址与�
     assert.equal(r.status, 200);
     const text = firstText();
     assert.match(text, /^【学习地图】/m);
-    assert.match(text, /^仍在的误解：质量小的星受力更小$/m);
+    // 打磨轮 DECISIONS.md §3-①：同上，节点标题已改成方向中性的新标题
+    assert.match(text, /^仍在的误解：两颗星受到的引力不相等$/m);
     assert.match(text, /^还比较薄弱的概念：因果机制；质量与距离同时变化$/m);
     assert.match(text, /^待办任务：复习：凯撒与共和国$/m);
     assert.ok(text.indexOf("【学习者档案】") < text.indexOf("【学习地图】") && text.indexOf("【学习地图】") < text.indexOf("【本笔记本】"));
@@ -595,7 +600,8 @@ describe("server-05 / learn-12 / learn-13a / server-17 / T9 · 普通地址与�
     const enBook = await newNotebook(S.base, { purpose: "Why does the Moon stay up", lang: "en" });
     await call(S.base, "/api/ai/turn", { notebookId: enBook.id, pageIndex: 0, trigger: "start", lasso: null, elements: "(blank page)" });
     assert.match(firstText(), /^\[Learning map\]/m);
-    assert.match(firstText(), /^Active misconceptions: 质量小的星受力更小$/m);
+    // 打磨轮 DECISIONS.md §3-①：同上，节点标题已改（名称来自知识库，原样带出）
+    assert.match(firstText(), /^Active misconceptions: 两颗星受到的引力不相等$/m);
     assert.match(firstText(), /^Weaker concepts: 因果机制; 质量与距离同时变化$/m);
     assert.match(firstText(), /^Open tasks: 复习：凯撒与共和国$/m);
   });

@@ -27,6 +27,14 @@ rubric:
     criterion: 能说出公元前年份数字越小，时间越晚。
   - level: apply
     criterion: 能把前 44、前 43、前 31、前 27 按时间先后排序。
+title_en: "BCE and CE, and the key timeline"
+summary_en: "Among BCE years, the smaller the number, the later the date; 44, 43, 31 and 27 BCE form the key timeline."
+stage_en: "Junior and senior high"
+rubric_en:
+  - level: explain
+    criterion: "Can state that for BCE years, the smaller the number, the later the date."
+  - level: apply
+    criterion: "Can put 44, 43, 31 and 27 BCE in time order."
 ---
 
 # 公元前后与关键时间线
@@ -49,3 +57,25 @@ rubric:
 ## 关联
 - [[hist.rome.event_vs_structure|事件与长期结构]]
 - [[method.evidence_explanation|证据与解释]]
+
+<!-- lang: en -->
+# BCE and CE, and the key timeline
+
+## In one sentence
+Among BCE years, the smaller the number, the later the date; 44, 43, 31 and 27 BCE form the key timeline.
+
+## Examples
+- March 15, 44 BCE (the Ides of March): Caesar is assassinated at a meeting of the Senate.
+- November 27, 43 BCE: Octavian, Antony and Lepidus form the Second Triumvirate by law and receive extraordinary powers for five years.
+- September 2, 31 BCE: the Battle of Actium, where Octavian’s side defeats the fleet of Antony and Cleopatra.
+- 27 BCE: Octavian receives the title “Augustus”; the republican institutions remain, and real power is further concentrated.
+
+## What kind of statement this is
+The four years and events are all accepted historical facts and can be checked in ancient sources (Suetonius, Divus Julius 80–82; Appian, Bella Civilia 4.7; Suetonius, Divus Augustus 17 and 7). As for “why” these events led step by step to the Principate, that belongs to historical interpretation and is not a question that dates alone can answer.
+
+## Common misconceptions
+Thinking that 44 BCE is later than 31 BCE. In BCE dating, the smaller the number, the closer the year is to the beginning of the common era, so 31 BCE comes after 44 BCE.
+
+## Related
+- [[hist.rome.event_vs_structure|Events and long-term structures]]
+- [[method.evidence_explanation|Evidence and explanation]]

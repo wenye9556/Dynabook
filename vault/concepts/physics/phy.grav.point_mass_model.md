@@ -24,6 +24,14 @@ rubric:
     criterion: 能说出质点模型省略了形状、大小和转动等细节。
   - level: apply
     criterion: 能判断两星间距应取中心到中心，而不是表面到表面。
+title_en: "The point-mass model and when it applies"
+summary_en: "Simplify an object to a point that has mass; in the gravity formula, r is the distance between the centers of the two objects."
+stage_en: "High school"
+rubric_en:
+  - level: explain
+    criterion: "Can state that the point-mass model leaves out details such as shape, size and rotation."
+  - level: apply
+    criterion: "Can judge that the distance between two stars should be measured from center to center, not from surface to surface."
 ---
 
 # 质点模型与适用条件
@@ -42,3 +50,21 @@ rubric:
 - [[method.model_representation|模型与表征]]
 - [[phy.grav.mass_product|引力与质量乘积成正比]]
 - [[phy.grav.distance_inverse_square|引力与距离平方反比]]
+
+<!-- lang: en -->
+# The point-mass model and when it applies
+
+## In one sentence
+Simplify an object to a point that has mass; in the gravity formula, r is the distance between the centers of the two objects.
+
+## Examples
+When studying the gravitational force between two stars, as long as the distance between them is far greater than their own size, they can be treated as points that have mass. In the formula F = G m₁m₂ / r², r is the distance between the centers.
+
+## Common misconceptions
+- Taking r to be the gap between the surfaces of the two stars, rather than the distance from center to center.
+- Thinking “point mass” means the object has no mass; in fact a point mass keeps its mass, and what is left out is shape, size and rotation.
+
+## Related
+- [[method.model_representation|Models and representation]]
+- [[phy.grav.mass_product|Gravitational force is proportional to the product of the masses]]
+- [[phy.grav.distance_inverse_square|Gravitational force and the inverse square of distance]]

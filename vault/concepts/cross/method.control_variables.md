@@ -19,6 +19,14 @@ rubric:
     criterion: 能说出为什么比较实验要固定其他条件。
   - level: apply
     criterion: 能判断一个比较实验中是否只改变了一个变量。
+title_en: "Controlling variables"
+summary_en: "Change only one factor and keep the other conditions the same; only then can the result be attributed to that factor."
+stage_en: "Cross-subject"
+rubric_en:
+  - level: explain
+    criterion: "Can state why a comparison experiment has to keep the other conditions fixed."
+  - level: apply
+    criterion: "Can judge whether only one variable was changed in a comparison experiment."
 ---
 
 # 控制变量
@@ -38,3 +46,22 @@ rubric:
 - [[chem.mixture.density_layering|密度与分层]]
 - [[method.model_representation|模型与表征]]
 - [[method.multi_factor|多因分析]]
+
+<!-- lang: en -->
+# Controlling variables
+
+## In one sentence
+Change only one factor and keep the other conditions the same; only then can the result be attributed to that factor.
+
+## In the guided lessons
+- Physics: keep the masses of the two stars fixed and change only the distance between their centers, to see how the gravitational force changes with distance; then keep the distance fixed and change only the mass.
+- Chemistry: in the “heavier oil” thought experiment, change only the density, keeping the liquid from mixing with water, and see whether the position of the layers changes.
+
+## Where it applies
+Controlling variables suits comparison experiments where the conditions can be deliberately changed. Historical research cannot run controlled experiments, so “controlling variables” cannot be forced onto the analysis of historical sources; history is better served by multi-factor analysis and by checking pieces of evidence against each other.
+
+## Related
+- [[phy.grav.distance_inverse_square|Gravitational force and the inverse square of distance]]
+- [[chem.mixture.density_layering|Density and layering]]
+- [[method.model_representation|Models and representation]]
+- [[method.multi_factor|Multi-factor analysis]]

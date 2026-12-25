@@ -25,6 +25,14 @@ rubric:
     criterion: 能说出“士兵依赖将领兑现奖赏”为什么能解释将领带兵争权。
   - level: apply
     criterion: 能区分“事件发生在哪一年”和“事件为什么发生”。
+title_en: "Causal mechanism"
+summary_en: "Explaining historical change means giving the mechanism behind the “why”; a date can only locate an event, and cannot take the place of a causal explanation."
+stage_en: "Junior and senior high"
+rubric_en:
+  - level: explain
+    criterion: "Can state why “soldiers depended on their general to deliver their rewards” helps explain how a general could lead troops to fight for power."
+  - level: apply
+    criterion: "Can tell apart “in which year an event happened” and “why an event happened”."
 ---
 
 # 因果机制
@@ -44,3 +52,22 @@ rubric:
 ## 关联
 - [[hist.rome.long_term_pressures|长期压力]]
 - [[method.evidence_explanation|证据与解释]]
+
+<!-- lang: en -->
+# Causal mechanism
+
+## In one sentence
+Explaining historical change means giving the mechanism behind the “why”; a date can only locate an event, and cannot take the place of a causal explanation.
+
+## Examples
+Asked “why could a general lead troops to fight for power”, answering “the soldiers’ rewards and settlement after retirement depended on the general” is giving a mechanism; answering “Caesar died in 44 BCE” only gives a time, and does not explain why the general could win the support of the army.
+
+## What kind of statement this is
+The mechanism “soldiers depended on their general to deliver their rewards” is backed by historical sources: Suetonius, Divus Julius 38 and 68, records that Caesar handed out money and land to his veterans and won their loyalty; Cassius Dio 47.14.4 records that the triumvirs promised soldiers cities and land, and that the soldiers were therefore loyal to their commander. It explains part of why generals could lead troops to fight for power. It is a historical interpretation, and it cannot explain the outcome for the Republic on its own.
+
+## Common misconceptions
+Treating a time or the name of an event as the cause; a causal explanation has to spell out the steps in between.
+
+## Related
+- [[hist.rome.long_term_pressures|Long-term pressures]]
+- [[method.evidence_explanation|Evidence and explanation]]

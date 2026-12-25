@@ -45,7 +45,7 @@
           "choices": {
             "会": {
               "misconceptionId": "mis.phy.smaller_mass_less_force",
-              "note": "把质量小、加速度大误当成受力小。"
+              "note": "误以为质量小的星加速度大，所以受力也更大。"
             },
             "不会，力一样大": {
               "note": "正确：相互作用力等大反向。"

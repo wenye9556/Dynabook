@@ -30,6 +30,14 @@ rubric:
     criterion: 能区分凯撒遇刺这一事件与土地、暴力、军队效忠等长期压力。
   - level: transfer
     criterion: 能用一个事件和一条长期压力解释刺杀为什么没能恢复共和。
+title_en: "Events and long-term structures"
+summary_en: "The assassination of Caesar was an event; it did not automatically remove the long-term structural pressures, so the restoration of the Republic cannot be deduced from it directly."
+stage_en: "Junior and senior high"
+rubric_en:
+  - level: explain
+    criterion: "Can tell apart the event of Caesar’s assassination from long-term pressures such as land, violence and the loyalty of the army."
+  - level: transfer
+    criterion: "Can use one event and one long-term pressure to explain why the assassination failed to restore the Republic."
 ---
 
 # 事件与长期结构
@@ -51,3 +59,24 @@ rubric:
 - [[hist.rome.long_term_pressures|长期压力]]
 - [[hist.rome.form_vs_power|形式与实权]]
 - [[mis.hist.caesar_death_restores_republic|误解：刺杀凯撒=共和复兴]]
+
+<!-- lang: en -->
+# Events and long-term structures
+
+## In one sentence
+The assassination of Caesar was an event; it did not automatically remove the long-term structural pressures, so the restoration of the Republic cannot be deduced from it directly.
+
+## Examples
+The assassins wanted to restore the Republic through Caesar’s death, but in the year after Caesar died the Second Triumvirate obtained extraordinary powers; the concentration of land and wealth, political violence and the army’s personal loyalty all continued. The event changed the situation, but it did not automatically solve the structural problems.
+
+## What kind of statement this is
+That Caesar was assassinated (March 15, 44 BCE) and that “in the following year (November 27, 43 BCE) the Second Triumvirate obtained extraordinary powers” are historical facts; “Caesar’s death did not remove the long-term structural pressures” is a historical interpretation based on these facts and other evidence, not the only answer.
+
+## Common misconceptions
+“Once Caesar was dead, the Republic naturally recovered.” This treats an event as a sufficient condition for structural change.
+
+## Related
+- [[hist.rome.timeline|BCE and CE, and the key timeline]]
+- [[hist.rome.long_term_pressures|Long-term pressures]]
+- [[hist.rome.form_vs_power|Form versus real power]]
+- [[mis.hist.caesar_death_restores_republic|Misconception: Assassinating Caesar = restoring the Republic]]

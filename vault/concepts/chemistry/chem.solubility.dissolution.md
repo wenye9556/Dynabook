@@ -25,6 +25,14 @@ rubric:
     criterion: 能说出溶解是溶质以微观粒子形式分散到溶剂中，形成均一、稳定的混合物。
   - level: apply
     criterion: 能区分“看不见颗粒”与“形成了稳定溶液”。
+title_en: "Dissolution"
+summary_en: "The solute spreads out into the solvent as microscopic particles, forming a mixture that is uniform and stable."
+stage_en: "Junior high"
+rubric_en:
+  - level: explain
+    criterion: "Can state that dissolving means the solute spreads out into the solvent as microscopic particles, forming a mixture that is uniform and stable."
+  - level: apply
+    criterion: "Can tell apart “you can no longer see the grains” and “a stable solution has formed”."
 ---
 
 # 溶解
@@ -42,3 +50,20 @@ rubric:
 - [[chem.solubility.emulsification|搅拌、乳化与静置]]
 - [[chem.ions.water_orientation|水分子极性与离子朝向]]
 - [[method.model_representation|模型与表征]]
+
+<!-- lang: en -->
+# Dissolution
+
+## In one sentence
+The solute spreads out into the solvent as microscopic particles, forming a mixture that is uniform and stable.
+
+## Examples
+When a small amount of table salt is added to plenty of water and stirred, the salt grains gradually disappear; nor do they sink back to the bottom after standing, because the sodium ions and chloride ions are surrounded by water molecules and spread out.
+
+## Common misconceptions
+“If you can’t see it, it has dissolved.” Check whether a uniform, stable mixture has formed; oil stirred into small droplets will still separate into layers again after standing.
+
+## Related
+- [[chem.solubility.emulsification|Stirring, emulsification and standing]]
+- [[chem.ions.water_orientation|Water molecule polarity and ion orientation]]
+- [[method.model_representation|Models and representation]]

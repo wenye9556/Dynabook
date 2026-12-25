@@ -24,6 +24,14 @@ rubric:
     criterion: 能算出“一颗星质量×2、距离×2”时引力变为原来的 1/2。
   - level: transfer
     criterion: 能算出“两颗星质量都×2、距离×2”时引力不变，并说明 4/4 的由来。
+title_en: "Changing mass and distance together"
+summary_en: "When the product of the masses and the square of the distance both change, work out each factor separately, then multiply."
+stage_en: "High school"
+rubric_en:
+  - level: apply
+    criterion: "Can calculate that when one star’s mass is ×2 and the distance is ×2, the force becomes 1/2 of what it was."
+  - level: transfer
+    criterion: "Can calculate that when both stars’ masses are ×2 and the distance is ×2, the force is unchanged, and explain where the 4/4 comes from."
 ---
 
 # 质量与距离同时变化
@@ -42,3 +50,21 @@ rubric:
 - [[phy.grav.mass_product|引力与质量乘积成正比]]
 - [[phy.grav.distance_inverse_square|引力与距离平方反比]]
 - [[method.multi_factor|多因分析]]
+
+<!-- lang: en -->
+# Changing mass and distance together
+
+## In one sentence
+When the product of the masses and the square of the distance both change, work out each factor separately, then multiply.
+
+## Examples
+- Only the mass of the star on the right becomes 2 times as large, and the distance also becomes 2 times as large: the mass contributes ×2, the distance contributes ×1/4, and together that is ×1/2.
+- The masses of both stars become 2 times as large, and the distance also becomes 2 times as large: the mass product is ×4, the square of the distance is ×4, and together that is ×1, so the force is unchanged.
+
+## Common misconceptions
+Working out only one of the changes, or simply adding the two changes together; the right approach is to work out each factor separately and then multiply.
+
+## Related
+- [[phy.grav.mass_product|Gravitational force is proportional to the product of the masses]]
+- [[phy.grav.distance_inverse_square|Gravitational force and the inverse square of distance]]
+- [[method.multi_factor|Multi-factor analysis]]

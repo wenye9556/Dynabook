@@ -28,6 +28,14 @@ rubric:
     criterion: 能说出至少两条凯撒死后仍然存在的长期压力。
   - level: apply
     criterion: 能判断哪些矛盾不会因为凯撒之死自动消失。
+title_en: "Long-term pressures"
+summary_en: "The concentration of land and wealth, political violence, and the army’s personal loyalty to its generals were pressures that continued after Caesar’s death."
+stage_en: "Junior and senior high"
+rubric_en:
+  - level: explain
+    criterion: "Can state at least two long-term pressures that still existed after Caesar’s death."
+  - level: apply
+    criterion: "Can judge which conflicts would not disappear automatically with Caesar’s death."
 ---
 
 # 长期压力
@@ -51,3 +59,26 @@ rubric:
 - [[hist.rome.causal_mechanism|因果机制]]
 - [[method.multi_factor|多因分析]]
 - [[mis.hist.caesar_death_restores_republic|误解：刺杀凯撒=共和复兴]]
+
+<!-- lang: en -->
+# Long-term pressures
+
+## In one sentence
+The concentration of land and wealth, political violence, and the army’s personal loyalty to its generals were pressures that continued after Caesar’s death.
+
+## Examples
+- Land and wealth were concentrated, leaving some small farmers under pressure; social conflicts did not vanish with the assassination.
+- Conflicts over reform and power increasingly turned to violence, and republican rules were damaged.
+- Soldiers’ rewards and settlement after retirement often depended on their general, so personal loyalty could outweigh obedience to public institutions.
+
+## What kind of statement this is
+All three phenomena are recorded in ancient sources (concentration of land: Appian, Bella Civilia 1.7–8; political violence: the same work, 1.1–2; soldiers depending on generals: Cassius Dio 47.14.4 and Suetonius, Divus Julius 38 and 68). But summing them up as “the long-term pressures behind the Republic’s failure to recover” is a mainstream but still debated historical interpretation: scholars differ over how much weight each pressure carried, and the extent of “widespread loss of land by small farmers” has also been questioned (Rosenstein 2004; de Ligt 2012).
+
+## Common misconceptions
+Thinking that assassinating Caesar would restore the Republic. Caesar’s death was an event, but these long-term pressures did not go away with it.
+
+## Related
+- [[hist.rome.event_vs_structure|Events and long-term structures]]
+- [[hist.rome.causal_mechanism|Causal mechanism]]
+- [[method.multi_factor|Multi-factor analysis]]
+- [[mis.hist.caesar_death_restores_republic|Misconception: Assassinating Caesar = restoring the Republic]]

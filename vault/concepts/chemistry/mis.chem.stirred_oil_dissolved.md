@@ -23,6 +23,14 @@ rubric:
     criterion: 能用静置后重新分层的现象说明油没有溶解。
   - level: repair
     criterion: 能说出“分散成小油滴”和“溶解成粒子”的区别。
+title_en: "Misconception: No oil layer after stirring = dissolved"
+summary_en: "Mistaking oil being stirred into small droplets for the oil having already dissolved."
+stage_en: "Junior high"
+rubric_en:
+  - level: repair
+    criterion: "Can use the re-layering after standing to show that the oil did not dissolve."
+  - level: repair
+    criterion: "Can state the difference between “being dispersed as small droplets” and “dissolving into particles”."
 ---
 
 # 误解：搅拌后看不到油层=溶解
@@ -36,3 +44,16 @@ rubric:
 ## 关联
 - [[chem.solubility.emulsification|搅拌、乳化与静置]]
 - [[chem.solubility.dispersion_vs_dissolution|分散 ≠ 溶解]]
+
+<!-- lang: en -->
+# Misconception: No oil layer after stirring = dissolved
+
+## Why it’s easy to get wrong
+After stirring, the whole oil layer really cannot be seen any more, which looks very much like salt after it has dissolved. But the oil has only been broken up into small droplets, and the droplets still exist.
+
+## Correction evidence
+Let it stand for a while: without an emulsifier, the small droplets join together again and the oil layer reappears. A salt solution does not show salt grains again after standing.
+
+## Related
+- [[chem.solubility.emulsification|Stirring, emulsification and standing]]
+- [[chem.solubility.dispersion_vs_dissolution|Dispersion ≠ dissolution]]

@@ -26,6 +26,14 @@ rubric:
     criterion: 能说出本课分镜是教学示意，不能当作古代原始史料。
   - level: apply
     criterion: 能引用一个事件和一条长期压力，形成有证据的历史解释。
+title_en: "Sources, storyboards and historical interpretation"
+summary_en: "Historical conclusions must cite evidence; storyboards are teaching illustrations, not original ancient sources; the same change can have a multi-factor explanation, and the outcome was not inevitable."
+stage_en: "Junior and senior high"
+rubric_en:
+  - level: explain
+    criterion: "Can state that the storyboards in this lesson are teaching illustrations and cannot be treated as original ancient sources."
+  - level: apply
+    criterion: "Can cite one event and one long-term pressure to build a historical interpretation backed by evidence."
 ---
 
 # 史料、分镜与历史解释
@@ -49,3 +57,26 @@ rubric:
 - [[method.evidence_explanation|证据与解释]]
 - [[method.model_representation|模型与表征]]
 - [[hist.rome.event_vs_structure|事件与长期结构]]
+
+<!-- lang: en -->
+# Sources, storyboards and historical interpretation
+
+## In one sentence
+Historical conclusions must cite evidence; storyboards are teaching illustrations, not original ancient sources; the same change can have a multi-factor explanation, and the outcome was not inevitable.
+
+## Examples
+To explain “why the Republic was not restored after Caesar’s death”, you need to cite specific events (such as the Second Triumvirate obtaining extraordinary powers the following year) and long-term pressures (such as the army’s personal loyalty to its generals), not just say “because Caesar died”. The simple storyboards in this lesson help you understand, but they are teaching illustrations and cannot be treated as original ancient sources.
+
+## What kind of statement this is
+- Historical facts (which can be checked against the original texts): Caesar was assassinated on March 15, 44 BCE; in 43 BCE the Second Triumvirate legally obtained extraordinary powers; in 31 BCE, the Battle of Actium; in 27 BCE Octavian received the title “Augustus”.
+- Historical interpretation: how these events led step by step to the Principate, and how much weight each of the three long-term pressures carried.
+- Teaching composition: the questions and answers of Cicero in the interactive lesson are dialogue written for teaching, not words from historical sources.
+- Sources can also disagree: about where the title “Augustus” came from, Suetonius says that someone proposed “Romulus” and that Plancus then proposed “Augustus” instead; Cassius Dio says that Octavian himself wanted to be called “Romulus” and gave it up because it aroused suspicion of kingship. The two accounts should be read side by side.
+
+## Common misconceptions
+Treating teaching storyboards as original sources; or treating one historical interpretation as the only answer.
+
+## Related
+- [[method.evidence_explanation|Evidence and explanation]]
+- [[method.model_representation|Models and representation]]
+- [[hist.rome.event_vs_structure|Events and long-term structures]]

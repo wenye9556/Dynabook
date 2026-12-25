@@ -24,6 +24,14 @@ rubric:
     criterion: 能用 a = F/m 解释为什么质量小的星加速度更大。
   - level: apply
     criterion: 能区分“受力大小”与“速度变化快慢”。
+title_en: "Mass and acceleration"
+summary_en: "With the same force, the greater the mass, the smaller the acceleration; the size of the force and how quickly the motion changes are not the same thing."
+stage_en: "High school"
+rubric_en:
+  - level: explain
+    criterion: "Can use a = F/m to explain why the lighter star has the greater acceleration."
+  - level: apply
+    criterion: "Can tell apart “the size of the force” and “how quickly the velocity changes”."
 ---
 
 # 质量与加速度
@@ -40,4 +48,21 @@ rubric:
 ## 关联
 - [[phy.grav.interaction_pair|相互作用力等大反向]]
 - [[method.multi_factor|多因分析]]
-- [[mis.phy.smaller_mass_less_force|误解：质量小的星受力更小]]
+- [[mis.phy.smaller_mass_less_force|误解：两颗星受到的引力不相等]]
+
+<!-- lang: en -->
+# Mass and acceleration
+
+## In one sentence
+With the same force, the greater the mass, the smaller the acceleration; the size of the force and how quickly the motion changes are not the same thing.
+
+## Examples
+The two stars feel gravitational forces of equal size. If the star on the left has less mass, it gets more force per unit of mass, so its acceleration is greater; you cannot conclude from this that it feels a greater gravitational force.
+
+## Common misconceptions
+Mistaking “less mass, greater acceleration” for “less mass, smaller force”. To judge the force, look at the interaction; to judge how the motion changes, use a = F/m.
+
+## Related
+- [[phy.grav.interaction_pair|Equal and opposite interaction forces]]
+- [[method.multi_factor|Multi-factor analysis]]
+- [[mis.phy.smaller_mass_less_force|Misconception: The gravitational pulls on the two stars are unequal]]

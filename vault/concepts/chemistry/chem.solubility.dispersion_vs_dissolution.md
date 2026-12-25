@@ -27,6 +27,14 @@ rubric:
     criterion: 能说出油滴分散与溶解的区别，并用静置后的分层现象作证据。
   - level: transfer
     criterion: 能用密度思想实验回应“油只是因为轻才不溶于水”。
+title_en: "Dispersion ≠ dissolution"
+summary_en: "Not being able to see an oil layer does not mean it has dissolved; dispersed oil droplets and dissolved particles are two different things."
+stage_en: "Junior high"
+rubric_en:
+  - level: explain
+    criterion: "Can state the difference between oil droplets being dispersed and dissolving, and use the layering seen after standing as evidence."
+  - level: transfer
+    criterion: "Can use the density thought experiment to answer “oil does not dissolve in water only because it is light”."
 ---
 
 # 分散 ≠ 溶解
@@ -48,3 +56,24 @@ rubric:
 - [[chem.solubility.emulsification|搅拌、乳化与静置]]
 - [[chem.mixture.density_layering|密度与分层]]
 - [[method.evidence_explanation|证据与解释]]
+
+<!-- lang: en -->
+# Dispersion ≠ dissolution
+
+## In one sentence
+Not being able to see an oil layer does not mean it has dissolved; dispersed oil droplets and dissolved particles are two different things.
+
+## Examples
+- Stirring: the oil is broken up into small droplets and temporarily dispersed in the water, so the whole oil layer seems to disappear.
+- Standing: without an emulsifier, the droplets join together again and separate back into an oil layer and a water layer.
+- Thought experiment: suppose the oil were heavier than water. It still would not dissolve in water; it would only sink to the bottom layer. Density affects which layer is on top, but does not decide whether something can dissolve.
+
+## Common misconceptions
+- “After stirring, no oil layer can be seen = the oil has dissolved.”
+- “Oil is light, so it does not dissolve in water.” This mixes up floating and sinking with dissolving.
+
+## Related
+- [[chem.solubility.dissolution|Dissolution]]
+- [[chem.solubility.emulsification|Stirring, emulsification and standing]]
+- [[chem.mixture.density_layering|Density and layering]]
+- [[method.evidence_explanation|Evidence and explanation]]

@@ -23,6 +23,14 @@ rubric:
     criterion: 能解释为什么距离变为 2 倍时引力变为 1/4，而不是 1/2。
   - level: apply
     criterion: 能由距离倍数算出引力倍数，如 3 倍距离对应 1/9。
+title_en: "Gravitational force and the inverse square of distance"
+summary_en: "With the masses unchanged, when the distance between centers becomes n times as large, the gravitational force becomes 1/n²."
+stage_en: "High school"
+rubric_en:
+  - level: explain
+    criterion: "Can explain why, when the distance becomes 2 times as large, the force becomes 1/4 rather than 1/2."
+  - level: apply
+    criterion: "Can work out the factor for the force from the factor for the distance, for example 3 times the distance gives 1/9."
 ---
 
 # 引力与距离平方反比
@@ -41,3 +49,21 @@ rubric:
 - [[phy.grav.mass_product|引力与质量乘积成正比]]
 - [[phy.grav.joint_change|质量与距离同时变化]]
 - [[mis.phy.distance_linear|误解：距离翻倍引力减半]]
+
+<!-- lang: en -->
+# Gravitational force and the inverse square of distance
+
+## In one sentence
+With the masses unchanged, when the distance between centers becomes n times as large, the gravitational force becomes 1/n².
+
+## Examples
+With the masses unchanged, when the distance goes from r to 2r, the force goes from F to F/4; at 3r the force is F/9. The denominator is n×n, not n.
+
+## Common misconceptions
+Mistaking the inverse-square law for a simple inverse law: when the distance doubles, thinking only half the pull is left. The reading is F/4, not F/2.
+
+## Related
+- [[phy.grav.point_mass_model|The point-mass model and when it applies]]
+- [[phy.grav.mass_product|Gravitational force is proportional to the product of the masses]]
+- [[phy.grav.joint_change|Changing mass and distance together]]
+- [[mis.phy.distance_linear|Misconception: Double the distance, half the pull]]

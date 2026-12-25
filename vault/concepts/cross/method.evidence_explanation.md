@@ -21,6 +21,14 @@ rubric:
     criterion: 能区分一条观察记录和由它推出的结论。
   - level: apply
     criterion: 能用具体证据回应一个质疑，并说明证据的限制。
+title_en: "Evidence and explanation"
+summary_en: "Conclusions must be supported by evidence that can be checked; tell apart the facts you observe from the explanations you give for them."
+stage_en: "Cross-subject"
+rubric_en:
+  - level: explain
+    criterion: "Can tell apart an observation record and a conclusion drawn from it."
+  - level: apply
+    criterion: "Can answer a challenge with concrete evidence, and explain the limits of that evidence."
 ---
 
 # 证据与解释
@@ -38,3 +46,20 @@ rubric:
 - [[chem.solubility.dispersion_vs_dissolution|分散 ≠ 溶解]]
 - [[hist.rome.evidence_interpretation|史料、分镜与历史解释]]
 - [[hist.rome.causal_mechanism|因果机制]]
+
+<!-- lang: en -->
+# Evidence and explanation
+
+## In one sentence
+Conclusions must be supported by evidence that can be checked; tell apart the facts you observe from the explanations you give for them.
+
+## In the guided lessons
+- Physics: the reading shows that at a distance of 2r the force is F/4. That is evidence; “the gravitational force is inversely proportional to the square of the distance” is a generalization from the readings.
+- Chemistry: not seeing a whole oil layer just after stirring is an observation; “the oil has dissolved” is an explanation, but the re-layering after standing does not support it.
+- History: the timeline puts events in order, and the storyboards are only teaching illustrations that help you understand, not sources themselves; “why the Republic was not restored” needs an explanation in terms of several factors, and that is a historical interpretation, not the only answer.
+
+## Related
+- [[phy.grav.interaction_pair|Equal and opposite interaction forces]]
+- [[chem.solubility.dispersion_vs_dissolution|Dispersion ≠ dissolution]]
+- [[hist.rome.evidence_interpretation|Sources, storyboards and historical interpretation]]
+- [[hist.rome.causal_mechanism|Causal mechanism]]

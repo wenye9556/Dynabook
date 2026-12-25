@@ -21,6 +21,14 @@ rubric:
     criterion: 能分别说出两个因素各自的影响，再说明它们如何共同作用。
   - level: transfer
     criterion: 能把“先分后合”的方法迁移到新的综合问题。
+title_en: "Multi-factor analysis"
+summary_en: "An outcome usually results from several factors acting together; assess each factor separately, then see how they add up."
+stage_en: "Cross-subject"
+rubric_en:
+  - level: explain
+    criterion: "Can state the effect of each of two factors separately, then explain how they act together."
+  - level: transfer
+    criterion: "Can carry the “separate first, then combine” method over to a new combined problem."
 ---
 
 # 多因分析
@@ -37,3 +45,19 @@ rubric:
 - [[phy.grav.joint_change|质量与距离同时变化]]
 - [[chem.solubility.dispersion_vs_dissolution|分散 ≠ 溶解]]
 - [[hist.rome.long_term_pressures|长期压力]]
+
+<!-- lang: en -->
+# Multi-factor analysis
+
+## In one sentence
+An outcome usually results from several factors acting together; assess each factor separately, then see how they add up.
+
+## In the guided lessons
+- Physics: when a change in mass and a change in distance happen at the same time, work out each factor first, then multiply.
+- Chemistry: floating and sinking depend on density, while whether something dissolves depends on how its particles interact with water; one factor cannot explain everything you see.
+- History: one common interpretation holds that Caesar’s death did not remove the concentration of land and wealth, political violence and the army’s personal loyalty, and that these long-term pressures acted together (this is a historical interpretation, and historians still argue over the weight of each factor).
+
+## Related
+- [[phy.grav.joint_change|Changing mass and distance together]]
+- [[chem.solubility.dispersion_vs_dissolution|Dispersion ≠ dissolution]]
+- [[hist.rome.long_term_pressures|Long-term pressures]]
