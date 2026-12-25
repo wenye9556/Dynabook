@@ -15,7 +15,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const read = (f) => fs.readFileSync(path.join(ROOT, "public", f), "utf8");
+const read = (f) => fs.readFileSync(path.join(ROOT, "public", f), "utf8").replace(/\r\n/g, "\n");   // 归一换行：全新检出在 Windows 上是 CRLF，源码断言不能依赖 LF
 const HELP_JS = read("help.js"), HELP_HTML = read("help.html");
 const STR = vm.runInNewContext("(" + HELP_JS.match(/const STR = (\{[^]*?\n\});/)[1] + ")");
 const CJK = /[\u3400-\u4dbf\u4e00-\u9fff]/;

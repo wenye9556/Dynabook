@@ -17,7 +17,7 @@ import { guides } from "../public/guide-data.js";
 import { english } from "../public/guide-en.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const read = (f) => fs.readFileSync(path.join(ROOT, "public", f), "utf8");
+const read = (f) => fs.readFileSync(path.join(ROOT, "public", f), "utf8").replace(/\r\n/g, "\n");   // 归一换行：全新检出在 Windows 上是 CRLF，源码断言不能依赖 LF
 const LAB = read("lab.js"), LAB_HTML = read("lab.html");
 const STUDIO = read("studio.js"), STUDIO_HTML = read("studio.html");
 const GUIDE = read("guide.js"), GUIDE_HTML = read("guide.html");

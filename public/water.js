@@ -2,6 +2,10 @@ import {gesture,clamp} from "./gesture.js";
 // 手机窄屏（≤768px）粒子/晶体数量减半：只改绘制数量，不改判定逻辑与任何说明文字。
 // 非浏览器环境（node 测试）没有 matchMedia，按桌面数量处理。
 export const particleCount=n=>(typeof matchMedia==="function"&&matchMedia("(max-width:768px)").matches)?Math.ceil(n/2):n;
+// 墨水屏（body.eink，页面会传进来；没传就直接看 body）与系统「减少动态效果」下不做动画：直接呈现终态，只更新说明文字。
+// 这几处动画的终态都与起始相同（油滴散开又聚回、离子抖一下回到原位），所以不做动画也不会停在错误的画面上。
+// 非浏览器环境（node 测试）没有 matchMedia，按平时处理。
+const noMotion=eink=>!!eink||(typeof document!=="undefined"&&document.body.classList.contains("eink"))||(typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches);
 // 食盐小碟里的晶体：桌面 12 颗（4 列 × 3 行）保持原样；手机 6 颗时排成 3 列 × 2 行并居中。
 function crystalField(n){
   const cols=n<=6?3:4,rows=Math.ceil(n/cols);
@@ -37,14 +41,17 @@ export function mix({$,say:s,eink}){
     if(!slick)return;
     const drops=glass.querySelectorAll(".drop");
     slick.getAnimations().forEach(a=>a.cancel());
-    slick.animate([{opacity:0},{opacity:0,offset:.68},{opacity:1}],{duration:eink?1200:2400});
+    drops.forEach(d=>d.getAnimations().forEach(a=>a.cancel()));
+    const text=s("油暂时散成小滴，静置又聚到上层。分散成滴不等于溶解。","Oil disperses into drops and gathers again. Tiny droplets are still a separate phase.");
+    // 不做动画时终态就是现在的样子（油膜在上、小滴不见），只更新说明
+    if(noMotion(eink)){note(text);return}
+    slick.animate([{opacity:0},{opacity:0,offset:.68},{opacity:1}],{duration:2400});
     drops.forEach((d,j)=>{
-      d.getAnimations().forEach(a=>a.cancel());
       const delta=48+((j*53)%110);
       const t=`translate(${(j*83)%247-123}px,${210+delta}px)`;
-      d.animate([{transform:"translate(0px,210px)",opacity:0},{transform:t,opacity:1,offset:.18},{transform:t,opacity:1,offset:.38},{transform:"translate(0px,210px)",opacity:0}],{duration:eink?1200:2400});
+      d.animate([{transform:"translate(0px,210px)",opacity:0},{transform:t,opacity:1,offset:.18},{transform:t,opacity:1,offset:.38},{transform:"translate(0px,210px)",opacity:0}],{duration:2400});
     });
-    note(s("油暂时散成小滴，静置又聚到上层。分散成滴不等于溶解。","Oil disperses into drops and gathers again. Tiny droplets are still a separate phase."));
+    note(text);
   }
   function add(i,kind){
     if(contents[i].has(kind)){
@@ -91,7 +98,8 @@ export function mix({$,say:s,eink}){
       }else if(stir>=0){
         if(contents[stir].has(1))stirOil(stir);
         else if(contents[stir].has(0)){
-          $("liquid"+glasses[stir]).querySelectorAll(".dissolve").forEach((el,i)=>{
+          // 不做动画时离子留在原位（抖动的终态），只更新说明
+          if(!noMotion(eink))$("liquid"+glasses[stir]).querySelectorAll(".dissolve").forEach((el,i)=>{
             el.animate([{translate:"0 0"},{translate:`${Math.sin(i)*15}px ${Math.cos(i)*12}px`},{translate:"0 0"}],600);
           });
           note(s("搅过之后，离子依然分散在水中。","After stirring, ions remain distributed in water."));
@@ -105,7 +113,7 @@ export function mix({$,say:s,eink}){
   reset();
 }
 
-export function orient({$,say:s}){
+export function orient({$,say:s,eink}){
   const svg=$("molecules");
   let active,angle;
   function rotate(p){
@@ -122,7 +130,8 @@ export function orient({$,say:s}){
       s("松笔后，水分子会转回更有利的朝向。","On release, water tends to turn to a more favorable orientation.");
     const ring=$("ring"+cx);
     clearTimeout(ring.timer);
-    ring.timer=setTimeout(()=>{ring.style.transition="transform .5s";ring.style.transform="rotate("+(cx===175?0:180)+"deg)"},550);
+    // 停一下再转回有利朝向；不做动画时不用过渡，直接到位
+    ring.timer=setTimeout(()=>{ring.style.transition=noMotion(eink)?"none":"transform .5s";ring.style.transform="rotate("+(cx===175?0:180)+"deg)"},550);
   }
   gesture(svg,{begin(p){
     active=p.x<360?175:545;

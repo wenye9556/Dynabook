@@ -170,4 +170,65 @@ test("真起服务：别的进程不停读档案与笔记本文件时，经接�
   assert.equal(fs.existsSync(path.join(dataDir, "profile.json.tmp")), false, "档案没有留下 .tmp");
 });
 
-process.on("exit", () => { rm(PROBE); rm(process.env.DYNA_VAULT_DIR); });
+// ---------- writeJsonAtomic（lib/config.mjs：笔记 / 任务 / 头像外的档案历史 / 掌握度历史 / 备份都走它）----------
+// 与 writeJson 同一种「写 .tmp 再改名」，必须同样经得住被占用；对外行为（两空格缩进 + 结尾换行）不变
+const { writeJsonAtomic } = await import(pathToFileURL(path.join(ROOT, "lib", "config.mjs")).href);
+const ATOMIC_DIR = tmp("dynabook-store-atomic-");
+const atomicFile = () => {
+  const file = path.join(ATOMIC_DIR, `a${Math.random().toString(36).slice(2)}.json`);
+  writeJsonAtomic(file, { old: true });   // 目标文件先存在，才谈得上「被占用」与「原文件不变」
+  return file;
+};
+const noAtomicTmp = (file) => assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((n) => n.startsWith(path.basename(file) + ".") && n.endsWith(".tmp")), [], "不留 .tmp");
+
+test("writeJsonAtomic：改名前 3 次被占用（EPERM / EBUSY / ENOTEMPTY 各一遍）后成功——不抛错、内容与格式不变、不留 .tmp", () => {
+  for (const code of ["EPERM", "EBUSY", "ENOTEMPTY"]) {
+    const file = atomicFile();
+    const { calls } = patch("renameSync", (args, orig, n) => { if (n <= 3) throw busy(code); return toOrig(args, orig); }, () => writeJsonAtomic(file, { ok: code }));
+    assert.equal(calls, 4, `${code}：第 4 次改名成功`);
+    assert.equal(fs.readFileSync(file, "utf8"), JSON.stringify({ ok: code }, null, 2) + "\n", `${code}：内容与格式不变`);
+    noAtomicTmp(file);
+  }
+});
+
+test("writeJsonAtomic：改名一直被占用——退一步覆盖写成功，内容正确、不留 .tmp", () => {
+  const file = atomicFile();
+  const rename = patch("renameSync", () => { throw busy("EPERM"); }, () => {
+    const copy = patch("copyFileSync", toOrig, () => writeJsonAtomic(file, { saved: true }));
+    assert.ok(copy.calls >= 1, "确实退一步把 .tmp 的内容覆盖写进了目标文件");
+  });
+  assert.ok(rename.calls > 1 && rename.calls <= 8, `重试有上限（试了 ${rename.calls} 次）`);
+  assert.deepEqual(readJson(file), { saved: true });
+  noAtomicTmp(file);
+});
+
+test("writeJsonAtomic：改名与覆盖写都不行——抛错，原文件逐字节不变、没有被清空", () => {
+  const file = atomicFile(), before = fs.readFileSync(file);
+  patch("renameSync", () => { throw busy("EPERM"); }, () => {
+    const copy = patch("copyFileSync", () => { throw busy("EBUSY"); }, () => assert.throws(() => writeJsonAtomic(file, { gone: true })));
+    assert.ok(copy.calls >= 1, "改名用尽之后试过覆盖写");
+  });
+  assert.ok(fs.readFileSync(file).equals(before), "原文件逐字节不变");
+  assert.deepEqual(readJson(file), { old: true }, "原文件读得回来");
+});
+
+test("writeJsonAtomic：不是「被占用」的错误立刻抛，不重试也不退一步；别的进程正在读时连续写 20 次全部成功", async (t) => {
+  const file = atomicFile(), before = fs.readFileSync(file);
+  patch("renameSync", () => { throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" }); }, () => {
+    const copy = patch("copyFileSync", toOrig, () => assert.throws(() => writeJsonAtomic(file, { x: 1 }), { code: "ENOENT" }));
+    assert.equal(copy.calls, 0, "没有退一步");
+  });
+  assert.ok(fs.readFileSync(file).equals(before));
+  const other = path.join(ATOMIC_DIR, "concurrent.json");
+  writeJsonAtomic(other, { i: -1 });
+  await startReader([other], t);
+  const errors = [];
+  for (let i = 0; i < 20; i++) {
+    try { writeJsonAtomic(other, { i }); } catch (e) { errors.push(`${e.code || e.message}`); }
+  }
+  assert.deepEqual(errors, [], "一次都没失败");
+  assert.deepEqual(readJson(other), { i: 19 });
+  noAtomicTmp(other);
+});
+
+process.on("exit", () => { rm(PROBE); rm(process.env.DYNA_VAULT_DIR); rm(ATOMIC_DIR); });

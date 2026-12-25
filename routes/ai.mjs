@@ -66,12 +66,13 @@ async function studioTurn(req,res) {
   const image=body.image, probeImage=body.probeImage;
   const discovery=body.engine==="discovery";
   const language=body.language;
-  // 给模型 / 回放的上下文：图片不进；自由实验室页（studio）这次新加的 language 只用来挑报错文案，也不进——给模型看的内容保持原样。
-  // 自由探索页（discovery）的请求本来就带 language，它是上下文的一部分、靠它定回答语言，必须原样保留（键的顺序也不变）。
+  // 给模型 / 回放的上下文：图片不进；自由实验室页（studio）这次新加的 language 不进——给模型看的内容保持原样，
+  // 它只用来挑报错文案，以及演示回放时挑语言（见下）。自由探索页（discovery）的请求本来就带 language，它是上下文的一部分、靠它定回答语言，必须原样保留（键的顺序也不变）。
   const context = discovery
     ? Object.fromEntries(Object.entries(body).filter(([k]) => k !== "image" && k !== "probeImage"))
     : Object.fromEntries(Object.entries(body).filter(([k]) => k !== "image" && k !== "probeImage" && k !== "language"));
-  if (isMock()&&!discovery) return sendJson(res,200,{...demoScene(context),model:"Mock"});
+  // 演示回放按页面语言出标题、说明和画面上的标注（英文界面原先拿到的是中文）
+  if (isMock()&&!discovery) return sendJson(res,200,{...demoScene({...context,language}),model:"Mock"});
   if (isMock()) return sendJson(res,200,{...demoDiscovery(context),model:"Mock"});
   const flash=flashEndpoint();
   if (!flash) throw httpError(400,"自由实验室现在还不能用：请让这台电脑的主人到「设置」里选「自定义接口」，把接口地址、模型和 Key 填好");

@@ -37,7 +37,9 @@ const { ERR, SYSTEM, REFLECT, ILLUSTRATOR } = await load("prompts.mjs");
 const { studioPrompt, parseScene } = await load("studio.mjs");
 const { discoverPrompt, synthesisPrompt, auditPrompt } = await load("discovery.mjs");
 const { buildTurnContext, readLearningMap } = await load("lib/ai-client.mjs");
-const { appendEvidence } = await load("lib/evidence.mjs");
+const { appendEvidence, readProjected } = await load("lib/evidence.mjs");
+const { deriveMastery } = await load("lib/mastery.mjs");
+const { loadVault } = await load("lib/vault.mjs");
 
 // ---------- 假模型 ----------
 const SCENE_CODE = "ctx.line(50,50,950,50);\nctx.dot(500,300);";
@@ -75,11 +77,15 @@ async function respond(res, info, mode) {
   }
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
   const lines = text.split("\n"), chunks = lines.map((l, i) => l + (i < lines.length - 1 ? "\n" : "")).filter(Boolean);
+  // slow-drip 剧本（Anthropic 协议的流）：第一个字立刻给，之后每 10 个字符一段、每段前等 350 毫秒——
+  // 用来验证插画「首字到了之后就不再受超时上限约束」
+  const pieces = mode === "slow-drip" ? text.match(/[\s\S]{1,10}/g) || [] : chunks;
+  const pace = (i) => mode === "slow-drip" && i < pieces.length - 1 ? 350 : 40;
   if (info.isMessages) {
     const ev = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);
     ev("message_start", { message: { id: "msg_fake", type: "message", role: "assistant", model: "fake-model", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } });
     ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-    for (const c of chunks) { ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: c } }); await wait(40); }
+    for (let i = 0; i < pieces.length; i++) { ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: pieces[i] } }); await wait(pace(i)); }
     ev("content_block_stop", { index: 0 });
     ev("message_delta", { delta: { stop_reason: cut ? "max_tokens" : "end_turn", stop_sequence: null }, usage: { output_tokens: 20 } });
     ev("message_stop", {});
@@ -222,7 +228,8 @@ test("learn-12 · 上下文：有学习地图时在画像之后插入一段，�
   assert.equal(stripMap(withMap), plain, "去掉新段后与旧上下文逐字节一致");
   const i = withMap.indexOf("【学习者画像】"), j = withMap.indexOf("【学习地图】"), k = withMap.indexOf("【本笔记本】");
   assert.ok(0 <= i && i < j && j < k, "位置：画像之后、【本笔记本】之前");
-  assert.match(withMap, /^【学习地图】[^\n]*仅供参考[^\n]*不要仅凭它宣布掌握[^\n]*$/m);
+  // 抬头（评审 A2）：只在相关时参考、不据此评价学习者、不宣布掌握、节点是否完成看学习者的实际表现
+  assert.match(withMap, /^【学习地图】[^\n]*仅供参考：只在和当前问题有关时参考；不要据此评价学习者；不要仅凭它宣布掌握或把路径节点标成 done[^\n]*实际表现判断）$/m);
   assert.match(withMap, /^仍在的误解：质量小的星受力更小$/m);
   assert.match(withMap, /^还比较薄弱的概念：质量与距离同时变化；因果机制$/m);
   assert.match(withMap, /^待办任务：复习：凯撒与共和国$/m);
@@ -232,7 +239,7 @@ test("learn-12 · 上下文：有学习地图时在画像之后插入一段，�
   assert.doesNotMatch(onlyTasks, /仍在的误解|还比较薄弱的概念/);
   // 英文笔记本用英文标签（名称来自知识库，原样带出）
   const en = buildTurnContext({ ...NB, lang: "en" }, { text: "Grade 8" }, { pageIndex: 0, trigger: "start", elements: "（空白页）" }, MAP);
-  assert.match(en, /^\[Learning map\][^\n]*for reference only[^\n]*declare mastery[^\n]*$/m);
+  assert.match(en, /^\[Learning map\][^\n]*for reference only: use it only when relevant to the question at hand; don't judge the learner by it; don't declare mastery or mark path nodes done[^\n]*$/m);
   assert.match(en, /^Active misconceptions: 质量小的星受力更小$/m);
   assert.match(en, /^Weaker concepts: 质量与距离同时变化; 因果机制$/m);
   assert.match(en, /^Open tasks: 复习：凯撒与共和国$/m);
@@ -260,7 +267,8 @@ test("learn-12 · 上下文：地图一段有上限（每类最多 4 条、整�
   assert.ok(enLines.slice(a, b).join("\n").length <= 700, "英文整段也受控（实际 " + enLines.slice(a, b).join("\n").length + "）");
 });
 
-// 账本样本：一条仍在的误解、一条已被老师解除的误解、两个薄弱概念（初步理解 / 证据不足）、一个只是「看见过」的概念、一个待办任务和一个已完成任务
+// 账本样本：一条仍在的误解、一条已被老师解除的误解、两个薄弱概念（初步理解 / 证据不足）、一个只是「看见过」的概念、
+// 一个只有「待确认建议」的概念（评审 A3：不算薄弱），外加一个待办任务和一个已完成任务
 function seedLedger(dataDir, vaultDir) {
   const at = (d) => `2026-12-${d}T08:00:00.000Z`;
   const ev = (dedupeKey, conceptId, sourceType, outcome, independence, day, extra = {}) => ({ dedupeKey, conceptId, sourceType, outcome, independence, strength: 1, confidence: 1, status: "confirmed", createdAt: at(day), ...extra });
@@ -271,6 +279,7 @@ function seedLedger(dataDir, vaultDir) {
     ev("t|4", "phy.grav.joint_change", "guide_step", "partial", "independent", "20"),
     ev("t|5", "hist.rome.causal_mechanism", "review_self", "incorrect", "self_report", "24", { strength: 0.55, confidence: 0.6 }),
     ev("t|6", "chem.solubility.emulsification", "exposure", "observed", "not_applicable", "24", { strength: 0.1 }),
+    ev("t|7", "hist.rome.event_vs_structure", "reflection", "incorrect", "self_report", "23", { status: "suggested" }),
   ], { dataDir, vaultDir });
   fs.mkdirSync(path.join(dataDir, "learners", "local"), { recursive: true });
   fs.writeFileSync(path.join(dataDir, "learners", "local", "assignments.json"), JSON.stringify({ version: 1, assignments: [
@@ -292,6 +301,11 @@ test("learn-12 · 学习地图：只读账本得出仍在的误解 / 薄弱概�
     assert.match(ctx, /^仍在的误解：质量小的星受力更小$/m);
     assert.doesNotMatch(ctx, /距离翻倍|引力减半/, "已解除的误解不出现");
     assert.doesNotMatch(ctx, /搅拌、乳化与静置/, "只是看见过、没有任何作答证据的概念不算薄弱");
+    // 评审 A3：只有「待确认建议」、没有任何已确认作答证据的概念不算薄弱
+    const vault = loadVault(PROBE.vaultDir);
+    const pendingOnly = deriveMastery(vault.nodes, readProjected({ dataDir, vaultDir: PROBE.vaultDir }).items, { now: new Date("2026-12-25T12:00:00.000Z") }).states["hist.rome.event_vs_structure"];
+    assert.deepEqual([pendingOnly.state, pendingOnly.evidenceCount, pendingOnly.pendingCount], ["insufficient", 0, 1], "样本符合：状态是「证据不足」，已确认的作答证据 0 条、待确认建议 1 条");
+    assert.doesNotMatch(ctx, new RegExp(vault.byId.get("hist.rome.event_vs_structure").title), "只有待确认建议的概念不列为薄弱");
     assert.doesNotMatch(ctx, /引力与质量乘积成正比|相互作用力等大反向|质量与加速度/, "被误解压住的概念由误解本身代表，不重复列");
     assert.match(ctx, /^还比较薄弱的概念：因果机制；质量与距离同时变化$/m);
     assert.match(ctx, /^待办任务：复习：凯撒与共和国$/m);
@@ -317,6 +331,38 @@ test("learn-12 · 学习地图：读账本出错时静默跳过（返回空）�
     // 知识库目录不存在：同样不抛
     assert.equal(readLearningMap({ dataDir: broken, vaultDir: path.join(broken, "no-vault") }), null);
   } finally { rm(broken); }
+});
+
+test("learn-12 · 学习地图：知识库卡片没变时不再重新解析（只按修改时间与大小判断）；卡片变了才重读", () => {
+  // 用自己的知识库副本：前面的用例已经把共用副本的解析结果缓存起来了，这里要从「第一次读」开始验证
+  const dataDir = tmp("dynabook-paths-cache-"), vaultDir = copyVault();
+  try {
+    seedLedger(dataDir, vaultDir);
+    const card = path.join(vaultDir, "concepts", "physics", "mis.phy.smaller_mass_less_force.md");
+    // 探针：数一数读了几个知识库卡片文件
+    const realRead = fs.readFileSync, vaultRoot = path.resolve(vaultDir);
+    let reads = 0;
+    fs.readFileSync = function (p, ...rest) { if (typeof p === "string" && p.endsWith(".md") && path.resolve(p).startsWith(vaultRoot)) reads++; return realRead.call(fs, p, ...rest); };
+    let first, second, third, fourth, afterFirst, afterSecond, afterThird;
+    try {
+      first = readLearningMap({ dataDir, vaultDir });
+      afterFirst = reads;
+      second = readLearningMap({ dataDir, vaultDir });
+      afterSecond = reads;
+      const later = new Date(Date.now() + 5000);
+      fs.utimesSync(card, later, later);   // 只改修改时间：也算变了
+      third = readLearningMap({ dataDir, vaultDir });
+      afterThird = reads;
+      fs.writeFileSync(card, fs.readFileSync(card, "utf8").replace("误解：质量小的星受力更小", "误解：改过的标题"));   // 改内容
+      fourth = readLearningMap({ dataDir, vaultDir });
+    } finally { fs.readFileSync = realRead; }
+    assert.ok(afterFirst > 0, "第一次要读卡片");
+    assert.equal(afterSecond, afterFirst, "卡片没变：第二次一个卡片文件都没读");
+    assert.deepEqual(second, first, "结果不变");
+    assert.ok(afterThird > afterSecond, "修改时间变了：重读");
+    assert.deepEqual(third, first);
+    assert.deepEqual(fourth.misconceptions, ["改过的标题"], "内容变了：用的是新内容");
+  } finally { rm(dataDir); rm(vaultDir); }
 });
 
 // ======================================================================
@@ -706,6 +752,19 @@ describe("server-07 · 反思与插画：显式超时、出错不重试", () => 
     assert.match(out.deltas, /"op":"path"/);
     assert.deepEqual(out.errors, []);
     assert.equal(out.done, true);
+  });
+
+  test("插画：模型先出第一个字、再慢慢吐（总时长超过超时上限）——不会被截断，照常拿到完整输出", async () => {
+    const nb = await newNotebook(S.base, { purpose: "慢吐测试", lang: "zh" });
+    await fake.set("slow-drip");
+    const t0 = Date.now();
+    const out = sse((await call(S.base, "/api/ai/draw", { notebookId: nb.id, subject: "月亮", w: 400, h: 300 })).text);
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed > 1500, `模型确实吐了超过 1 秒的上限（实测 ${elapsed}ms）`);
+    assert.deepEqual(out.errors, [], "没有在 1 秒处被截断");
+    assert.equal(out.deltas.replace(/\n$/, ""), SCRIPT.draw.trim(), "拿到的是完整输出");
+    assert.equal(out.done, true);
+    await fake.set("ok");
   });
 });
 

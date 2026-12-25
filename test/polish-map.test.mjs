@@ -19,7 +19,7 @@ import { seedDemo } from "../lib/demo-seed.mjs";
 import { loadVault } from "../lib/vault.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const read = (f) => fs.readFileSync(path.join(ROOT, "public", f), "utf8");
+const read = (f) => fs.readFileSync(path.join(ROOT, "public", f), "utf8").replace(/\r\n/g, "\n");   // 归一换行：全新检出在 Windows 上是 CRLF，源码断言不能依赖 LF
 const MAP = read("map.js"), HTML = read("map.html");
 const CJK = /[\u3400-\u4dbf\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/;
 // 红线 11：新增文案里不许出现的技术词

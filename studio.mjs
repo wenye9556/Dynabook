@@ -48,9 +48,14 @@ export function parseScene(raw, context) {
     caption:caption.slice(0,600),thread:String(thread||"").slice(0,600),...(action==="build"?{code:unwrapProgram(code)}:{})};
 }
 
+// 自由实验室的演示回放（没配 Key 时）。只有这一个场景：英文界面逐项对应中文版——标题、说明、画面上的两处标注译成英文，
+// 程序与画面设定完全相同，不新增任何内容。复查相位沿用学习者手上那一版的标题与说明，不另出语言。
 export function demoScene(context) {
   if(context.phase==="review") return {action:"keep",title:context.scene.title,caption:context.scene.caption};
-  return {action:"build",paper:true,title:"影子的长度 · 离线演示",caption:"按住太阳左右拖动，看看树影会落在哪里。",code:`
+  const T=context.language==="English"
+    ?{title:"Shadow length · offline demo",caption:"Drag the sun left or right and see where the tree's shadow falls.",shadow:"Shadow",drag:"Drag the sun"}
+    :{title:"影子的长度 · 离线演示",caption:"按住太阳左右拖动，看看树影会落在哪里。",shadow:"树影",drag:"拖动太阳"};
+  return {action:"build",paper:true,title:T.title,caption:T.caption,code:`
 s.x ??= 240;
 if(e.type==="move"||e.type==="down")s.x=Math.max(40,Math.min(960,e.x));
 const y=75+(s.x-500)**2/1900;
@@ -61,8 +66,8 @@ ctx.poly([[500,340],[464,405],[536,405],[500,340]]);
 ctx.circle(s.x,y,24);
 ctx.line(s.x,y,end,460,2,true);
 ctx.line(500,460,end,460,9);
-ctx.text("树影",end,510,28,"center");
-ctx.text("拖动太阳",s.x,y+60,26,"center");
+ctx.text(${JSON.stringify(T.shadow)},end,510,28,"center");
+ctx.text(${JSON.stringify(T.drag)},s.x,y+60,26,"center");
 `};
 }
 
