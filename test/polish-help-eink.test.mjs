@@ -93,6 +93,15 @@ test("隐私说明（lang-12 / walk-20）：说清发了什么、发给谁、什
   assert.match(HELP_HTML, /data-i18n="foot2"/, "页脚第二行要真的渲染出来");
 });
 
+test("隐私说明补全：课堂回应也发学习地图的状态概要（H1 / A1）；「快速」三样各发什么说清（H2）", () => {
+  // lib/ai-client.mjs 的 readLearningMap：每次课堂回应的上下文里带「仍在的误解 / 还比较薄弱的概念 / 待办任务」，只发名称
+  assert.match(STR.zh.a2, /学习地图/); assert.match(STR.zh.a2, /误解/); assert.match(STR.zh.a2, /薄弱/); assert.match(STR.zh.a2, /待办任务/); assert.match(STR.zh.a2, /只发名称/);
+  assert.match(STR.en.a2, /learning map/i); assert.match(STR.en.a2, /misconceptions/); assert.match(STR.en.a2, /weaker topics/); assert.match(STR.en.a2, /open tasks/); assert.match(STR.en.a2, /names only/);
+  // routes/ai.mjs 的 guideTurn：课里的追问发问题、课的资料、每一步的作答记录与最近几句对话，没有图片；studioTurn：当前场景的内容与截图
+  assert.match(STR.zh.a8, /作答记录/); assert.match(STR.zh.a8, /不发截图/); assert.match(STR.zh.a8, /当前场景/);
+  assert.match(STR.en.a8, /each step/); assert.match(STR.en.a8, /no picture/); assert.match(STR.en.a8, /open studio sends/);
+});
+
 test("front1-15：三处与现状不符已改正，计分规则按掌握度的实际规则讲", () => {
   // ① 没填 Key：不是「不回应」，是自动放演示回放
   assert.doesNotMatch(STR.zh.a1, /没有 Key 时笔记本老师不会回应/);
