@@ -20,6 +20,8 @@ import { importAssignmentPack, recordReview, listAssignments } from "../lib/assi
 import { exportReportData } from "../lib/report.mjs";
 import { validateReportPackage, EVIDENCE_SOURCES, SCHEMA_ASSIGNMENT_PACK } from "../public/p0-validate.js";
 import { getNodeDetailData, confirmMisconceptionFixed, recordClassroomSelf } from "../lib/service.mjs";
+import { collectSummary } from "../lib/agent-diagnose.mjs";
+import { mockDiagnose } from "../lib/mock.mjs";
 
 // 「不同日期」按服务端所在机器的本地日期算（DECISIONS ①）。这里把时区固定成北京时间：
 // 一来复现拍板时举的例子（早上 7:30 与 8:30），二来不管测试在哪台机器上跑，结果都一样。
@@ -712,6 +714,39 @@ test("⑥ 课堂自评是自述，不算第二种来源：同一天一道选择�
   const s = getNodeDetailData(C, opts).state;
   assert.ok(s.confidence >= 0.65, `confidence=${s.confidence}`);
   assert.equal(s.state, "secure");
+});
+
+test("⑥ 家长摘要的「自主复习自评 N 次」只数复习自评：课堂自评不是复习，不并进这一项；英文一份口径相同", (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  const opts = { dataDir, vaultDir, now: new Date("2026-12-26T02:00:00Z") };
+  writeNotebook(dataDir, NB);
+  appendReviewEvidence({ node: VAULT.byId.get(OTHER), response: "油变重会沉到下层，但仍然和水不互溶", selfRating: "explain", now: new Date("2026-12-26T01:00:00Z") }, opts);
+  for (const turn of [1, 2]) recordClassroomSelf({ notebookId: NB, nodeId: C, selfRating: "explain", turn }, opts);
+  assert.equal(readProjected(opts).items.filter((e) => e.sourceType === "classroom_self").length, 2);
+  const ps = exportReportData(opts).parentSummary;
+  // 一次复习自评 + 两次课堂自评：报给家长的是「自主复习自评 1 次」（并进来就成了 3 次，家长会读成复习了 3 次）
+  assert.equal(ps.independence, "引导课中首次作答即正确 0 次，经反馈后修正 0 次，自主复习自评 1 次。自评和待确认建议不会单独被当作“基本掌握”的结论。");
+  assert.equal(ps.independenceEn, "0 correct on the first try in guided lessons, 0 corrected after feedback, 1 self-review. Self-ratings and pending suggestions alone never count as “secure”.");
+});
+
+test("⑥ 演示诊断把课堂自评与复习自评同等对待：有课堂自评的知识点不再被说成「还没有正式作答」", (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  const opts = { dataDir, vaultDir, now: new Date("2026-12-26T02:00:00Z") };
+  writeNotebook(dataDir, NB);
+  const good = recordClassroomSelf({ notebookId: NB, nodeId: OTHER, selfRating: "explain", note: "密度只决定上下位置", turn: 1 }, opts).evidence;
+  recordClassroomSelf({ notebookId: NB, nodeId: C, selfRating: "not_yet", note: "引力怎么随距离变还没想清楚", turn: 2 }, opts);
+  const summary = collectSummary(opts).summary;
+  const zh = mockDiagnose(summary, "zh");
+  const pointOf = (r, id) => r.weakPoints.find((w) => w.conceptId === id);
+  // 与复习自评同样的说法：自评「能讲清楚」→ 有一次答对的记录；自评「还不稳」→ 最近一次没做对
+  assert.match(pointOf(zh, OTHER).reason, /有一次答对的记录（「密度只决定上下位置」）/);
+  assert.doesNotMatch(pointOf(zh, OTHER).reason, /还没有正式作答/);
+  assert.match(pointOf(zh, C).reason, /最近一次答的是「引力怎么随距离变还没想清楚」/);
+  assert.ok(pointOf(zh, OTHER).evidenceIds.includes(good.id));
+  assert.match(pointOf(mockDiagnose(summary, "en"), OTHER).reason, /one correct answer \("密度只决定上下位置"\)/);
+  // 对照：只有探索记录的知识点，说法不变
+  const bare = mockDiagnose({ ...summary, recentEvidence: [], states: { ...summary.states, [OTHER]: { ...summary.states[OTHER], state: "insufficient" } } }, "zh");
+  assert.equal(bare.weakPoints.length, 0);   // 最近没有证据的知识点不进薄弱点
 });
 
 // ======================================================================

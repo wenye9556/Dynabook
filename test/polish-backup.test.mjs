@@ -239,6 +239,44 @@ test("备份导入：合法学习包的合并规则与统计口径不变，重�
   assert.deepEqual(snapshotDir(dataDir), before, "重导幂等：数据目录逐字节不变");
 });
 
+// 只带 decision 的备份包：决策不经过 appendEvidence，是备份导入自己往账本追加的——账本以半行结尾时同样要先补一个换行
+const decisionOnly = () => ({ evidence: [{ kind: "decision", id: "dec-confirm", decision: "confirm", by: "learner", evidenceId: "ev-local-suggested", at: T }] });
+
+test("备份导入：账本以半行结尾时，导入只带 decision 的包也会先补一个换行——决策读得出来，原有字节一个不动", (t) => {
+  t.after(cleanupMade);
+  const dataDir = tmp();
+  // 本机账本：一条待确认的建议（完整的一行），后面跟着断电留下的半行（没有换行）
+  appendEvidence([ev({ id: "ev-local-suggested", dedupeKey: "local|suggested", status: "suggested" })], { dataDir });
+  const file = evidenceFile(dataDir);
+  fs.appendFileSync(file, JSON.stringify(ev({ id: "ev-half", dedupeKey: "local|half" })).slice(0, 40), "utf8");
+  const before = fs.readFileSync(file);
+  assert.notEqual(before.at(-1), 0x0a);
+
+  assert.deepEqual(importBackup(decisionOnly(), { dataDir }).evidence, { appended: 1, skipped: 0 });
+  const after = fs.readFileSync(file);
+  assert.ok(after.subarray(0, before.length).equals(before), "账本原有内容一字不动");
+  assert.equal(after[before.length], 0x0a, "补上的正好是一个换行");
+  assert.deepEqual(readLedger({ dataDir }).map((e) => e.id), ["ev-local-suggested", "dec-confirm"]);
+  assert.equal(readProjected({ dataDir }).items.find((e) => e.id === "ev-local-suggested").status, "confirmed");
+
+  // 同一个包再导一次：跳过，账本逐字节不变
+  assert.deepEqual(importBackup(decisionOnly(), { dataDir }).evidence, { appended: 0, skipped: 1 });
+  assert.ok(fs.readFileSync(file).equals(after));
+});
+
+test("备份导入：账本正常（以换行结尾）时，决策那一行紧接在后面，不会多出空行", (t) => {
+  t.after(cleanupMade);
+  const dataDir = tmp();
+  appendEvidence([ev({ id: "ev-local-suggested", dedupeKey: "local|suggested", status: "suggested" })], { dataDir });
+  const before = fs.readFileSync(evidenceFile(dataDir));
+  assert.equal(before.at(-1), 0x0a);
+  assert.deepEqual(importBackup(decisionOnly(), { dataDir }).evidence, { appended: 1, skipped: 0 });
+  const after = fs.readFileSync(evidenceFile(dataDir));
+  assert.ok(after.subarray(0, before.length).equals(before));
+  assert.equal(after.subarray(before.length, before.length + 1).toString("utf8"), "{");
+  assert.deepEqual(readLedger({ dataDir }).map((e) => e.id), ["ev-local-suggested", "dec-confirm"]);
+});
+
 test("备份往返：档案历史的笔记本名与改动经真实接口导出、导入后完整保留", async (t) => {
   t.after(cleanupMade);
   // A：新建一本笔记本并合上——演示回放写出的历史条目与真实路径同构（{at, notebook, changes}）
