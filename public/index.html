@@ -45,6 +45,8 @@
   <div id="keyWarn" class="warn hidden"><span data-i18n="keyWarn"></span> <a href="#" id="keyWarnLink" data-i18n="goSettings"></a> <button id="btnTryDemo" class="btn primary" type="button" data-i18n="tryDemo"></button></div>
   <!-- 服务没启动（装成应用后直接打开）时：书架骨架来自本机缓存，这里说明为什么没有笔记本 -->
   <div id="offlineWarn" class="warn hidden" data-i18n="offlineHint" role="alert"></div>
+  <!-- 服务连得上、但笔记本列表没取到（瞬断）：说明这不代表笔记本没了，并给「再试一次」；不显示成空书架 -->
+  <div id="listWarn" class="warn hidden" role="alert"><span data-i18n="shelfListFailed"></span> <button id="btnListRetry" class="btn" type="button" data-i18n="retry"></button></div>
   <nav class="lessons" aria-label="Dynabook">
     <a href="studio.html"><b>✦</b><span data-i18n="studio"></span> ↗</a>
     <a href="lab.html#gravity"><b>01</b><span data-i18n="labGravity"></span> ↗</a>
@@ -66,7 +68,7 @@
 <!-- 笔记本 / Notebook -->
 <section id="notebook" class="view hidden">
   <!-- HS-7：模型故障时的回放兜底横幅（只在回放态出现；明说预置内容不读字） -->
-  <div id="replayWarn" class="warn mock hidden" role="status"><span data-i18n="replayWarn"></span> <button id="btnReplayExit" class="btn" type="button" data-i18n="replayExit"></button></div>
+  <div id="replayWarn" class="warn mock hidden" role="status"><span data-i18n="replayWarn"></span> <button id="btnReplaySettings" class="btn hidden" type="button" data-i18n="goSettings"></button><button id="btnReplayExit" class="btn" type="button" data-i18n="replayExit"></button></div>
   <div class="toolbar" id="toolbar" role="toolbar">
     <button id="btnBack" class="tb" data-i18n-title="shelfTitle"><span class="ic" aria-hidden="true">‹</span><span class="lbl" data-i18n="shelf"></span></button>
     <span id="nbTitle" class="nb-title"></span>

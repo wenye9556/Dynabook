@@ -31,6 +31,7 @@ let busy = false;              // AI 回合进行中
 let idleTimer = null;
 let turnAbort = null, turnTimedOut = false, turnUserStopped = false, lastTurnTrigger = null;   // HS-4：课堂回合可取消/超时/重试
 let switchToReplayRequested = false;   // HS-7：点「看演示回放」时中止真实请求并切回放
+let liveTurn = null;           // 当前回合（回合代次，见下方「回合代次」）；null = 没有进行中的回合
 const DRAW_OPS = new Set(["write", "ellipse", "path", "arrow", "circle", "suggest", "move", "draw", "newpage"]);
 let pendingLasso = null;
 let curTurn = 0;               // 当前 AI 回合的编号（同一回合画的东西互相可以重叠，比如图上的标注）
@@ -417,7 +418,7 @@ function commitChange(removed, added) {
 }
 function undo() { const h = hist(), ch = h.undo.pop(); if (!ch) return; applyChange(ch, true); h.redo.push(ch); afterChange(); }
 function redo() { const h = hist(), ch = h.redo.pop(); if (!ch) return; applyChange(ch, false); h.undo.push(ch); afterChange(); }
-function afterChange() { renderBase(); updateGhostBar(); scheduleSave(); }
+function afterChange() { changeSeq++; renderBase(); updateGhostBar(); scheduleSave(); }   // 学习者的改动：先记一笔「有没存的内容」，离开前的兜底保存据此判断
 
 // ---------------- 输入 ----------------
 function toLogical(e) {
@@ -516,7 +517,7 @@ function endStroke(e) {
     if (erasing.length) {
       const removed = erasing; erasing = null;
       const h = hist(); h.undo.push({ removed, added: [] }); h.redo = [];
-      updateGhostBar(); scheduleSave();
+      updateGhostBar(); changeSeq++; scheduleSave(); sendSave();
     }
     erasing = null; return;
   }
@@ -525,14 +526,17 @@ function endStroke(e) {
   if (s.kind === "lasso") {
     const b = bboxOf(s);
     if (b[2] < 20 || b[3] < 20) { requestPresent(); return; }
-    if (!roaming()) commitChange([], [s]);
+    if (!roaming()) { commitChange([], [s]); sendSave(); }
     else requestPresent();
     pendingLasso = b.map(Math.round);
     setTool("pen");
     armIdle(roaming() ? 250 : 1200);
     return;
   }
+  // 抬笔就存，不等 800ms 防抖（front1-03）：只发内容、不重画缩略图，所以很便宜；缩略图照旧由防抖的那一次刷新。
+  // 这样抬笔后马上刷新 / 关页也不会丢这一笔，离开前的兜底保存只是第二道保险
   commitChange([], [s]);
+  sendSave();
   armIdle(roaming() ? 1050 : IDLE_MS);
 }
 canvas.addEventListener("pointerup", onPointerUp);
@@ -571,7 +575,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "p") setTool("pen");
   else if (e.key === "e") setTool("eraser");
   else if (e.key === "l") setTool("lasso");
-  else if (e.key === " ") { e.preventDefault(); aiTurn("ask"); }
+  else if (e.key === " ") { e.preventDefault(); askNow(); }
 });
 
 // ---------------- 自动回应 ----------------
@@ -589,7 +593,9 @@ function armIdle(ms) {
     else if (hasNewUserInk()) aiTurn("idle");
   }, ms);
 }
-$("#btnAsk").onclick = () => aiTurn("ask");
+// AI 还在写时点「问笔记本」/ 按空格：和「合上笔记本」一样给一句提示，不再悄悄丢掉（front1-19）
+const askNow = () => { if (busy) return toast(t("busyWait")); aiTurn("ask"); };
+$("#btnAsk").onclick = askNow;
 $("#btnStop").onclick = () => { turnUserStopped = true; turnAbort?.abort(); };
 $("#btnReplay").onclick = () => { if (!busy) return; switchToReplayRequested = true; turnAbort?.abort(); };
 $("#btnReplayExit").onclick = () => {
@@ -772,19 +778,22 @@ const parseOp = (line) => {
 };
 
 // 插画师：teacher 输出 draw 指令后立刻开始请求（和老师的输出并行），执行到它时边收边画
-function startIllustration(op) {
+function startIllustration(op, me) {
   const q = [], wake = [];
   const st = { done: false, error: null };
   const push = (x) => { q.push(x); wake.splice(0).forEach((r) => r()); };
   const w = Math.max(80, Math.min(W - 40, Number(op.w) || 500)), h = Math.max(80, Math.min(H - 40, Number(op.h) || 400));
   const ctl = new AbortController();
   const timer = setTimeout(() => { if (!q.length && !st.got) { st.error = t("drawSlow"); ctl.abort(); } }, 90000);   // 90 秒还没第一笔就放弃
+  // 记进「这本笔记本里还在画的插画」：停止 / 离开时要掐掉请求、撤掉纸上的占位框（见 cancelTurn）
+  const entry = { turn: me, pg: null, hold: null, stop: () => { ctl.abort(); if (entry.pg) entry.pg.items = entry.pg.items.filter((i) => i !== entry.hold); } };
+  ills.add(entry);
   fetch("/api/ai/draw", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notebookId: nb.id, subject: String(op.subject || op.label || ""), w, h }) })
     .then((res) => readLines(res, (line) => { const o = parseOp(line); if (o) { st.got = true; push(o); } }))
     .then((err) => { st.error ||= err; }, (e) => { st.error ||= shown(e); })
-    .finally(() => { clearTimeout(timer); st.done = true; wake.splice(0).forEach((r) => r()); });
+    .finally(() => { clearTimeout(timer); st.done = true; ills.delete(entry); wake.splice(0).forEach((r) => r()); });
   return {
-    w, h, st,
+    w, h, st, entry,
     async next() {
       for (;;) {
         if (q.length) return q.shift();
@@ -795,27 +804,35 @@ function startIllustration(op) {
   };
 }
 
-async function paintIllustration(ill, target, hold, x, y, label) {
+async function paintIllustration(ill, target, hold, x, y, label, me) {
   drawing++;
   const oid = uid();
   let k = 1, n = 0;   // 插画师可以声明自己的画框（frame），按比例缩放进盒子
+  // 后台插画不受「换了一回合」影响：只看还在这本笔记本里、而且这一回合不是被「停止」掐的
+  const ok = () => !me || me.here();
   try {
     for (let sub; (sub = await ill.next()); ) {
+      if (!ok()) break;
       if (sub.op === "frame") { k = Math.min(ill.w / (Number(sub.w) || ill.w), ill.h / (Number(sub.h) || ill.h)); continue; }
       if (sub.op !== "path" || !sub.d) continue;
       for (const it of opToItems({ ...sub, width: (Number(sub.width) || 3) * k }, false)) {
+        if (!ok()) break;
         const mv = (p) => { p[0] = x + p[0] * k; p[1] = y + p[1] * k; };
         (it.polys || [it.pts]).forEach((poly) => poly.forEach(mv));
         if (it.polys) it.pts = it.polys.flat();
         it.oid = oid; it.label = label;
-        await animateItem(it, target, it.w < 1.5 ? 5 : 1.8);
+        await animateItem(it, target, it.w < 1.5 ? 5 : 1.8, ok);
         n++;
       }
     }
   } finally {
     target.items = target.items.filter((i) => i !== hold);
     drawing--;
-    if (nb && nb.pages.includes(target)) { renderBase(); scheduleSave(); }
+    const here = nb && nb.pages.includes(target);   // 还在这本笔记本里
+    if (here) renderBase();
+    // 已经离开，或者这一回合是被「停止」掐掉的：不再动状态栏、不再存盘（收尾在 cancelTurn / backToShelf 里做过了）
+    if (!here || !ok()) return;
+    scheduleSave();
     if (ill.st.error || !n) setStatus(t("drawFailed", ill.st.error || "?"), "err");
     else if (!busy && !drawing) setStatus(t("stYourTurn"));
   }
@@ -1043,34 +1060,94 @@ $("#autoReply").onchange = () => {
 };
 
 
-function showReplayWarn() { $("#replayWarn").classList.remove("hidden"); }
+function showReplayWarn(noKey = false) {
+  // 没配 Key 时横幅改说「去设置」（front1-13）：原来的「模型恢复后可点回到真实」把人引向干等，真正的原因和下一步都没说
+  const text = $("#replayWarn span"), key = noKey ? "replayWarnNoKey" : "replayWarn";
+  text.dataset.i18n = key;
+  text.textContent = t(key);
+  $("#btnReplaySettings").classList.toggle("hidden", !noKey);
+  $("#replayWarn").classList.remove("hidden");
+}
 function hideReplayWarn() { $("#replayWarn").classList.add("hidden"); }
 
+// ---------------- 回合代次（front1-01 / front1-02）----------------
+// 每一回合开始时领一个代次号。之后每一步——执行一个动作、动画的每一帧——都先问「这一回合还作数吗」。
+// 不作数的三种情形：① 点了「停止」；② 离开了这本笔记本（回书架 / 打开别的本）；③ 已经开始新的回合。
+// 作废之后：排队中的动作直接丢弃，正在画的那一笔立刻定稿，不再往纸面和交流记录里写任何东西。
+// 以前只靠一个全局的 nb：回书架后马上打开另一本，上一本没画完的动作就接着画进了新本，还跟着存了盘。
+let turnGen = 0;
+const anims = new Set();     // 这本笔记本里正在画的动画 / 等待，每个是一个 finish()：能让它立刻到最终状态
+const ills = new Set();      // 这本笔记本里还在后台画的插画：{ turn, pg, hold, stop }
+function beginTurn() {
+  const me = { gen: ++turnGen, nb, start: Date.now(), stopped: false };
+  me.alive = () => me.gen === turnGen && nb === me.nb;      // 执行动作用：还是当前回合，而且还在同一本笔记本
+  me.here = () => !me.stopped && nb === me.nb;              // 后台插画用：只要还在这本笔记本里就接着画（换了回合不算离开）
+  return me;
+}
+const gone = (me) => Boolean(me) && !me.alive();
+// 作废回合 me（点「停止」、回书架、切到回放共用）。silent：不动状态栏和 busy（切回放：紧接着就开始放回放）；leave：连别的回合留下的后台插画也一起停
+function cancelTurn(me, { silent = false, leave = false } = {}) {
+  if (me && !me.alive()) return;
+  if (me) { me.stopped = true; turnGen++; if (liveTurn === me) liveTurn = null; }
+  for (const finish of [...anims]) finish();                // 正在画的那一笔立刻定稿（finish 会把自己从 anims 里摘掉）
+  for (const ill of [...ills]) if (leave || (me && ill.turn === me)) ill.stop();
+  if (me) { turnAbort = null; $("#btnStop").classList.add("hidden"); $("#btnReplay").classList.add("hidden"); }
+  if (!silent || leave) busy = false;
+  if (silent || !me || !nb) return;
+  nb.lastSeenAt = me.start;
+  setStatus(t("stStopped"), "err", { label: t("retry"), run: () => aiTurn(lastTurnTrigger || "ask") });   // 和以前一样：停了还能「再试一次」
+  renderBase(); scheduleSave();
+}
+// 「停止」/「看演示回放」/ 回书架都靠 abort 这一嗓子：一发出就作废这一回合、停下正在画的动画。
+// 超时也走 abort，但那时已经收到的动作照常画完，所以只认学习者主动的这两种
+function watchAbort(me, ctl) {
+  turnAbort = ctl;
+  ctl.signal.addEventListener("abort", () => { if (turnUserStopped || switchToReplayRequested) cancelTurn(me, { silent: switchToReplayRequested }); }, { once: true });
+}
+// 能被「停止」提前结束的等待（翻页后的那一小段停顿）
+const pause = (ms) => new Promise((r) => { const fin = () => { clearTimeout(timer); anims.delete(fin); r(); }; const timer = setTimeout(fin, ms); anims.add(fin); });
+
 // HS-7：只读回放（不写证据、不 seed、不改演示态）。ops 由 /api/demo/replay 返回，复用现有执行器逐笔画出。
+// 返回 true = 剧本放完了；false = 中途停止或已经离开这本笔记本。
 async function runReplay(trigger, lasso = null) {
+  const book = nb;
   const res = await fetch("/api/demo/replay", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ notebookId: nb.id, trigger, lasso, lang: nb.lang }),
+    body: JSON.stringify({ notebookId: book.id, trigger, lasso, lang: book.lang }),
   });
   if (!res.ok) throw userError(t("replayFail"));
   const data = await res.json();
   const ops = Array.isArray(data.ops) ? data.ops : [];
-  nb.replay = true; showReplayWarn();
+  if (nb !== book) return false;   // 取剧本的工夫已经离开了这本笔记本
+  nb.replay = true; showReplayWarn(!cfg.mock && !cfg.hasKey);
   curTurn = Date.now();
-  for (const op of ops) {
-    try { await execOp(op); } catch (e) { console.warn("replay op failed", op, e); }
+  const me = liveTurn = beginTurn();   // 新代次：切回放之前真实回合还没画完的动作从此作废，不会和剧本一起往纸上画
+  watchAbort(me, new AbortController());
+  try {
+    for (const op of ops) {
+      if (gone(me)) return false;
+      try { await execOp(op, me); autosave(); } catch (e) { console.warn("replay op failed", op, e); }
+    }
+    if (!me.alive()) return false;
+    renderBase(); scheduleSave();
+    return true;
+  } finally {
+    if (me.alive()) turnAbort = null;
+    if (liveTurn === me) liveTurn = null;
   }
-  renderBase(); scheduleSave();
 }
 
 async function replayTurn(trigger) {
   if (busy || !nb) return;
+  const book = nb;
   busy = true; clearTimeout(idleTimer); lastTurnTrigger = trigger;
+  turnTimedOut = false; turnUserStopped = false; switchToReplayRequested = false;
   const lasso = trigger === "lasso" ? pendingLasso : null;
   pendingLasso = null;
-  try { await runReplay(trigger, lasso); setStatus(t("stReplay")); }
-  catch (e) { setStatus(shown(e), "err", { label: t("retry"), run: () => replayTurn(trigger) }); }
-  finally { busy = false; }
+  let done = false;
+  try { done = await runReplay(trigger, lasso); if (done) setStatus(t("stReplay")); }
+  catch (e) { if (nb === book) setStatus(shown(e), "err", { label: t("retry"), run: () => replayTurn(trigger) }); }
+  finally { if (nb === book) busy = false; }   // 中途离开的话 busy 已经在 cancelTurn 里复位，这里不能再碰（可能已经开着别的本）
 }
 
 async function aiTurn(trigger) {
@@ -1081,8 +1158,9 @@ async function aiTurn(trigger) {
   clearTimeout(idleTimer);
   lastTurnTrigger = trigger;
   turnTimedOut = false; turnUserStopped = false; switchToReplayRequested = false;
+  const me = liveTurn = beginTurn();
   const ctl = new AbortController();
-  turnAbort = ctl;
+  watchAbort(me, ctl);
   const turnTimer = setTimeout(() => { turnTimedOut = true; ctl.abort(); }, 75000);
   $("#btnStop").classList.remove("hidden");
   $("#btnReplay").classList.add("hidden");
@@ -1095,12 +1173,15 @@ async function aiTurn(trigger) {
   // 8s 仍无首个可绘动作：给「看演示回放」按钮（不自动切，真实响应迟到仍照常画）
   const slowTimer = setTimeout(() => { if (!gotDraw && !turnTimedOut && !turnUserStopped && nb) $("#btnReplay").classList.remove("hidden"); }, 8000);
   let chain = Promise.resolve();
-  const enqueue = (op) => { chain = chain.then(() => execOp(op)).catch((e) => console.warn("op failed", op, e)); };
+  // 每个动作执行前先问这一回合还作数吗：作废（停止 / 离开 / 切回放）之后排队中的动作直接跳过。
+  // 执行完一个动作看一眼要不要增量存盘（front1-03）
+  const enqueue = (op) => { chain = chain.then(async () => { if (gone(me)) return; await execOp(op, me); autosave(); }).catch((e) => console.warn("op failed", op, e)); };
   const handleLine = (line) => {
+    if (gone(me)) return;
     const op = parseOp(line);
     if (!op) return;
     if (!gotDraw && DRAW_OPS.has(op.op)) { gotDraw = true; clearTimeout(slowTimer); $("#btnReplay").classList.add("hidden"); }
-    if (op.op === "draw") op._ill = startIllustration(op);
+    if (op.op === "draw") op._ill = startIllustration(op, me);
     enqueue(op);
   };
   let failed = null, needReplay = false;
@@ -1108,6 +1189,7 @@ async function aiTurn(trigger) {
     const image = snapshot(lasso);
     const elements = describeElements();
     await saveNow();
+    if (gone(me)) return;
     const res = await fetch("/api/ai/turn", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
       body: JSON.stringify({ notebookId: nb.id, pageIndex: nb.pageIndex, trigger, lasso, image, elements }),
@@ -1120,19 +1202,18 @@ async function aiTurn(trigger) {
     else { failed = turnUserStopped ? t("stStopped") : turnTimedOut ? t("errTimeout") : shown(e); needReplay = !turnUserStopped; }
   } finally {
     clearTimeout(turnTimer); clearTimeout(slowTimer);
-    turnAbort = null;
-    $("#btnStop").classList.add("hidden");
-    $("#btnReplay").classList.add("hidden");
+    if (me.alive()) { turnAbort = null; $("#btnStop").classList.add("hidden"); $("#btnReplay").classList.add("hidden"); }
+    if (liveTurn === me) liveTurn = null;
   }
-  if (!nb) { busy = false; return; }   // 回书架时已离开这本笔记本
+  // 已停止 / 已离开这本笔记本：收尾（状态栏、busy、存盘）在 cancelTurn 里做过了，这里什么都不再碰
+  if (nb !== me.nb || (!me.alive() && !needReplay)) { if (!me.stopped) busy = false; return; }
   nb.lastSeenAt = turnStart;
   busy = false;
   if (needReplay) {
     busy = true;
-    try { await runReplay(trigger, lasso); setStatus(t("stReplay")); }
-    catch (e) { setStatus(shown(e), "err", { label: t("retry"), run: () => aiTurn(trigger) }); }
-    finally { busy = false; }
-    renderBase(); scheduleSave();
+    try { if (await runReplay(trigger, lasso)) setStatus(t("stReplay")); }
+    catch (e) { if (nb === me.nb) setStatus(shown(e), "err", { label: t("retry"), run: () => aiTurn(trigger) }); }
+    finally { if (nb === me.nb) busy = false; }
     return;
   }
   if (failed) setStatus(failed, "err", { label: t("retry"), run: () => aiTurn(lastTurnTrigger || "ask") });
@@ -1326,7 +1407,7 @@ function placeByRelation(op) {
 //   {"op":"move","id":"moon","along":"earth","turns":0.25}  绕 earth 的中心转 1/4 圈（正数逆时针）
 //   {"op":"move","id":"ball","path":"M ... "}           沿路径的形状走（从对象当前位置出发）
 // 路上按相同的时间间隔留下淡淡的残影（频闪照片），动完留在新位置；紧挨着的短标注跟着一起走
-async function moveObject(op, pg) {
+async function moveObject(op, pg, ok) {
   const id = String(op.id || "");
   const its = namedItems(id, pg).filter((i) => i.t !== "hold");
   if (!its.length) return false;
@@ -1402,6 +1483,7 @@ async function moveObject(op, pg) {
       if (done) return;
       done = true;
       clearTimeout(guard);
+      anims.delete(finish);
       while (next < nTrail) ghostAt(next++ / nTrail);
       const [dx, dy] = pos(ease(1));
       for (const i of movers) {
@@ -1412,9 +1494,11 @@ async function moveObject(op, pg) {
       if (nb && page() === pg) renderBase();
       resolve();
     };
+    anims.add(finish);
     const guard = setTimeout(finish, dur + 300);
     const step = (now) => {
       if (done) return;
+      if (ok && !ok()) return finish();   // 回合已停止 / 已离开：直接落到终点
       const f = Math.min(1, (now - t0) / dur);
       let added = false;
       while (next < nTrail && next / nTrail <= f) { ghostAt(next++ / nTrail); added = true; }
@@ -1474,7 +1558,7 @@ function strokesFromCircle(op, ghost, gid) {
   return [strokeItem(pts, op.width || 2.5, ghost, gid, op.color)];
 }
 
-function animateItem(it, onPage, speedUp = 1) {
+function animateItem(it, onPage, speedUp = 1, ok) {
   return new Promise((resolve) => {
     const total = it.t === "text" ? [...it.text].length : it.pts.length;
     let dur;
@@ -1492,13 +1576,17 @@ function animateItem(it, onPage, speedUp = 1) {
       if (finished) return;
       finished = true;
       clearTimeout(guard);
+      anims.delete(finish);
       delete it.prog;
+      changeSeq++;   // 纸上多了一样画完的东西：离开前的兜底保存据此知道还有没存的内容
       try { if (nb && page() === onPage) { drawItem(bctx, it); present(); } } catch (e) { console.warn("绘制失败", e); }
       resolve();
     };
+    anims.add(finish);   // 「停止」/ 离开笔记本时由 cancelTurn 直接调用：这一笔立刻定稿
     const guard = setTimeout(finish, dur + 300);
     const step = (now) => {
       if (finished) return;
+      if (ok && !ok()) return finish();   // 回合已停止 / 已离开：不再往下画
       try {
         const f = Math.min(1, (now - t0) / dur);
         if (f >= 1) return finish();
@@ -1549,16 +1637,20 @@ function fitCircle(op, pg) {
   return { ...op, x: box[0], y: box[1], w: box[2], h: box[3] };
 }
 
-async function drawOpItems(op, target, ghost, gid, speedUp) {
+async function drawOpItems(op, target, ghost, gid, speedUp, ok) {
   if (op.op === "circle") op = fitCircle(op, target);
   for (const it of opToItems(op, ghost, gid)) {
+    if (ok && !ok()) return;   // 回合已停止 / 已离开：后面几笔不画了
     if (it.t === "text") placeText(it, target);
-    await animateItem(it, target, (speedUp || 1) * (it.w < 1.5 ? 4 : 1));
+    await animateItem(it, target, (speedUp || 1) * (it.w < 1.5 ? 4 : 1), ok);
   }
 }
 
-async function execOp(op) {
-  if (!nb) return;
+// me：这一回合的代次（见「回合代次」）。每一步都先核对「还是同一个回合、同一本笔记本」——
+// 核对不过就什么都不写：动作不会落到别的笔记本上，也不会在「停止」之后继续。
+async function execOp(op, me) {
+  if (!nb || gone(me)) return;
+  const ok = me?.alive;
   switch (op.op) {
     case "see":
       if (op.text && !/^(开场|opening)$/i.test(op.text.trim())) { nb.log.push({ who: "see", text: op.text, at: Date.now() }); addSee(op.text); }
@@ -1566,11 +1658,11 @@ async function execOp(op) {
       return;
     case "write": case "path": case "arrow": case "circle": case "ellipse": {
       if (op.op === "write" && op.text) nb.log.push({ who: "ai", text: op.text, at: Date.now() });
-      await drawOpItems(op, page(), false);
+      await drawOpItems(op, page(), false, undefined, 1, ok);
       return;
     }
     case "draw": {
-      const ill = op._ill || startIllustration(op);
+      const ill = op._ill || startIllustration(op, me);
       const target = page();
       let x = clampX(op.x ?? 80), y = clampY(op.y ?? 200);
       const spot = findSpot([x, y, ill.w, ill.h], target);
@@ -1580,27 +1672,28 @@ async function execOp(op) {
       const label = String(op.label || subject).slice(0, 40);
       const hold = { id: uid(), t: "hold", who: "ai", kind: "hold", label, pts: [[x, y], [x + ill.w, y + ill.h]], created: Date.now() };
       target.items.push(hold);
+      if (ill.entry) { ill.entry.pg = target; ill.entry.hold = hold; }   // 停止 / 离开时要把这个占位框撤掉
       renderBase();
-      paintIllustration(ill, target, hold, x, y, label);   // 不等它画完
+      paintIllustration(ill, target, hold, x, y, label, me).catch((e) => console.warn("插画出错", e));   // 不等它画完
       return;
     }
     case "suggest": {
       const gid = uid(), target = page();
       const texts = (op.items || []).filter((s) => s.op === "write").map((s) => s.text);
       nb.log.push({ who: "ai", text: M().suggested + texts.join(" "), at: Date.now() });
-      for (const sub of op.items || []) await drawOpItems(sub, target, true, gid, 1.6);
+      for (const sub of op.items || []) await drawOpItems(sub, target, true, gid, 1.6, ok);
       updateGhostBar();
       return;
     }
     case "move": {
       const target = page(), it = target.items.find((i) => i.name === op.id || i.uref === op.id);
-      if (await moveObject(op, target)) nb.log.push({ who: "ai", text: M().moved(it?.label || op.id), at: Date.now() });
+      if (await moveObject(op, target, ok)) nb.log.push({ who: "ai", text: M().moved(it?.label || op.id), at: Date.now() });
       return;
     }
     case "newpage":
       nb.pages.push({ items: [] });
       goPage(nb.pages.length - 1);
-      await new Promise((r) => setTimeout(r, 400));
+      await pause(400);
       return;
     case "plan":
       nb.plan = { title: op.title || t("planDefault"), nodes: (op.nodes || []).map((n, i) => ({ id: n.id || "n" + (i + 1), name: n.name || "", status: n.status || "todo" })) };
@@ -1670,8 +1763,12 @@ $("#btnAddPage").onclick = () => { nb.pages.push({ items: [] }); goPage(nb.pages
 
 // ---------------- 保存 ----------------
 let saveTimer = null, savePromise = Promise.resolve();
+let changeSeq = 0, savedSeq = 0, leaveSent = -1, lastSaveAt = 0, lastSaveFailed = false;
+//   changeSeq：纸上 / 本子里的内容改到第几次；savedSeq：服务端已经收到第几次（离开前的兜底保存据此判断还有没有没存的）
+//   leaveSent：离开前的兜底已经为第几次改动发过请求；lastSaveAt：上一次发出保存的时刻；lastSaveFailed：最近一次保存没成功
+// 存盘用的 JSON 不带动画的中间态（prog / moving / off）和插画占位框（hold）：它们只属于屏幕，写进文件、重新打开就成了坏东西
 function serialize() {
-  return JSON.stringify(nb, (k, v) => (k === "prog" ? undefined : v));
+  return JSON.stringify(nb, (k, v) => (k === "prog" || k === "moving" || k === "off" ? undefined : k === "items" && Array.isArray(v) ? v.filter((i) => i && i.t !== "hold") : v));
 }
 // 引导课笔记本不经保存管线，没有缩略图。书架上原本给它一张「暂无预览」的占位——进入演示后第一眼就是三张「暂无预览」，
 // 像坏了。改成一张封面：科目小图（这里写死的线稿，不是用户内容）+ 科目名 + 「引导课」。
@@ -1709,15 +1806,77 @@ function makeThumb() {
     nb.thumbnail = c.toDataURL("image/jpeg", 0.6);
   } catch (e) { console.warn("缩略图生成失败", e); }
 }
-function saveNow() {
+function saveNow(thumb = true) {
   clearTimeout(saveTimer);
   if (!nb) return savePromise;
-  makeThumb();
-  const body = serialize(), id = nb.id;
-  savePromise = savePromise.then(() => fetch(`/api/notebooks/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body })).catch((e) => console.warn("保存失败", e));
+  if (thumb) makeThumb();
+  return sendSave();
+}
+// 把当前这本的内容排进保存队列：一次只发一个、按先后排队，后发的总是更新的那份，不会让旧内容盖掉新内容。
+// 不阻塞绘制（请求是异步的；缩略图只在 saveNow() 里重画，抬笔就存和回合中的增量存都不重画）。
+function sendSave() {
+  const me = nb, id = me.id, seq = changeSeq, body = serialize();
+  lastSaveAt = Date.now();
+  savePromise = savePromise.then(async () => {
+    try {
+      const r = await fetch(`/api/notebooks/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+      if (r.ok) { if (changeSeq === seq) savedSeq = seq; return "ok"; }
+      console.warn("保存失败", r.status);
+      return r.status === 404 ? "gone" : "failed";
+    } catch (e) { console.warn("保存失败", e); return "failed"; }
+  }).then((result) => { if (result === "ok") saveOk(); else if (savedSeq !== seq) saveFailedNotice(me, result === "gone"); return result; });   // 这一份数据里没有服务端还没收到的改动时，存不上也不必惊动学习者
   return savePromise;
 }
+// 保存没成功不能只进控制台（front1-21）：界面照常能写，下一次改动会自动再试；这里给人话，并在状态栏挂一个「再试一次」
+function saveFailedNotice(me, gone) {
+  if (nb !== me) return;
+  lastSaveFailed = true;
+  setStatus(t("saveFailed"), "err", gone ? null : { label: t("retry"), run: () => saveNow() });
+  $("#status .btn")?.setAttribute("data-save-retry", "");
+  toast(gone ? t("errNoNotebook") : t("saveFailedHint"), 6000);
+}
+function saveOk() {
+  lastSaveFailed = false;
+  $("#status [data-save-retry]")?.remove();
+  if (!busy && $("#status").textContent === t("saveFailed")) setStatus(t("stYourTurn"));
+}
+// 只是安排一次防抖保存；「内容真的变了」记在 afterChange / autosave / animateItem 里（changeSeq），
+// 翻开笔记本、翻页这类不算：它们存不上时本子里并没有学习者没存的内容
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 800); }
+// 回合进行中的增量保存（front1-03）：整回合只在结束时存一次的话，中途关页 / 崩溃就全丢。
+// 每执行完一个动作看一眼，距上次保存满 2 秒就存一次（不重画缩略图——那是主线程上最贵的一步，会卡住正在画的动画）
+function autosave() {
+  changeSeq++;
+  if (nb && Date.now() - lastSaveAt >= 2000) sendSave();
+}
+// 回书架 / 合上之前先存盘；本子里确有服务端还没收到的改动、又没存上，就先别走（改动都还在屏幕上，等存上再走）
+async function saveBeforeLeave() {
+  const dirty = savedSeq !== changeSeq;
+  if ((await saveNow()) !== "failed" || !dirty) return true;
+  toast(t("saveFailedStay"), 6000);
+  return false;
+}
+// 离开页面（刷新 / 关标签 / 点页面里的链接 / 切到别的应用）前，把服务端还没收到的改动立刻发出去（front1-03）。
+// 实测（无头 Edge 159，每种 5–6 轮）：这里必须两道一起上，而且先 fetch、后同步请求——
+//   fetch：关标签、跳到别的页、重载都送得到（重载时浏览器会直接拒绝同步请求）；很快的跳转上多半被掐断；
+//   同步请求：专补那种很快的跳转；它只放在 pagehide 里（页面真的要走了），切到后台时不做，免得卡住界面。
+//   超过 64KB 的请求体 fetch 带不了 keepalive（会被拒）：再补一道普通 fetch。
+//   反过来先发同步请求再发 fetch 的话，重载时 fetch 会跟着丢。
+// PUT 同一份内容是幂等的：两道都到了也只是多写一次同样的内容。
+function flushOnLeave(final) {
+  if (!nb || savedSeq === changeSeq) return;   // 没有没存的改动：不动已经排好的防抖保存（那一次负责刷新缩略图）
+  clearTimeout(saveTimer);
+  const id = nb.id, body = serialize(), opts = { method: "PUT", headers: { "Content-Type": "application/json" }, body };
+  if (leaveSent !== changeSeq) {   // 同一份内容只发一次 fetch：转隐藏时发过，紧接着的 pagehide 就不重发
+    leaveSent = changeSeq;
+    try { fetch(`/api/notebooks/${id}`, { ...opts, keepalive: true }).catch(() => {}); } catch {}
+    if (new Blob([body]).size > 60000) { try { fetch(`/api/notebooks/${id}`, opts).catch(() => {}); } catch {} }
+  }
+  if (!final || lastSaveFailed || !navigator.onLine) return;   // 上一次就没存上 / 明显离线：同步请求只会在那儿干等
+  try { const x = new XMLHttpRequest(); x.open("PUT", `/api/notebooks/${id}`, false); x.setRequestHeader("Content-Type", "application/json"); x.send(body); } catch (e) { console.warn("离开前的保存没发出去", e); }
+}
+window.addEventListener("pagehide", () => flushOnLeave(true));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushOnLeave(false); });
 
 // ---------------- 书架 ----------------
 // 最近删除：删除前把完整笔记本存进 localStorage，保留 7 天、最多 10 本；恢复走 /api/data/import（按原 id）
@@ -1831,7 +1990,11 @@ async function loadShelf() {
   $("#offlineWarn").classList.toggle("hidden", !offline);
   maybeOnboard();   // 首启引导（见下方「演示模式 / 首启引导」）
   updateTrashCount();
-  const list = await api("/api/notebooks").catch(() => []);
+  // 列表取不到（瞬断 / 服务刚好断了）：不能显示成「没有笔记本」——留一行人话和「再试一次」，已有的书卡先不动（front1-12）。
+  // 整个服务连不上时上面那句离线提示已经说明白了，不再叠一句
+  const list = await api("/api/notebooks").catch(() => null);
+  $("#listWarn").classList.toggle("hidden", offline || Boolean(list));
+  if (!list) return;
   // 排序：最近更新（默认）/ 创建时间 / 标题，选择记在 localStorage
   const savedSort = localStorage.getItem("dyna.shelfSort");
   const sortKey = ["updated", "created", "title"].includes(savedSort) ? savedSort : "updated";
@@ -1873,7 +2036,11 @@ async function loadShelf() {
 }
 
 async function openNotebook(id) {
-  nb = await api(`/api/notebooks/${id}`);
+  let book;
+  try { book = await api(`/api/notebooks/${id}`); }
+  catch (e) { toast(shown(e), 5000); loadShelf(); return; }   // 连不上 / 这本已经不在了：给人话并刷新书架，而不是点了没反应（front1-11）
+  cancelTurn(liveTurn, { leave: true, silent: true });   // 保险：换到另一本之前，上一本进行中的回合与后台插画一律作废（front1-01）
+  nb = book;
   if(nb.mode==="discovery"){location.href="discovery.html?id="+encodeURIComponent(id);return}
   if(nb.mode==="guide"){location.href="guide.html?id="+encodeURIComponent(id);return}
   $("#btnStop").classList.add("hidden");
@@ -1911,7 +2078,7 @@ async function openNotebook(id) {
   nb.log.filter((e) => e.who === "see").slice(-8).forEach((e) => addSee(e.text));
   renderPlan();
   setTool("pen");
-  if (nb.replay) showReplayWarn(); else hideReplayWarn();
+  if (nb.replay) showReplayWarn(!cfg.mock && !cfg.hasKey); else hideReplayWarn();
   if (cfg.mock) setStatus(t("stMock"), "err");
   else setStatus(cfg.hasKey ? t("stReady") : t("stNoKey"), cfg.hasKey ? "" : "err");
   resize();
@@ -1922,11 +2089,15 @@ async function openNotebook(id) {
 async function backToShelf() {
   if (roaming()) clearRoam();
   clearTimeout(idleTimer);
-  turnUserStopped = true; turnAbort?.abort();
+  // 离开这本笔记本：进行中的回合、后台插画一并作废，正在画的那一笔定稿——然后才存盘、才换界面（front1-01）
+  const ctl = turnAbort;
+  turnUserStopped = true;
+  cancelTurn(liveTurn, { leave: true, silent: true });
+  ctl?.abort();   // 掐掉还在回传的请求
+  if (!(await saveBeforeLeave())) return;   // 没存上就先别走：改动都还在屏幕上（front1-21）
   $("#btnStop").classList.add("hidden");
   $("#btnReplay").classList.add("hidden");
   hideReplayWarn();
-  await saveNow();
   nb = null;
   document.body.classList.remove("pen-down", "zoomed");
   setSide(false); resetZoom();
@@ -1940,7 +2111,9 @@ $("#btnBack").onclick = backToShelf;
 $("#btnClose").onclick = async () => {
   if (roaming()) return backToShelf();
   if (busy) return toast(t("busyWait"));
-  await saveNow();
+  // 从没写过、也没有任何回合的本子：没什么可反思的，不调接口（省一次模型调用，也免得空内容覆盖档案）
+  if (!(nb.log.length || nb.profileNotes.length)) return backToShelf();
+  if (!(await saveBeforeLeave())) return;
   setStatus(t("stReflecting"), "busy");
   try {
     const r = await api(`/api/notebooks/${nb.id}/reflect`, { method: "POST" });
@@ -1963,7 +2136,7 @@ const guideMatch=matchGuide;
 $("#dlgNew [name=purpose]").oninput=e=>{
   const topic=guideMatch(e.target.value);
   $("#guideOffer").classList.toggle("hidden",!e.target.value.trim());
-  const en=/^[a-z]/i.test(e.target.value.trim());
+  const en=getLang()==="en";   // 对话框里的选项文字跟界面语言，不再按「目的首字符是不是英文字母」猜（lang-01）
   $("#guideTitle").textContent=topic?(en?"Available · ":"可用资料 · ")+courseFor(topic,en?"en":"zh").title:"";
   const opts=$("#guideOffer select").options;
   opts[0].textContent=en?"Let the AI deskmate design an experiment":"让 AI 同桌现场设计互动";
@@ -1974,7 +2147,8 @@ $("#dlgNew [name=purpose]").oninput=e=>{
 };
 $("#btnNew").onclick = async () => {
   $("#guideOffer").classList.add("hidden");
-  const prof = await api("/api/profile");
+  let prof;
+  try { prof = await api("/api/profile"); } catch (e) { return toast(shown(e), 5000); }   // 连不上服务：给提示，而不是点了没反应（front1-11）
   $("#newProfileWrap").classList.toggle("hidden", Boolean(prof.text?.trim()));
   const f = $("#dlgNew form"); f.reset();
   $("#dlgNew").showModal();
@@ -1986,13 +2160,14 @@ $("#dlgNew").addEventListener("close", async () => {
     const profileText = f.get("profile")?.trim();
     if (profileText) await api("/api/profile", { method: "POST", body: { text: t("profilePrefix") + profileText } });
     const guide=f.get("guide")==="yes"?guideMatch(f.get("purpose")):"";
-    const created = await api("/api/notebooks", { method: "POST", body: { mode:f.get("guide")==="agent"?"discovery":undefined, guide, purpose: f.get("purpose"), motivation: f.get("motivation"), depth: f.get("depth"), lang: (guide||f.get("guide")==="agent")?(/^[a-z]/i.test(f.get("purpose").trim())?"en":"zh"):getLang() } });
+    const created = await api("/api/notebooks", { method: "POST", body: { mode:f.get("guide")==="agent"?"discovery":undefined, guide, purpose: f.get("purpose"), motivation: f.get("motivation"), depth: f.get("depth"), lang: getLang() } });   // 笔记本语言跟界面语言：中文学生写「AI / F=ma…」开头的目的很常见，不能再因此把整本建成英文（lang-01）
     openNotebook(created.id);
   } catch (e) { toast(shown(e)); }
 });
 
 $("#btnProfile").onclick = async () => {
-  const prof = await api("/api/profile");
+  let prof;
+  try { prof = await api("/api/profile"); } catch (e) { return toast(shown(e), 5000); }   // 连不上服务：给提示，而不是点了没反应（front1-11）
   $("#profileText").value = prof.text || "";
   $("#profileAge").value = prof.age || "";
   $("#profilePref").value = prof.preference || "";
@@ -2001,7 +2176,11 @@ $("#btnProfile").onclick = async () => {
   $("#dlgProfile").showModal();
 };
 $("#dlgProfile").addEventListener("close", async () => {
-  if ($("#dlgProfile").returnValue === "save") { await api("/api/profile", { method: "POST", body: { text: $("#profileText").value, age: $("#profileAge").value, preference: $("#profilePref").value } }); toast(t("profileSaved")); }
+  if ($("#dlgProfile").returnValue !== "save") return;
+  try {
+    await api("/api/profile", { method: "POST", body: { text: $("#profileText").value, age: $("#profileAge").value, preference: $("#profilePref").value } });
+    toast(t("profileSaved"));
+  } catch (e) { toast(t("profileFailed") + shown(e), 6000); }   // 没存上要说一声（front1-11）
 });
 
 // ---------------- 设置：数据备份 / 恢复（只调用 /api/data/*，不碰 Key 与模型配置） ----------------
@@ -2186,7 +2365,8 @@ $("#dlgSettings").addEventListener("close", async () => {
   const saved = await api("/api/config", { method: "POST", body: {
     lang: $("#langSel").value, provider, apiKey: $("#apiKey").value, model: $("#modelName").value.trim(), effort: $("#effort").value, speed: $("#speed").value,
     ...(provider !== "anthropic" ? { baseURL } : {}),
-  } });
+  } }).catch((e) => { loadShelf(); toast(shown(e), 6000); return null; });   // 连不上服务：设置没存上，给一句人话；界面语言照着刚选的切，不留半截（front1-11）
+  if (!saved) return;
   // 配好 Key 就退出演示态：服务端接下来按 Key 走真实模型（--mock 启动时演示态锁死，不退）
   if (saved.hasKey && cfg.demoActive && !cfg.mockLocked) return exitDemo("switchedToReal");
   loadShelf();
@@ -2218,9 +2398,12 @@ function toast(msg, ms = 3000) {
 $("#btnLang").onclick = async () => {
   const next = getLang() === "en" ? "zh" : "en";
   rememberLang(next);   // 记到本设备，再照旧存给服务端作默认值
-  await api("/api/config", { method: "POST", body: { lang: next } });
+  try { await api("/api/config", { method: "POST", body: { lang: next } }); }
+  catch (e) { await loadShelf(); return toast(shown(e), 6000); }   // 连不上服务：界面语言照着本设备的选择切过去，并说明没存到服务端（front1-11）
   loadShelf();
 };
+$("#btnListRetry").onclick = () => loadShelf();
+$("#btnReplaySettings").onclick = () => openSettings();   // 没配 Key 的横幅里的「去设置」
 
 applyDevice();
 loadShelf();

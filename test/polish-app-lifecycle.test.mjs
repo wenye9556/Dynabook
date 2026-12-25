@@ -1,0 +1,455 @@
+// 打磨轮（审计 B · front1）：课堂页「AI 回合生命周期」的回归测试——跨笔记本串画、「停止」、离开前保存、
+// 忙时点「问笔记本」、服务连不上时的提示、没 Key 时的横幅、保存失败的提示、合上空笔记本不调反思、新建本不再猜语言。
+// 浏览器级用例：隔离的 --mock 服务（临时数据目录 + vault 副本 + 随机端口）+ 无头 Edge（同时只 1 个，用完即关），
+// 用真实指针事件与页面操作复现审计步骤；一个浏览器实例里连续做多步断言。写法照 scripts/check-full.mjs 与 test/hs-fallback.test.mjs。
+// 其余用进程内纯函数或源码断言。不读真实 data/，不调模型，不碰 5178。
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { STR } from "../public/i18n.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const freePort = () => new Promise((resolve, reject) => {
+  const srv = net.createServer(); srv.once("error", reject);
+  srv.listen(0, "127.0.0.1", () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
+});
+const EDGE_CANDIDATES = [process.env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].filter(Boolean);
+const edgeExe = EDGE_CANDIDATES.find((p) => fs.existsSync(p));
+const hasEdge = Boolean(edgeExe);
+const SKIP = hasEdge ? false : "本机没有 Edge（可设 EDGE_PATH）";
+// 删临时目录：进程刚被结束时文件可能还占着，隔一会儿再试，尽量不留残目录
+async function rmRetry(dir) {
+  for (let i = 0; i < 5; i++) { try { fs.rmSync(dir, { recursive: true, force: true }); return; } catch {} await sleep(300); }
+}
+
+// ---------------- 隔离服务 / 无头浏览器 ----------------
+async function startServer(mock) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-polish-app-"));
+  const vaultDir = path.join(dataDir, "vault");
+  fs.cpSync(path.join(ROOT, "vault"), vaultDir, { recursive: true });
+  const env = { ...process.env, DYNA_DATA_DIR: dataDir, DYNA_VAULT_DIR: vaultDir };
+  for (const k of ["DYNA_LAN", "MINIMAX_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DEEPSEEK_API_KEY", "DYNA_API_KEY", "DYNA_TURN_TIMEOUT_MS", "PORT"]) delete env[k];
+  const port = await freePort(); env.PORT = String(port);
+  const child = spawn(process.execPath, ["server.mjs", ...(mock ? ["--mock"] : [])], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = ""; child.stdout.on("data", (d) => (out += d)); child.stderr.on("data", (d) => (out += d));
+  const base = `http://127.0.0.1:${port}`;
+  let up = false;
+  for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(base + "/api/config", { signal: AbortSignal.timeout(1500) })).ok; } catch {} if (!up) await sleep(200); }
+  if (!up) { try { child.kill(); } catch {} throw new Error("临时服务没有在 20 秒内就绪：" + out.slice(0, 300)); }
+  const stop = async () => {
+    try { child.kill(); } catch {} await sleep(250);
+    try { spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" }); } catch {}
+    await rmRetry(dataDir);
+  };
+  const api = async (p, opts = {}) => {
+    const r = await fetch(base + p, { headers: { "Content-Type": "application/json" }, ...opts, body: opts.body && JSON.stringify(opts.body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(p + " -> " + r.status + " " + (d.error || ""));
+    return d;
+  };
+  return { base, stop, api, child, get log() { return out; } };
+}
+
+class CDP {
+  constructor(wsUrl) { this.ws = new WebSocket(wsUrl); this.seq = 1; this.pending = new Map(); this.handlers = new Map(); }
+  ready() {
+    return new Promise((resolve, reject) => {
+      this.ws.onopen = resolve;
+      this.ws.onerror = () => reject(new Error("CDP 连接失败"));
+      this.ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.id && this.pending.has(msg.id)) {
+          const { resolve, reject } = this.pending.get(msg.id); this.pending.delete(msg.id);
+          msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
+        } else if (msg.method) (this.handlers.get(msg.method) || []).forEach((fn) => fn(msg.params));
+      };
+    });
+  }
+  on(method, fn) { if (!this.handlers.has(method)) this.handlers.set(method, []); this.handlers.get(method).push(fn); }
+  send(method, params = {}) {
+    const id = this.seq++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error("CDP 超时：" + method)); }, 30000);
+      this.pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+      try { this.ws.send(JSON.stringify({ id, method, params })); } catch (e) { clearTimeout(timer); reject(e); }
+    });
+  }
+  close() { try { this.ws.close(); } catch {} }
+}
+
+async function startBrowser() {
+  const port = await freePort();
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-polish-app-edge-"));
+  const proc = spawn(edgeExe, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking", "--remote-debugging-port=" + port, "--user-data-dir=" + profile, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+  const debug = "http://127.0.0.1:" + port;
+  let up = false;
+  for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(debug + "/json/version", { signal: AbortSignal.timeout(1000) })).ok; } catch {} if (!up) await sleep(200); }
+  if (!up) { try { proc.kill(); } catch {} throw new Error("Edge 调试端口未就绪"); }
+  const stop = async () => {
+    try { proc.kill(); } catch {}
+    if (process.platform === "win32") { try { spawnSync("taskkill", ["/pid", String(proc.pid), "/T", "/F"], { stdio: "ignore" }); } catch {} }
+    await sleep(300);
+    await rmRetry(profile);
+  };
+  return { debug, stop };
+}
+
+async function newPage(browser) {
+  const target = await (await fetch(browser.debug + "/json/new?about:blank", { method: "PUT" })).json();
+  const cdp = new CDP(target.webSocketDebuggerUrl); await cdp.ready();
+  const page = { cdp, target, errors: [], fail: null, reqs: [], turnReq: null };
+  cdp.on("Runtime.exceptionThrown", (p) => page.errors.push("exception: " + String(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || "").split("\n")[0].slice(0, 200)));
+  cdp.on("Fetch.requestPaused", (p) => {
+    const fail = page.fail ? page.fail(p.request.url, p.request.method) : false;
+    const m = fail ? cdp.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "Failed" }) : cdp.send("Fetch.continueRequest", { requestId: p.requestId });
+    m.catch(() => {});
+  });
+  const done = (p) => { const r = page.reqs.find((x) => x.id === p.requestId); if (r) { r.done = true; const w = r.wait; r.wait = null; w?.(); } };
+  cdp.on("Network.requestWillBeSent", (p) => {
+    if (!/\/api\//.test(p.request.url)) return;
+    const r = { id: p.requestId, url: p.request.url, method: p.request.method, done: false, wait: null };
+    page.reqs.push(r); if (page.reqs.length > 600) page.reqs.splice(0, 300);
+    if (/\/api\/ai\/turn(\?|$)/.test(p.request.url)) { page.turnReq = r; }
+  });
+  cdp.on("Network.loadingFinished", done); cdp.on("Network.loadingFailed", done);
+  for (const d of ["Runtime", "Page", "Network"]) await cdp.send(d + ".enable");
+  page.ev = async (expression) => { const r = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(String(r.exceptionDetails.exception?.description || r.exceptionDetails.text || "").slice(0, 300)); return r.result?.value; };
+  page.waitFor = async (expr, timeout = 20000, step = 60) => { const t0 = Date.now(); for (;;) { try { if (await page.ev(expr)) return true; } catch {} if (Date.now() - t0 > timeout) return false; await sleep(step); } };
+  page.go = async (url) => { await cdp.send("Page.navigate", { url }); await page.waitFor(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`, 20000); };
+  page.intercept = async (fail) => { page.fail = fail; if (fail) await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }); else await cdp.send("Fetch.disable").catch(() => {}); };
+  // 等当前这次课堂回合的请求结束（回传结束；动画可能还在画）
+  page.turnFinished = (timeout = 25000) => new Promise((res) => {
+    const t0 = Date.now();
+    const tick = () => {
+      const r = page.turnReq;
+      if (!r) { if (Date.now() - t0 > timeout) return res(); return setTimeout(tick, 60); }
+      if (r.done) return res();
+      r.wait = res; setTimeout(res, timeout);
+    };
+    tick();
+  });
+  page.close = async () => { cdp.close(); try { await fetch(browser.debug + "/json/close/" + target.id); } catch {} };
+  return page;
+}
+
+// ---------------- 页面操作（真实指针 / 按键） ----------------
+const SHELF = "document.querySelectorAll('#books .book:not(.book-new)').length > 0 && !document.querySelector('#shelf').classList.contains('hidden')";
+const NB = "!document.querySelector('#notebook').classList.contains('hidden')";
+const BUSY = "window.dyna.busy()";
+const SAMPLE = "({ busy: window.dyna.busy(), status: window.dyna.status(), el: window.dyna.elements().split('\\n').length, log: window.dyna.log(400), toast: document.querySelector('#toast').classList.contains('hidden') ? null : document.querySelector('#toast').textContent })";
+const TOAST = "document.querySelector('#toast').classList.contains('hidden') ? null : document.querySelector('#toast').textContent";   // 书架上没有打开的笔记本，只取提示
+const rectExpr = (jsEl) => `(() => { const e = ${jsEl}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })()`;
+async function clickAt(page, rect, what) {
+  assert.ok(rect && rect.w > 0 && rect.h > 0, `${what} 可见、可点`);
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rect.x, y: rect.y });
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: rect.x, y: rect.y, button: "left", buttons: 1, clickCount: 1 });
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rect.x, y: rect.y, button: "left", buttons: 0, clickCount: 1 });
+}
+const clickSel = (page, sel) => page.ev(rectExpr(`document.querySelector(${JSON.stringify(sel)})`)).then((r) => clickAt(page, r, sel));
+const clickBook = (page, title) => page.ev(rectExpr(`[...document.querySelectorAll('#books .book:not(.book-new)')].find((b) => b.querySelector('h4')?.textContent === ${JSON.stringify(title)})`)).then((r) => clickAt(page, r, "笔记本「" + title + "」"));
+// 真实鼠标在纸上写一笔（逻辑坐标 → 页面坐标），返回前抬笔
+async function mouseStroke(page, a, b, n = 14) {
+  const p = await page.ev(`(() => { const r = document.querySelector('#paper').getBoundingClientRect(); const f = (lx, ly) => ({ x: r.left + lx / 1200 * r.width, y: r.top + ly / 1600 * r.height }); return [f(${a[0]}, ${a[1]}), f(${b[0]}, ${b[1]})]; })()`);
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0].x, y: p[0].y });
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p[0].x, y: p[0].y, button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= n; i++) { await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0].x + (p[1].x - p[0].x) * i / n, y: p[0].y + (p[1].y - p[0].y) * i / n, button: "left", buttons: 1 }); await sleep(10); }
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p[1].x, y: p[1].y, button: "left", buttons: 0, clickCount: 1 });
+}
+const pressSpace = async (page) => {
+  await page.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+  await page.cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+};
+// 新建一本普通笔记本（对话框按审计脚本用页面操作填），等它打开；默认再等开场回合开始
+async function createViaUi(page, purpose, { needTurn = true } = {}) {
+  await page.ev(`document.querySelector('#btnNew').click(); true`);
+  assert.ok(await page.waitFor(`document.querySelector('#dlgNew') && document.querySelector('#dlgNew').open`, 10000), "新建对话框打开了");
+  await page.ev(`(() => { const i = document.querySelector('#dlgNew [name=purpose]'); i.value = ${JSON.stringify(purpose)}; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#dlgNew .dlg-actions button[value="ok"]').click(); return true; })()`);
+  assert.ok(await page.waitFor(NB, 15000), "新建的笔记本打开了");
+  if (needTurn) assert.ok(await page.waitFor(BUSY, 10000), "开场回合开始");
+}
+const counts = (nb) => ({
+  ai: nb.pages.reduce((n, p) => n + p.items.filter((i) => i.who === "ai").length, 0),
+  user: nb.pages.reduce((n, p) => n + p.items.filter((i) => i.who === "user").length, 0),
+  log: (nb.log || []).length,
+  midway: nb.pages.reduce((n, p) => n + p.items.filter((i) => i.moving || i.t === "hold").length, 0),
+});
+const userItem = (y) => ({ id: "seed-user-1", t: "stroke", who: "user", kind: "ink", w: 3.2, created: 1700000000000, pts: [[100, y, 0.5], [140, y + 10, 0.5], [180, y + 5, 0.5]] });
+const CLEAN = "干净的本子";
+const isPut = (url, method) => method === "PUT" && /\/api\/notebooks\/[a-z0-9-]+$/i.test(url);
+
+// ---------------- 源码级断言 ----------------
+const NEW_KEYS = ["shelfListFailed", "replayWarnNoKey", "saveFailed", "saveFailedHint", "saveFailedStay"];
+test("文案：这一轮新增的 key 中英成对，且是学习者语言（不带技术词）", () => {
+  for (const k of NEW_KEYS) {
+    assert.equal(typeof STR.zh[k], "string", `zh 有 ${k}`);
+    assert.equal(typeof STR.en[k], "string", `en 有 ${k}`);
+    for (const s of [STR.zh[k], STR.en[k]]) assert.doesNotMatch(s, /JSON|fetch|XHR|http|\d{3}\b|localStorage|request/i, `${k} 不带技术词：${s}`);
+  }
+  assert.match(STR.zh.shelfListFailed, /再试一次/); assert.match(STR.en.shelfListFailed, /Try again/);
+  assert.match(STR.zh.replayWarnNoKey, /去设置/); assert.match(STR.en.replayWarnNoKey, /Settings/);
+  assert.match(STR.zh.replayWarnNoKey, /不读你写的字/); assert.match(STR.en.replayWarnNoKey, /does not read what you write/, "没 Key 的横幅同样明说不读字");
+});
+
+test("离开前保存：pagehide 与页面转隐藏时都会立刻存，而且是「先 fetch（能带 keepalive 就带）后同步请求」两道一起上", () => {
+  const app = read("public/app.js");
+  assert.match(app, /addEventListener\("pagehide"/, "关页 / 刷新 / 跳走前存一次");
+  assert.match(app, /addEventListener\("visibilitychange"/, "切到别的应用前也存一次");
+  const body = app.slice(app.indexOf("function flushOnLeave"), app.indexOf("function flushOnLeave") + 1400);
+  assert.match(body, /keepalive: true/, "小请求体带 keepalive");
+  assert.ok(body.indexOf("fetch(") < body.indexOf("new XMLHttpRequest("), "先 fetch 再同步 XHR：实测反过来时重载会把 fetch 也带丢");
+  assert.ok(app.indexOf("flushOnLeave(true)") < app.indexOf("flushOnLeave(false)"), "同步请求只放在 pagehide 里；切到后台（visibilitychange）只发异步的，不卡界面");
+  assert.match(app, /function serialize\(\) \{[\s\S]{0,200}k === "moving" \|\| k === "off"/, "存盘时剥掉动画中间态（moving / off）与插画占位框");
+});
+
+test("lang-01：新建笔记本的语言跟界面语言，不再按「目的首字符是不是英文字母」猜", () => {
+  const app = read("public/app.js");
+  assert.doesNotMatch(app, /\^\[a-z\]\/i\.test\(/, "不再按首字符猜语言");
+  assert.match(app, /lang:\s*getLang\(\)/, "笔记本语言直接取界面语言");
+});
+
+test("learn-13a：合上从没写过、也没有任何回合的笔记本时，前端不调反思接口", () => {
+  const app = read("public/app.js");
+  const close = app.slice(app.indexOf('$("#btnClose").onclick'), app.indexOf('$("#btnClose").onclick') + 900);
+  assert.match(close, /nb\.log\.length \|\| nb\.profileNotes\.length/, "有交流记录才调反思");
+});
+
+// ---------------- 浏览器级：一个实例里连续做多步 ----------------
+test("课堂页 AI 回合生命周期（隔离 --mock 实例 + 无头 Edge）", { skip: SKIP, timeout: 180000 }, async (t) => {
+  const srv = await startServer(true);            // 演示回放：课堂回合是预置剧本
+  const noKey = await startServer(false);         // 没配 Key、也不是演示：用来测「没 Key」的横幅
+  const browser = await startBrowser();
+  const page = await newPage(browser);
+  const T0 = Date.now();
+  const cost = (label) => t.diagnostic(`${label}：累计 ${((Date.now() - T0) / 1000).toFixed(1)}s`);
+  try {
+    // 一本「干净的」笔记本：带一笔学习者笔迹，打开时不会自动开场
+    const clean = await srv.api("/api/notebooks", { method: "POST", body: { purpose: CLEAN, lang: "zh" } });
+    await srv.api("/api/notebooks/" + clean.id, { method: "PUT", body: { pages: [{ items: [userItem(300)] }], log: [] } });
+    await page.cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    const PEEK = `({ href: location.href.slice(-22), dyna: !!window.dyna, books: document.querySelectorAll('#books .book:not(.book-new)').length, shelf: !document.querySelector('#shelf').classList.contains('hidden'), onboard: document.querySelector('#dlgOnboard').open })`;
+    const openApp = async () => {
+      await page.intercept(null);   // 前一个子测试若在断言处中断，可能留着请求拦截：先清掉，再从书架开始
+      await page.go(srv.base + "/index.html?dev=1");
+      const ok = await page.waitFor("window.dyna && " + SHELF, 30000);
+      assert.ok(ok, "书架出来了：" + JSON.stringify({ page: await page.ev(PEEK).catch((e) => e.message), api: page.reqs.filter((r) => /notebooks$|config$/.test(r.url)).slice(-4).map((r) => r.method + " " + r.url.slice(-16) + (r.done ? " done" : " pending")), errors: page.errors.slice(-6), serverExit: srv.child.exitCode, serverLog: srv.log.split("\n").slice(-5).join(" | ").slice(0, 600), list: await page.ev(`fetch("/api/notebooks").then(async (r) => r.status + " " + JSON.stringify(await r.json()).slice(0, 80), (e) => "fetch err " + e.message)`).catch((e) => e.message) }));
+    };
+    await openApp();
+
+
+    // 每个子测试都从重新打开书架开始：前一个子测试失败留下什么状态，都不影响下一个的取证
+    await t.test("front1-01 回书架后立刻打开另一本：上一本没画完的内容不会画进新笔记本", async () => {
+      await openApp();
+      await createViaUi(page, "万有引力");
+      await page.turnFinished();
+      await sleep(1300);                                        // 剧本还在逐笔画的这段时间里回书架
+      const before = await page.ev(SAMPLE);
+      await clickSel(page, "#btnBack");
+      assert.ok(await page.waitFor(SHELF, 15000), "回到书架");
+      await clickBook(page, CLEAN);
+      assert.ok(await page.waitFor(NB, 15000), "打开了干净的本子");
+      const idle = await page.waitFor(`!${BUSY}`, 4000);        // 打开时上一本的回合还在画：修好之前这一本会一直「忙」到它画完
+      const timeline = [];
+      for (let i = 0; i < 12; i++) { timeline.push(await page.ev(SAMPLE)); await sleep(250); }
+      await clickSel(page, "#btnBack");
+      assert.ok(await page.waitFor(SHELF, 15000), "再回到书架（这一步会把干净本子里的内容存盘）");
+      const b = counts(await srv.api("/api/notebooks/" + clean.id));
+      const aId = (await srv.api("/api/notebooks")).find((n) => n.title === "万有引力").id;
+      const aCounts = counts(await srv.api("/api/notebooks/" + aId));
+      assert.equal(aCounts.ai >= 1 && aCounts.log >= 1, true, `原笔记本自己已完成的部分保留：${JSON.stringify(aCounts)}（离开时屏幕上 ${before.el} 行元素）`);
+      assert.equal(idle, true, `打开另一本后不再「忙」（离开时：${before.status}）`);
+      assert.ok(timeline.every((s) => !s.busy && s.log === ""), `3 秒内新笔记本里没有出现任何交流记录：${JSON.stringify(timeline.map((s) => s.log.length))}`);
+      assert.deepEqual({ ai: b.ai, log: b.log, user: b.user }, { ai: 0, log: 0, user: 1 }, `干净的本子存盘后没有任何外来元素与交流记录：${JSON.stringify(b)}`);
+    });
+
+    await t.test("front1-19 AI 还在写时点「问笔记本」或按空格：给一句提示，不再悄悄丢掉", async () => {
+      await openApp();
+      await createViaUi(page, "月亮为什么不会掉到地球上？");
+      assert.ok(await page.waitFor(`${BUSY} && window.dyna.elements().split('\\n').length >= 2`, 10000), "AI 正在往纸上画");
+      assert.equal((await page.ev(SAMPLE)).toast, null, "点之前没有提示");
+      await clickSel(page, "#btnAsk");
+      assert.equal((await page.ev(SAMPLE)).toast, STR.zh.busyWait, "点「问笔记本」：和「合上笔记本」同一句提示");
+      await page.ev(`document.querySelector('#toast').classList.add('hidden'); true`);   // 只为清掉上一条提示，好分开验证空格
+      await pressSpace(page);
+      assert.equal((await page.ev(SAMPLE)).toast, STR.zh.busyWait, "按空格：同样给提示");
+    });
+
+    await t.test("front1-02 回传结束后（还在画）点「停止」：立刻停下", async () => {
+      await openApp();
+      await createViaUi(page, "月亮为什么不会掉到地球上？");
+      await page.turnFinished();
+      assert.ok(await page.waitFor(`${BUSY} && window.dyna.elements().split('\\n').length >= 2`, 10000), "回传结束、已经开始往纸上画");
+      await clickSel(page, "#btnStop");
+      assert.ok(await page.waitFor(`!${BUSY}`, 2500), "点「停止」后不再忙（修好之前要等整段画完）");
+      const s0 = await page.ev(SAMPLE);
+      assert.equal(s0.status.includes(STR.zh.stStopped), true, `状态栏：${s0.status}`);
+      assert.equal(await page.ev(`document.querySelector('#btnStop').classList.contains('hidden')`), true, "停止按钮收起");
+      const grown = [];
+      for (let i = 0; i < 10; i++) { const s = await page.ev(SAMPLE); if (s.el > s0.el || s.busy) grown.push(s); await sleep(250); }
+      assert.deepEqual(grown.map((s) => s.el), [], `停止之后纸上不再多出东西（停止时 ${s0.el} 行）`);
+      await sleep(1500);                                        // 停下后的那一次存盘
+      const id = (await srv.api("/api/notebooks")).find((n) => n.title.startsWith("月亮为什么")).id;
+      const nb = counts(await srv.api("/api/notebooks/" + id));
+      assert.ok(nb.ai >= 1, `已经画出来的部分照常保留并存盘：${JSON.stringify(nb)}`);
+      assert.equal(nb.midway, 0, "存盘内容里没有画到一半的中间态");
+    });
+
+    await t.test("front1-02 回传中点「停止」：已收到但还没画的动作也被丢弃", async () => {
+      await openApp();
+      await createViaUi(page, "盐和糖溶解后去哪了");
+      await sleep(350);                                         // 回传还在进行
+      await clickSel(page, "#btnStop");
+      assert.ok(await page.waitFor(`!${BUSY}`, 2500));
+      const s0 = await page.ev(SAMPLE);
+      assert.equal(s0.status.includes(STR.zh.stStopped), true, `状态栏：${s0.status}`);
+      const grown = [];
+      for (let i = 0; i < 10; i++) { const s = await page.ev(SAMPLE); if (s.el > s0.el || s.busy) grown.push(s); await sleep(250); }
+      assert.deepEqual(grown.map((s) => s.el), [], `停止之后已收到但没画的动作不再画（停止时 ${s0.el} 行）`);
+      cost("串画 / 停止 / 忙时提示");
+    });
+
+    await t.test("front1-03 抬笔后立刻离开页面：这一笔不丢", async () => {
+      await openApp();
+      await clickBook(page, CLEAN);
+      assert.ok(await page.waitFor(NB, 15000));
+      const before = counts(await srv.api("/api/notebooks/" + clean.id)).user;
+      await mouseStroke(page, [200, 700], [420, 760]);
+      await page.cdp.send("Page.navigate", { url: "about:blank" });   // 抬笔后不等防抖，直接走
+      await sleep(1500);
+      assert.equal(counts(await srv.api("/api/notebooks/" + clean.id)).user, before + 1, "服务端多出这一笔");
+    });
+
+    await t.test("front1-03 AI 回合中途关页：已经画出来的部分已经存盘", async () => {
+      await openApp();
+      await createViaUi(page, "月亮为什么不会掉到地球上？");
+      await page.turnFinished();
+      await sleep(3500);                                        // 这段开场要画好几秒：这时还没结束
+      const id = (await srv.api("/api/notebooks")).find((n) => n.title.startsWith("月亮为什么")).id;
+      const mid = counts(await srv.api("/api/notebooks/" + id));
+      assert.ok(await page.ev(BUSY), "回合确实还没结束");
+      assert.ok(mid.ai >= 1 && mid.log >= 1, `回合还没结束，纸上已有的内容已经存过盘：${JSON.stringify(mid)}`);
+      await page.cdp.send("Page.navigate", { url: "about:blank" });   // 中途关页
+      await sleep(1500);
+      const after = counts(await srv.api("/api/notebooks/" + id));
+      assert.ok(after.ai >= mid.ai && after.log >= mid.log, `关页时的内容也存下来了：${JSON.stringify(after)}`);
+      assert.equal(after.midway, 0, "没有把画到一半的中间态写进文件");
+      cost("离开前保存");
+    });
+
+    await t.test("front1-21 保存失败：给人话、能重试；没存上时不让离开这本笔记本", async () => {
+      await openApp();
+      await clickBook(page, CLEAN);
+      assert.ok(await page.waitFor(NB, 15000));
+      const before = counts(await srv.api("/api/notebooks/" + clean.id)).user;
+      await page.intercept(isPut);
+      await mouseStroke(page, [200, 520], [420, 580]);       // 落在电脑端首屏内（整页不同屏，太靠下的位置点不到）
+      assert.ok(await page.waitFor(`!document.querySelector('#toast').classList.contains('hidden')`, 8000), "保存失败不再只进控制台：有一句提示");
+      assert.equal((await page.ev(SAMPLE)).toast, STR.zh.saveFailedHint);
+      assert.equal(await page.ev(`document.querySelector('#status .btn')?.textContent`), STR.zh.retry, "状态栏里有「再试一次」");
+      await clickSel(page, "#btnBack");
+      await sleep(600);
+      assert.equal(await page.ev(NB), true, "没存上：先留在这本笔记本里");
+      assert.equal((await page.ev(SAMPLE)).toast, STR.zh.saveFailedStay);
+      await page.intercept(null);
+      await clickSel(page, "#status .btn");                     // 再试一次
+      await sleep(1500);
+      assert.equal(counts(await srv.api("/api/notebooks/" + clean.id)).user, before + 1, "重试后这一笔存上了");
+      await clickSel(page, "#btnBack");
+      assert.ok(await page.waitFor(SHELF, 15000), "存上了就能回书架");
+      // 对照：只是翻开看了一眼、本子里没有没存的改动——这时存不上也不拦人，照常能回书架
+      await clickBook(page, CLEAN);
+      assert.ok(await page.waitFor(NB, 15000));
+      await page.intercept(isPut);
+      await clickSel(page, "#btnBack");
+      assert.ok(await page.waitFor(SHELF, 8000), "没有未存改动时不因为存不上而把人留在笔记本里");
+      await page.intercept(null);
+      cost("保存失败");
+    });
+
+    await t.test("front1-11 / 12 服务连不上：点不开笔记本、切语言、开「关于我」、保存设置都有人话；列表取不到不显示成空书架", async () => {
+      page.errors.length = 0;
+      await page.intercept(null);
+      await page.intercept((url, method) => method === "GET" && /\/api\/notebooks$/.test(url));
+      await page.go(srv.base + "/index.html?dev=1");
+      await sleep(1200);
+      const warn = await page.ev(`(() => { const w = document.querySelector('#listWarn'); return w && !w.classList.contains('hidden') ? { text: w.textContent, books: document.querySelectorAll('#books .book:not(.book-new)').length } : null; })()`);
+      assert.ok(warn, "列表取不到：书架上有一行说明（修好之前是 0 本书的空书架、什么都不说）");
+      assert.ok(warn.text.includes(STR.zh.shelfListFailed), warn.text);
+      await page.intercept(null);
+      await clickSel(page, "#listWarn button");
+      assert.ok(await page.waitFor(SHELF, 15000), "点「再试一次」书架回来了");
+      // 单本取不到
+      await page.intercept((url, method) => method === "GET" && /\/api\/notebooks\/[a-z0-9-]+$/i.test(url));
+      await clickBook(page, CLEAN);
+      await sleep(800);
+      assert.equal(await page.ev(TOAST), STR.zh.offlineHint, "点开笔记本失败：给人话");
+      assert.equal(await page.ev(NB), false);
+      // 服务整个连不上：语言按钮 / 关于我
+      await page.intercept((url) => /\/api\//.test(url));
+      await clickSel(page, "#btnLang");
+      await sleep(900);
+      const lang = await page.ev(`({ toast: document.querySelector('#toast').classList.contains('hidden') ? null : document.querySelector('#toast').textContent, lang: document.documentElement.lang })`);
+      assert.equal(lang.toast, STR.zh.offlineHint, "切语言失败：给人话");
+      assert.equal(lang.lang, "en", "界面语言照着本设备的选择切过去（不留下「记了没切」的半截状态）");
+      await clickSel(page, "#btnLang");
+      await sleep(700);
+      assert.equal(await page.ev("document.documentElement.lang"), "zh-CN");
+      await clickSel(page, "#btnProfile");
+      await sleep(800);
+      assert.equal(await page.ev(TOAST), STR.zh.offlineHint, "开「关于我」失败：给人话");
+      assert.equal(await page.ev(`document.querySelector('#dlgProfile').open`), false);
+      assert.deepEqual(page.errors.filter((e) => e.startsWith("exception")), [], "没有未处理的异常");
+      // 保存设置失败
+      await page.intercept((url, method) => method === "POST" && /\/api\/config$/.test(url));
+      await clickSel(page, "#btnSettings");
+      assert.ok(await page.waitFor(`document.querySelector('#dlgSettings').open`, 10000));
+      await page.ev(`(() => { const s = document.querySelector('#speed'); s.value = 'deep'; s.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#dlgSettings button[value="save"]').click(); return true; })()`);
+      await sleep(900);
+      assert.equal(await page.ev(TOAST), STR.zh.offlineHint, "保存设置失败：给人话");
+      await page.intercept(null);
+      await page.ev(`document.querySelector('#btnSettings').click(); true`);
+      assert.ok(await page.waitFor(`document.querySelector('#dlgSettings').open`, 10000));
+      await page.ev(`(() => { const s = document.querySelector('#speed'); s.value = 'fast'; s.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#dlgSettings button[value="save"]').click(); return true; })()`);
+      await sleep(700);
+      assert.deepEqual(page.errors.filter((e) => e.startsWith("exception")), [], "全程没有未处理的异常");
+      cost("连不上");
+    });
+
+    await t.test("front1-13 没配 Key 时自动切到演示回放：横幅说明去设置填 Key", async () => {
+      await page.intercept(null);
+      await page.go(noKey.base + "/index.html?dev=1");
+      await sleep(900);
+      await page.ev(`(() => { const d = document.querySelector('#dlgOnboard'); if (d.open) document.querySelector('#obSkip').click(); return true; })()`);
+      await createViaUi(page, "月亮为什么不会掉到地球上？");
+      assert.ok(await page.waitFor(`!document.querySelector('#replayWarn').classList.contains('hidden')`, 15000), "切到了演示回放、横幅出现");
+      const banner = await page.ev(`({ text: document.querySelector('#replayWarn').innerText.replace(/\\s+/g, ' '), go: !!document.querySelector('#btnReplaySettings') && !document.querySelector('#btnReplaySettings').classList.contains('hidden') })`);
+      assert.ok(banner.text.includes(STR.zh.replayWarnNoKey), `横幅：${banner.text}`);
+      assert.equal(banner.go, true, "横幅里有「去设置」");
+    });
+
+    await t.test("learn-13a 合上一本从没写过、也没有任何回合的笔记本：不调反思接口", async () => {
+      await openApp();
+      await page.intercept((url) => /\/api\/ai\/turn|\/api\/demo\/replay/.test(url));   // 让开场回合失败：本子保持空白
+      await createViaUi(page, "空本子", { needTurn: false });   // 回合一来就失败，「忙」的窗口只有几十毫秒，等不到
+      assert.ok(await page.waitFor(`!${BUSY} && !!document.querySelector('#status .btn')`, 15000), `真实回合和回放都没放出来（留了「再试一次」）：${await page.ev("window.dyna.status()")}`);
+      await sleep(600);
+      await page.intercept(null);
+      page.reqs.length = 0;
+      await clickSel(page, "#btnClose");
+      assert.ok(await page.waitFor(SHELF, 15000), "合上、回到书架");
+      await sleep(500);
+      assert.deepEqual(page.reqs.filter((r) => /\/reflect$/.test(r.url)).map((r) => r.method), [], "没有调用反思接口");
+    });
+    cost("全部");
+  } finally {
+    await page.close().catch(() => {});
+    await browser.stop();
+    await srv.stop(); await noKey.stop();
+  }
+});
