@@ -1,8 +1,8 @@
 # 三端验收截图矩阵（docs/qa）
 
-由 `npm run check:full -- --out docs/qa` 生成（最近一次 2026-12-23）：自建「临时数据目录 + vault 副本 + `--mock`」服务（随机端口），先 `POST /api/demo/seed` 种一份演示数据，再由 `scripts/qa-shots.mjs`（本机 Edge 无头 + CDP，零依赖）打开 13 个页面 × 3 尺寸。全程不读写仓库的 `data/` 与 `vault/`。
+由 `npm run check:full -- --out docs/qa --allow-docs` 生成（最近一次 2026-12-23）：自建「临时数据目录 + vault 副本 + `--mock`」服务（随机端口），先 `POST /api/demo/seed` 种一份演示数据，再由 `scripts/qa-shots.mjs`（本机 Edge 无头 + CDP，零依赖）打开当时清单里的 13 个页面 × 3 尺寸（脚本的默认清单自 2026-12-23 起是 15 页，补入了 `teacher.html?demo=1` 与 `discovery.html`，共 45 张；入库基线尚未按新清单刷新）。全程不读写仓库的 `data/` 与 `vault/`。
 
-- 生成命令：`npm run check:full -- --out docs/qa`（会先跑一遍 `npm run check`）。只要截图：先起服务（可加 `--mock`），再 `node scripts/qa-shots.mjs --base http://127.0.0.1:5178 --out docs/qa`。
+- 生成命令：`npm run check:full -- --out docs/qa --allow-docs`（会先跑一遍 `npm run check`；`--out` 指向 `docs/` 之下必须带 `--allow-docs`）。只要截图：先起一个临时实例（按 [测试指南.md](../../测试指南.md) §16.2，可加 `--mock`），再 `node scripts/qa-shots.mjs --base http://127.0.0.1:<端口> --out docs/qa --allow-docs`——`--base` 与 `--out` 没有默认值，不要指向正在使用的实例。
 - 结果清单：`report.json`，每页的 console 错误 / 异常——本次 39 张，0 个页面有错。
 - 文件名：`<页面>-<宽度>.png`。`1440` 电脑（1440×900）；`1024` 平板竖屏（1024×1366）；`390` 手机竖屏（390×844）。
 - 数据是 `--mock` 服务加演示种子，所以每张图都处于演示态：书架有 `--mock` 横幅，装壳页的导航上有「演示回放」徽标（手机是 tab 栏上方的细带），书架上是三本学完的引导课（封面「物理 / 化学 / 历史 · 引导课 · 5 页」）。

@@ -25,7 +25,7 @@
 | `prompts.mjs` | 笔记本老师的系统提示词、反思、上下文模板、错误文案、插画师、漫游、互动课提示词。**提示词正文与输出协议冻结**：不得改写既有提示词；只允许两类改动——① 在文件末尾追加新的常量并带版本注释（如 T3 的诊断提示词、T4 的版本号）；② `ERR` 报错文案表的措辞（它会原样进状态栏 / toast，所以用学习者语言，红线 11），改它要同步依赖原文的测试断言并在执行记录里说明 |
 | `vault/` | Obsidian 兼容知识库：27 个节点（17 concept / 4 method / 6 misconception）+ `_meta/guide-map.json` + `_staging/proposals.json`；永不删除 |
 | `data/` | 运行时数据（gitignore）：`config.json`（Key 只存这里）、`profile.json`、`notebooks/`、`learners/local/evidence.jsonl`（只追加）；永不删除 |
-| `test/` | `node --test` 测试（41 个文件；用例数以 `npm run check` 的输出为准，只增不减）+ `scripts/lint-vault.mjs`；真起服务的测试一律临时数据目录 + vault 副本 + 随机端口 |
+| `test/` | `node --test` 测试（52 个文件，以 `ls test/` 为准；用例数以 `npm run check` 的输出为准，只增不减）+ `scripts/lint-vault.mjs`；真起服务的测试一律临时数据目录 + vault 副本 + 随机端口 |
 | `scripts/` | `lint-vault.mjs`、`seed-demo.mjs`、`qa-shots.mjs`（无头 Edge + CDP 截图巡检，默认 15 页）、`check-full.mjs`、`eval-golden.mjs`（20 题评测）、`ink-svg.mjs`、`art-src/`（历史课插图生成源） |
 | `docs/` | 产品规格（宪法）、架构、验证矩阵、路线图、各轮改造计划（`改造计划-5.md` 为当前任务书，`改造计划-4.md` 及更早各轮保留作历史；每份末尾是执行记录与验收）、检查者交接文档（`验收交接.md`）、内容审计、打磨清单、清理清单、改进建议、功能导览（小白版）、`qa/`（39 张截图基线 + `report.json` + `polish/` 走查证据） |
 
@@ -33,14 +33,16 @@
 
 ```bash
 npm start                 # node server.mjs，http://localhost:5178（本机模式）
-npm run check             # 发版前唯一入口：node --test（全量，只增不减）+ vault lint（0 错 0 警）
-npm run check:full        # check + 自建临时服务（mock）跑 15 页 × 3 尺寸 = 45 张截图与 console 巡检，产物 tmp/qa-check
-npm run lint:vault        # 只跑 vault 与 guide-map 校验
+npm run check             # 发版前唯一入口：node --test（全量，只增不减）+ vault lint（0 错 0 警，有警告也退出非 0）
+npm run check:full        # check + 自建临时服务（mock）跑 15 页 × 3 尺寸 = 45 张截图与 console 巡检，产物 tmp/qa-check；截图没拍全或张数不符即失败；-- --out <目录> 换输出位置，指向 docs/ 须再加 --allow-docs
+npm run lint:vault        # 只跑 vault 与 guide-map 校验（有警告也退出非 0）
 npm run demo:seed         # 幂等种演示数据（临时目录用 DYNA_DATA_DIR / DYNA_VAULT_DIR 隔离）
-node scripts/qa-shots.mjs --base http://127.0.0.1:5178 --out <dir>   # 对已启动服务截图（可选 --sizes "1440x900,1024x1366,390x844"）
+node scripts/qa-shots.mjs --base http://127.0.0.1:<端口> --out tmp/qa-shots   # 对已启动服务截图：--base 与 --out 必填（没有默认值），--out 在 docs/ 之下须加 --allow-docs（可选 --sizes "1440x900,1024x1366,390x844"）
+npm run eval              # 20 题黄金集：mock 下查回放是否合规、两次是否逐字节一致；-- --live 用真 Key 问 20 次引导课追问，只记几次拿到回复（不评对错），没 Key 退出非 0
+node scripts/demo-rehearse.mjs   # 演示机制彩排（临时目录 + mock，不带 Key）；--check <地址,地址> 演示前自检，--scenario lang 换语言走查
 ```
 
-- 截图巡检默认不碰真实 `data/` 与 `vault/`；第四轮要求把截图存到 `tmp/qa-r4/` 供检查者查看。
+- 截图巡检默认不碰真实 `data/` 与 `vault/`；第四轮要求把截图存到 `tmp/qa-r4/` 供检查者查看（`npm run check:full -- --out tmp/qa-r4`）。
 - 调试接口：页面地址加 `?dev=1` 后，控制台可用 `dyna.write / dyna.sketch / dyna.go / dyna.goLasso / dyna.accept / dyna.dismiss / dyna.newPage / dyna.log / dyna.elements / dyna.replay`（见 [测试指南.md](测试指南.md) §11）。**调试入口不得出现在正常界面**。
 - 演示模式：`node server.mjs --mock`（命令行锁死）或首启引导一键进入（运行时演示态 `data/demo.json`）；演示里的 AI 是预置回放，界面处处写明。
 
@@ -70,7 +72,7 @@ node scripts/qa-shots.mjs --base http://127.0.0.1:5178 --out <dir>   # 对已启
 
 - **分支与提交**：一个任务一个分支、一次提交，分支名 `r4/t0-agents`、`r4/t1-audit`、`r4/t2-graph`、`r4/t3-diagnose`、`r4/t4-eval` 等（第五轮为 `hs/…`）；提交前确认改动只在任务白名单内。
 - **执行记录**：每个任务完成后按当前任务书的记录模板（第五轮：[docs/改造计划-5.md](docs/改造计划-5.md) §8；第四轮及以前：[docs/改造计划-4.md](docs/改造计划-4.md) 附录 B）把结果追加到该文档末尾的「执行记录」（基线自检、改动文件、自测结果、验收清单自核、新增/改写文案清单、遗留与发现、等待检查者验收）。
-- **自检门槛**：`npm run check` 全绿；涉页面任务另跑 `npm run check:full` 并把截图放到 `tmp/qa-r4/`；红线 11 词表扫描在设置页与帮助页之外零新增命中；新增/改写文案中英双语齐全。
+- **自检门槛**：`npm run check` 全绿；涉页面任务另跑 `npm run check:full -- --out tmp/qa-r4`；红线 11 词表扫描在设置页与帮助页之外零新增命中；新增/改写文案中英双语齐全。
 - **停止与打回**：每完成一个任务停下，等检查者按 §8 验收；打回时只列不满足项，修复不得夹带其他改动；通过后由检查者在执行记录写「检查者验收：Tn ✓（日期）」。
 - **不确定就停**：需求含糊、与 README 矛盾、需要动红线或扩大白名单时，先提问，不猜。
 - **两条经验（2026-12-23，原检查者抽查时提出）**：① `npm run check` 失败必须让命令链中止——不要把检查和提交用 `;` 串在一起（要 `检查 → 通过才提交`）；② `tmp/` 下的草稿不要用 `*.test.mjs`、`test-*.mjs`、`*-test.mjs` 这类名字，也不要放进名为 `test` 的目录——`node --test` 扫描整个仓库，`.gitignore` 对它不起作用。
