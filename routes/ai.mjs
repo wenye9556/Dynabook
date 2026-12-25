@@ -12,13 +12,16 @@ import {
   writeJson, PROFILE_FILE,
 } from "../lib/store.mjs";
 import { sendJson, readBody, httpError, apiErrorMessage, ownMessage } from "../lib/http.mjs";
-import { buildRequest, extractJson, buildTurnContext, textTurn, flashReply, recognizeInk, TEXT_PARTNER } from "../lib/ai-client.mjs";
+import { buildRequest, extractJson, buildTurnContext, textTurn, flashReply, recognizeInk, TEXT_PARTNER, anthropicStream, readLearningMap } from "../lib/ai-client.mjs";
 import { mockTurn, mockTurnLines, mockDraw, mockTutorReply, mockRoamAction, demoDiscovery, mockReflect } from "../lib/mock.mjs";
+
+// 显式超时（毫秒）：与课堂回合的 DYNA_TURN_TIMEOUT_MS 同一口径——默认值见各调用点，测试用环境变量注入短值，下限 1 秒、上限 10 分钟
+const boundedTimeout = (env, fallback) => Math.min(600000, Math.max(1000, Number(process.env[env]) || fallback));
 
 async function guideTurn(req,res){
   const {id,question,step,finish,observation,scene}=await readBody(req,12000);
   const nb=loadNotebook(id),guide=courseFor(nb.guide,nb.lang);
-  if(nb.mode!=="guide"||!guide||!Number.isInteger(step)||step<0||step>guide.steps.length)throw httpError(400,"无效的笔记页");
+  if(nb.mode!=="guide"||!guide||!Number.isInteger(step)||step<0||step>guide.steps.length)throw httpError(400,nb.lang==="en"?"That page isn’t part of this lesson":"这一页不属于这门课");
   const query=String(question||"").slice(0,1000);
   const evidence=retrieve(guide,query,step);
   const exploring=!finish&&typeof scene?.heading==="string"&&typeof scene?.observation==="string";
@@ -36,7 +39,7 @@ async function guideTurn(req,res){
   }
   const sources=evidence.map(e=>e.ref);
   const flash=flashEndpoint();
-  if(isMock()||!flash)return sendJson(res,200,{text:finish?guide.answer:evidence[0].text,sources,model:"本地资料"});
+  if(isMock()||!flash)return sendJson(res,200,{text:finish?guide.answer:evidence[0].text,sources,model:nb.lang==="en"?"Local notes":"本地资料"});
   const input={topic:nb.purpose,goal:nb.motivation,depth:nb.depth,question:query,finish,evidence,
     summary:guide.summary,reference:finish?guide.answer:undefined,
     activity:nb.journey?.record?.map((r,i)=>({question:guide.steps[i]?.ask||guide.steps[i]?.prompt,
@@ -55,7 +58,7 @@ async function guideTurn(req,res){
     if(!reply?.text||typeof reply.text!=="string")throw Error();
     // 这里的 model 会显示在引导课的对话里：一律写「AI 同桌」，不写厂商名（红线 11）
     sendJson(res,200,{text:reply.text.slice(0,400),sources,model:nb.lang==="en"?"AI deskmate":"AI 同桌"});
-  }catch{if(!res.destroyed)sendJson(res,503,{error:"模型未能回复，可重试。笔记和本地小结已经保留。"})}
+  }catch{if(!res.destroyed)sendJson(res,503,{error:nb.lang==="en"?"The AI deskmate couldn’t answer this time. Try again — your notes and the local summary are saved.":"模型未能回复，可重试。笔记和本地小结已经保留。"})}
 }
 
 async function studioTurn(req,res) {
@@ -89,7 +92,9 @@ async function studioTurn(req,res) {
   content.push({type:"text",text:JSON.stringify({latestQuestion:context.request,phase:context.phase,issue:context.error})});
   const ac=new AbortController();
   res.once("close",()=>ac.abort());
-  const timeout=setTimeout(()=>ac.abort(),360000);
+  // 整次生成的上限（默认 6 分钟）：Anthropic 协议那条路的 SDK 自带 timeout 只管到响应头为止，流式正文要靠这里兜底
+  const timeoutMs=boundedTimeout("DYNA_STUDIO_TIMEOUT_MS",360000);
+  const timeout=setTimeout(()=>ac.abort(),timeoutMs);
   if(discovery&&["synthesis","audit"].includes(context.phase)){
     try{const result=await flashReply([{type:"text",text:input}],ac.signal,context.phase==="audit"?auditPrompt:synthesisPrompt);
       if(context.phase==="audit"&&typeof result?.issue==="string")return sendJson(res,200,{issue:result.issue.slice(0,1000)});
@@ -100,35 +105,51 @@ async function studioTurn(req,res) {
   const streaming=req.headers.accept==="application/x-ndjson";
   if(streaming)res.writeHead(200,{"Content-Type":"application/x-ndjson; charset=utf-8","Cache-Control":"no-store"});
   const finish=(status,body)=>streaming?res.end(JSON.stringify(body)+"\n"):sendJson(res,status,body);
-  try {
-    const request=()=>fetch(flash.baseURL+"/v1/chat/completions",{
-      method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+flash.key},
-      signal:ac.signal,body:JSON.stringify({model:flash.model,thinking:{type:"disabled"},max_tokens:6500,stream:true,
-        messages:[{role:"system",content:discovery?discoverPrompt:studioPrompt},{role:"user",content}]})
-    });
-    const response=await request().catch(err=>{
-      if(ac.signal.aborted||!err.cause?.message?.includes("before secure TLS connection"))throw err;
-      return request();
-    });
-    if(!response.ok){
-      console.warn("[studio]", flash.label, "HTTP", response.status);
-      throw own(studioHttpMessage(response.status));
+  // 流式「草稿」：create 相位下模型写出第一行（JSON 头）就先发给界面，标题与解说提前出现。两条协议共用——各自拿到新文字时调一次，只尝试这一次。
+  const draft=(()=>{let sent=false;return raw=>{
+    if(streaming&&!sent&&context.phase==="create"&&raw.includes("\n")){
+      sent=true;
+      try{
+        const {title,caption,action}=JSON.parse(raw.split("\n")[0]);
+        if(action==="build"&&typeof caption==="string")res.write(JSON.stringify({draft:true,title,caption})+"\n");
+      }catch{}
     }
-    let raw="",buffer="",sent=false,stop;
-    for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
-      const lines=(buffer+chunk).split("\n");
-      buffer=lines.pop();
-      for(const line of lines){
-        if(!line.startsWith("data:")||line.includes("[DONE]"))continue;
-        const choice=JSON.parse(line.slice(5)).choices?.[0];
-        raw+=choice?.delta?.content||"";
-        stop=choice?.finish_reason||stop;
-        if(streaming&&!sent&&context.phase==="create"&&raw.includes("\n")){
-          sent=true;
-          try{
-            const {title,caption,action}=JSON.parse(raw.split("\n")[0]);
-            if(action==="build"&&typeof caption==="string")res.write(JSON.stringify({draft:true,title,caption})+"\n");
-          }catch{}
+  };})();
+  let raw="",stop;
+  try {
+    if(flash.anthropic){
+      // 只提供 Anthropic 兼容端点的服务商（根地址以 /anthropic 结尾）没有对话接口：改走同一地址、同一把 Key 的 Anthropic 协议
+      // （课堂回合、引导课追问在这类端点上是通的）。end_turn 对应对话接口的 stop，其余（如 max_tokens）在下面按「没写完」处理。
+      const msg=await anthropicStream({model:flash.model,system:discovery?discoverPrompt:studioPrompt,content,max_tokens:6500},
+        {signal:ac.signal,timeout:timeoutMs,endpoint:flash},text=>{raw+=text;draft(raw);}).catch(e=>{
+          const known=[401,403,404,429].includes(e?.status);   // Key 不对 / 找不到模型 / 问得太快：与对话接口同样的几句
+          throw known?own(studioHttpMessage(e.status)):e;      // 其余原样抛出，走下面带原始报错的通用一句
+        });
+      stop=msg.stop_reason==="end_turn"?"stop":msg.stop_reason;
+    }else{
+      const request=()=>fetch(flash.baseURL+"/v1/chat/completions",{
+        method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+flash.key},
+        signal:ac.signal,body:JSON.stringify({model:flash.model,thinking:{type:"disabled"},max_tokens:6500,stream:true,
+          messages:[{role:"system",content:discovery?discoverPrompt:studioPrompt},{role:"user",content}]})
+      });
+      const response=await request().catch(err=>{
+        if(ac.signal.aborted||!err.cause?.message?.includes("before secure TLS connection"))throw err;
+        return request();
+      });
+      if(!response.ok){
+        console.warn("[studio]", flash.label, "HTTP", response.status);
+        throw own(studioHttpMessage(response.status));
+      }
+      let buffer="";
+      for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
+        const lines=(buffer+chunk).split("\n");
+        buffer=lines.pop();
+        for(const line of lines){
+          if(!line.startsWith("data:")||line.includes("[DONE]"))continue;
+          const choice=JSON.parse(line.slice(5)).choices?.[0];
+          raw+=choice?.delta?.content||"";
+          stop=choice?.finish_reason||stop;
+          draft(raw);
         }
       }
     }
@@ -264,16 +285,18 @@ async function aiTurn(req, res) {
   const nb = loadNotebook(body.notebookId);
   const profile = loadProfile();
   const cfg = loadConfig();
-  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache", Connection: "keep-alive" });
-  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-
-  const content = [{ type: "text", text: buildTurnContext(nb, profile, body) }];
+  const lang = langOf(nb.lang);
+  // learn-12：学习地图（仍在的误解 / 还比较薄弱的概念 / 待办任务）在这里只读取好，随画像之后进上下文；演示回放不读账本。
+  // 先拼好上下文再写响应头：拼装抛错（笔记本形状坏了）时还能回一个正常的报错，而不是 0 字节的 200。
+  const map = isMock() ? null : readLearningMap();
+  const content = [{ type: "text", text: buildTurnContext(nb, profile, body, map) }];
   if (body.image) {
     const [, mediaType, data] = body.image.match(/^data:(image\/\w+);base64,(.*)$/) || [];
     if (data) content.push({ type: "image", source: { type: "base64", media_type: mediaType, data } });
   }
-  const lang = langOf(nb.lang);
   content.push({ type: "text", text: CTX[lang].go });
+  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache", Connection: "keep-alive" });
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
   if (isMock()) return mockTurn(body, send, res, lang, nb);
 
@@ -291,9 +314,12 @@ async function aiTurn(req, res) {
     stream = api.stream(params, { signal: ac.signal, maxRetries: 0 });
     stream.on("text", (t) => { if (ac.signal.aborted) return; if (!tFirst) tFirst = Date.now() - t0; send("delta", { t }); });
     const msg = await stream.finalMessage();
+    const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     console.log(`[turn] ${params.model} ${body.trigger} first=${(tFirst / 1000).toFixed(1)}s total=${((Date.now() - t0) / 1000).toFixed(1)}s out=${msg.usage?.output_tokens} think=${msg.usage?.output_tokens_details?.thinking_tokens}`);
-    if (msg.stop_reason === "refusal") send("error", { message: ERR[cfg.lang].refusal });
-    else if (msg.stop_reason === "max_tokens") send("error", { message: ERR[cfg.lang].truncated });
+    if (msg.stop_reason === "refusal") send("error", { message: ERR[lang].refusal });
+    else if (msg.stop_reason === "max_tokens") send("error", { message: ERR[lang].truncated });
+    // 整轮一个字都没有：如实报错（原先照常发 done，界面会当作成功）；提示跟笔记本语言
+    else if (!text.trim()) send("error", { message: ERR[lang].empty });
     send("done", { stop: msg.stop_reason, model: msg.model, usage: msg.usage });
   } catch (e) {
     if (!res.destroyed && !res.writableEnded) {
@@ -308,6 +334,7 @@ async function aiDraw(req, res) {
   const body = await readBody(req);
   const nb = loadNotebook(body.notebookId);
   const cfg = loadConfig();
+  const lang = langOf(nb.lang);   // 回给界面的提示跟笔记本语言（原先跟服务端设置的语言）
   const w = Math.round(Math.max(80, Math.min(1200, Number(body.w) || 500)));
   const h = Math.round(Math.max(80, Math.min(1600, Number(body.h) || 400)));
   const subject = String(body.subject || "").slice(0, 600);
@@ -315,28 +342,41 @@ async function aiDraw(req, res) {
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   if (isMock()) return mockDraw(send, res);
   const t0 = Date.now();
+  // 显式超时 + 不重试（SDK 默认 10 分钟、重试 2 次）：模型 90 秒内一个字都没吐就放弃，与前端「90 秒还没第一笔就放弃」同一口径；
+  // 开始输出后不另设总上限（慢而正常的长图不打断），学习者离开时连接断开照旧中止。DYNA_DRAW_TIMEOUT_MS 测试可注入。
+  const timeoutMs = boundedTimeout("DYNA_DRAW_TIMEOUT_MS", 90000);
+  const ac = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ac.abort(); }, timeoutMs);
   let stream;
   res.on("close", () => { if (!res.writableEnded) stream?.abort(); });
   try {
     const { api, params } = buildRequest(cfg, { system: ILLUSTRATOR, messages: [{ role: "user", content: ILLUSTRATOR_USER(w, h, subject, nb.purpose) }], quick: true });
-    stream = api.stream(params);
-    stream.on("text", (t) => send("delta", { t }));
+    stream = api.stream(params, { signal: ac.signal, timeout: timeoutMs, maxRetries: 0 });
+    stream.on("text", (t) => { clearTimeout(timer); send("delta", { t }); });
     const msg = await stream.finalMessage();
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     console.log(`[draw] ${((Date.now() - t0) / 1000).toFixed(1)}s stop=${msg.stop_reason} out=${msg.usage?.output_tokens} think=${msg.usage?.output_tokens_details?.thinking_tokens} lines=${text.split("\n").filter((l) => l.includes("\"op\"")).length} blocks=${msg.content.map((b) => b.type).join(",")}`);
-    if (msg.stop_reason === "refusal") send("error", { message: ERR[cfg.lang].refusal });
-    else if (!text.trim()) send("error", { message: ERR[cfg.lang].empty });   // 插画师什么都没画：说人话，不把内部原因发给界面
+    if (msg.stop_reason === "refusal") send("error", { message: ERR[lang].refusal });
+    else if (!text.trim()) send("error", { message: ERR[lang].empty });   // 插画师什么都没画：说人话，不把内部原因发给界面
     send("done", { stop: msg.stop_reason, usage: msg.usage });
   } catch (e) {
-    if (!res.writableEnded) send("error", { message: apiErrorMessage(e, cfg, providerOf(cfg)) });
-  }
+    // 自己放弃的那一次（超时）回「等得太久」；其余照旧按错误类型翻译
+    if (!res.writableEnded) send("error", { message: timedOut ? ERR[lang].timeout : apiErrorMessage(e, cfg, providerOf(cfg)) });
+  } finally { clearTimeout(timer); }
   res.end();
 }
 
 // ---------- 合上笔记本：反思并更新学习者档案 ----------
+// 空笔记本：没有交流记录、没有页面元素、没有计划，也没有过程中记下的观察——合上它时没有东西可以反思
+const nothingToReflect = (nb) => !(nb.log || []).length && !(nb.profileNotes || []).length &&
+  !(nb.plan?.nodes || []).length && !(nb.pages || []).some((p) => (p.items || []).length);
+
 async function reflect(res, nb) {
   const profile = loadProfile();
   const cfg = loadConfig();
+  // learn-13a：空笔记本不调模型（真实路径与演示回放都一样），档案原样不动，直接回 ok；响应里多一个 skipped 说明这次跳过了
+  if (nothingToReflect(nb)) return sendJson(res, 200, { ok: true, changes: [], profile, skipped: true });
   const lang = langOf(nb.lang), R = CTX[lang].reflect, C = CTX[lang];
   const who = { ai: R.ai, see: R.learner, sys: R.sys };
   const transcript = (nb.log || []).map((e) => `${who[e.who] || R.sys}: ${e.text}`).join("\n");
@@ -348,6 +388,11 @@ async function reflect(res, nb) {
     R.log, transcript || C.none,
   ].join("\n");
   if (isMock()) return mockReflect(res, profile, nb, lang);
+  // 反思是「写档案」的一步：学习者合上页面离开了也要做完，所以不随连接断开取消（前端是等这次请求返回后才回书架的）。
+  // 显式上限 90 秒、不重试（SDK 默认 10 分钟、重试 2 次：上游故障时同一句话会连打 3 次）。DYNA_REFLECT_TIMEOUT_MS 测试可注入。
+  const timeoutMs = boundedTimeout("DYNA_REFLECT_TIMEOUT_MS", 90000);
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
     const { api, params } = buildRequest(cfg, {
       system: REFLECT[lang],
@@ -363,7 +408,7 @@ async function reflect(res, nb) {
         },
       },
     });
-    const msg = await api.create(params);
+    const msg = await api.create(params, { signal: ac.signal, timeout: timeoutMs, maxRetries: 0 });
     if (msg.stop_reason === "refusal") throw new Error(ERR[lang].refusal);
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     const out = extractJson(text, lang);
@@ -372,10 +417,13 @@ async function reflect(res, nb) {
     profile.updatedAt = new Date().toISOString();
     profile.history = [...(profile.history || []), { at: profile.updatedAt, notebook: nb.title, changes: out.changes }].slice(-50);
     writeJson(PROFILE_FILE, profile);
+    if (res.destroyed) return;   // 学习者已经离开：档案已经写好，响应无处可送
     return sendJson(res, 200, { ok: true, changes: out.changes, profile });
   } catch (e) {
-    return sendJson(res, 500, { error: apiErrorMessage(e, cfg, providerOf(cfg)) });
-  }
+    if (res.destroyed) return;
+    // 自己放弃的那一次（超时）回「等得太久」，其余照旧按错误类型翻译；这几句都跟笔记本语言，与本函数里其余文案一致
+    return sendJson(res, 500, { error: ac.signal.aborted ? ERR[lang].timeout : apiErrorMessage(e, { ...cfg, lang }, providerOf(cfg)) });
+  } finally { clearTimeout(timer); }
 }
 
 export async function handleAi(req, res, url, p, m) {
