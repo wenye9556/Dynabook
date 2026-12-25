@@ -26,7 +26,11 @@ export async function handleData(req, res, url, p, m) {
   if (p === "/api/config" && m === "POST") {
     const body = await readBody(req);
     const cfg = loadConfig();
-    if (PROVIDERS[body.provider]) cfg.provider = body.provider;
+    // 服务商名只能是表里真有的那几个：constructor / __proto__ / toString 这类原型上的名字，过去会被当成合法服务商存进去
+    if (body.provider !== undefined) {
+      if (typeof body.provider !== "string" || !Object.hasOwn(PROVIDERS, body.provider)) throw httpError(400, "没有这个服务商，请回到设置页重新选择");
+      cfg.provider = body.provider;
+    }
     if (body.lang) cfg.lang = langOf(body.lang);
     if (["fast", "deep"].includes(body.speed)) cfg.speed = body.speed;
     const id = cfg.provider;

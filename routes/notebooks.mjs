@@ -11,6 +11,9 @@ import { guides, courseFor } from "../public/guide-data.js";
 import { scheduleGuideSync } from "../lib/guide-sync.mjs";
 import { ensureInkWorker } from "../lib/ai-client.mjs";
 
+// 新建笔记本时「目的」的上限：宽松，但要有个头——它每回合都进模型上下文，不设上限的话 1MB 也会原样入库
+const PURPOSE_MAX = 300;
+
 export async function handleNotebooks(req, res, url, p, m) {
   if (p === "/api/notebooks" && m === "GET") {
     const list = fs.readdirSync(NB_DIR).filter((f) => f.endsWith(".json")).map((f) => {
@@ -24,15 +27,17 @@ export async function handleNotebooks(req, res, url, p, m) {
   if (p === "/api/notebooks" && m === "POST") {
     const body = await readBody(req);
     const lang = langOf(body.lang || loadConfig().lang);
-    if (!body.purpose?.trim()) throw httpError(400, ERR[lang].noPurpose);
+    // 目的必须是文字（数字 / 数组 / 对象一律按「还没写」处理，不再抛出程序自己的错）
+    if (typeof body.purpose !== "string" || !body.purpose.trim()) throw httpError(400, ERR[lang].noPurpose);
+    const purpose = body.purpose.trim().slice(0, PURPOSE_MAX);   // 过长截断，不报错
     const now = new Date().toISOString();
     const nb = {
       id: crypto.randomUUID(),
       ...(body.mode==="discovery"?{mode:"discovery"}:{}),
       ...(body.mode === "roam" ? { mode: "roam" } : {}),
       ...(Object.hasOwn(guides,body.guide)?{mode:"guide",guide:body.guide,title:courseFor(body.guide,lang).title}:{}),
-      title: body.title?.trim() || body.purpose.trim().slice(0, 24),
-      purpose: body.purpose.trim(),
+      title: body.title?.trim() || purpose.slice(0, 24),
+      purpose,
       motivation: body.motivation?.trim() || "",
       depth: body.depth || "",
       lang,
