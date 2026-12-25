@@ -577,3 +577,37 @@ test("server-15：新建笔记本时目的不是文字回 400 的学习者语言
     assert.equal(list[0].title, r.data.title, "列表展示照常");
   } finally { await stopServer(child); }
 });
+
+// ---------- 监听出错：启动阶段报错退出，开始服务之后只记录 ----------
+test("监听：服务启动之后再出错，只记一句人话和原始错误、进程不退出，之后的请求照常", async () => {
+  // 测试钩子（只在临时目录里）：给服务加一个地址——照常处理请求，然后让监听对象自己冒出一个 error（相当于接收连接时出了系统错误）
+  const hook = path.join(tmp("dynabook-guard-hook-"), "hook.mjs");
+  fs.writeFileSync(hook, `import http from "node:http";
+const create = http.createServer;
+http.createServer = (...a) => {
+  const handler = a[a.length - 1];
+  a[a.length - 1] = (req, res) => {
+    if (req.url === "/_listen_error") setImmediate(() => { server.emit("error", Object.assign(new Error("emfile-marker: accept EMFILE"), { code: "EMFILE" })); });
+    return handler(req, res);
+  };
+  const server = create(...a);
+  return server;
+};
+`);
+  const port = await freePort(), base = `http://127.0.0.1:${port}`;
+  const child = spawnServer({ port, dataDir: tmp("dynabook-guard-srv-"), vaultDir: copyVault(), nodeArgs: ["--import", pathToFileURL(hook).href] });
+  await waitReady(child);
+  try {
+    // 进程如果在响应写完之前就退出，这次读取会断掉——不要紧，要看的是它退没退
+    try { await (await fetch(base + "/_listen_error")).arrayBuffer(); } catch {}
+    for (let i = 0; i < 50 && child.exitCode === null && !/emfile-marker/.test(child.log); i++) await wait(100);
+    assert.equal(child.exitCode, null, `开始监听之后再出错不该退出（实际退出码 ${child.exitCode}）\n${child.log}`);
+    assert.match(child.log, /服务继续运行/, "记一句人话");
+    assert.match(child.log, /emfile-marker/, "原始错误进 console");
+    assert.doesNotMatch(child.log, /没能启动/, "不该再说「没能启动」");
+    assert.equal(await alive(base), 200, "之后的请求照常");
+  } finally { await stopServer(child); }
+  // 两个监听（普通监听与 DYNA_WIFI_ADDRESS 的第二个）挂的是同一个处理器；第二个监听要占局域网地址，这里只核对源码
+  const src = fs.readFileSync(path.join(ROOT, "server.mjs"), "utf8");
+  assert.equal((src.match(/\.on\("error", onListenError\(/g) || []).length, 2, "两个监听都要挂上处理出错的处理器");
+});

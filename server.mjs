@@ -56,8 +56,11 @@ const handler = async (req, res) => {
   }
 };
 
-// 监听失败：端口被占（多半是另一个窗口里已经开着一份 Dynabook）或别的原因。说一句人话、给出下一步，不带堆栈；退出码 1
-const onListenError = (e) => {
+// 监听出错时的统一处理，两个监听（普通监听与 DYNA_WIFI_ADDRESS 的第二个）共用，按「这个监听建立起来了没有」分流。
+// 启动阶段出错：端口被占（多半是另一个窗口里已经开着一份 Dynabook）或别的原因——说一句人话、给出下一步，不带堆栈，退出码 1。
+// 开始监听之后再出错（比如接收连接时文件描述符耗尽）：只记一句人话和原始错误，不退出——与下面进程级兜底的口径一致。
+const onListenError = (srv) => (e) => {
+  if (srv.listening) { console.error("[server] 监听出了点问题，服务继续运行：", e); return; }
   const url = `http://localhost:${PORT}`;
   if (e.code === "EADDRINUSE") {
     console.error(`Dynabook 没能启动：端口 ${PORT} 已经被占用，另一个窗口里可能已经开着一份 Dynabook。\n先在浏览器打开 ${url} 看看，能打开就直接用那一份。\n确实要再开一份：换一个端口启动（在启动命令最前面加上环境变量 PORT，例如 PORT=${PORT + 1}）。`);
@@ -75,9 +78,9 @@ const stayAlive = () => {
   process.on("unhandledRejection", (e) => console.error("[server] 有一个没接住的错误，服务继续运行：", e));
 };
 
-if (wifi) { const s = http.createServer(handler); s.on("error", onListenError); s.listen(PORT, wifi); }
+if (wifi) { const s = http.createServer(handler); s.on("error", onListenError(s)); s.listen(PORT, wifi); }
 const server = http.createServer(handler);
-server.on("error", onListenError);
+server.on("error", onListenError(server));
 server.listen(PORT, LAN && !wifi ? "0.0.0.0" : "127.0.0.1", () => {
   const url = `http://localhost:${PORT}`;
   console.log(`Dynabook 已启动：${url}`);
