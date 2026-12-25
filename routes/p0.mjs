@@ -1,7 +1,7 @@
 // 路由 · p0：学习地图、证据、复习、任务包、报告、个人笔记与 Librarian 提案。
 import { sendJson, readBody, bodyObject, decodeParam, httpError } from "../lib/http.mjs";
 import { syncAllGuideNotebooksNow } from "../lib/guide-sync.mjs";
-import { getGraphData, getNodeDetailData, getReviewQueueData } from "../lib/service.mjs";
+import { getGraphData, getNodeDetailData, getReviewQueueData, confirmMisconceptionFixed, recordClassroomSelf } from "../lib/service.mjs";
 import { confirmEvidence } from "../lib/evidence.mjs";
 import {
   listNotes, createNote, updateNote, deleteNote,
@@ -39,6 +39,34 @@ export async function handleP0(req, res, url, p, m) {
     const by = body.by === "teacher" ? "teacher" : "learner";
     const result = confirmEvidence(String(body.evidenceId || ""), {
       decision, by, note: typeof body.note === "string" ? body.note.slice(0, 300) : "",
+    });
+    sendJson(res, 200, { ok: true, ...result });
+    return true;
+  }
+  // ---------- 老师确认误解已纠正（DECISIONS 2，learn-02）：这里只读参数，规则在 lib/service.mjs ----------
+  if (p === "/api/misconceptions/confirm-fixed" && m === "POST") {
+    const body = bodyObject(await readBody(req, 16 * 1024));
+    // 先把引导课本里还没同步的作答补进账本，再判断这个误解是不是待修复
+    await syncAllGuideNotebooksNow();
+    const result = confirmMisconceptionFixed({
+      nodeId: typeof body.nodeId === "string" ? body.nodeId : "",
+      by: body.by === undefined || body.by === null ? "teacher" : body.by,
+      note: typeof body.note === "string" ? body.note : "",
+    });
+    sendJson(res, 200, { ok: true, ...result });
+    return true;
+  }
+  // ---------- 课堂自评入账（DECISIONS 2 后半，learn-15）：学生点了「把这次作答记下来」才会发这个请求 ----------
+  if (p === "/api/evidence/classroom" && m === "POST") {
+    const body = bodyObject(await readBody(req, 16 * 1024));
+    // turn：这一回合的标识（界面用回合号），同一回合重复提交只记一条；没传就每次各记一条
+    const turn = ["string", "number"].includes(typeof body.turn) && String(body.turn).trim() ? String(body.turn).trim().slice(0, 80) : null;
+    const result = recordClassroomSelf({
+      notebookId: typeof body.notebookId === "string" ? body.notebookId : "",
+      nodeId: typeof body.nodeId === "string" ? body.nodeId : "",
+      note: typeof body.note === "string" ? body.note : "",
+      selfRating: body.selfRating,
+      turn,
     });
     sendJson(res, 200, { ok: true, ...result });
     return true;

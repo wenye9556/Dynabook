@@ -12,7 +12,9 @@ export const CREATOR_ROLES = ["teacher", "parent", "system", "self"];
 export const NODE_TYPES = ["concept", "method", "misconception", "note"];
 export const SUBJECTS = ["physics", "chemistry", "history", "cross"];
 export const MASTERY_STATES = ["unseen", "insufficient", "emerging", "secure", "transfer", "misconception"];
-export const EVIDENCE_SOURCES = ["guide_step", "exposure", "reflection", "review_self", "teacher_confirm"];
+// 与 lib/evidence.mjs 的 SOURCE_TYPES 是同一份清单（学习包里的证据要能原样导回），改一处要同步另一处。
+// classroom_self：课堂里学生点了「把这次作答记下来」才入账的自评。
+export const EVIDENCE_SOURCES = ["guide_step", "exposure", "reflection", "review_self", "classroom_self", "teacher_confirm"];
 export const EVIDENCE_OUTCOMES = ["correct", "corrected", "partial", "incorrect", "observed", "triggered", "resolved"];
 export const EVIDENCE_STATUSES = ["confirmed", "suggested", "rejected", "superseded"];
 export const ID_RE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
