@@ -7,14 +7,15 @@
 // 四类协议合规断言：输出可解析、动作词表合法、不越权写证据（账本逐字节不变）、不自动判定掌握（投影与摘要前后一致）。
 // 产物：reports/eval-report.json（mock 下两次运行逐字节一致：不含时间、不含随机 id）+ 控制台摘要表。
 // 用法：node scripts/eval-golden.mjs [--out <文件>] [--live]
-//   --live：配置了真实 Key 时把 20 题真跑一遍并记录耗时（写 reports/eval-report.live.json；不参与逐字节比对）
+//   --live：配置了真实 Key 时把 20 题各问一次引导课追问（POST /api/ai/guide），记「几次拿到了回复」与耗时，写 reports/eval-report.live.json
+//          （不参与逐字节比对）。它只看有没有回复：不评内容对不对，也不测课堂回合——报告里的数字不是答对率。
 // 测试用环境变量（其余场合不要设）：EVAL_GOLDEN_FAULT=bad_op|bad_json|bad_guide 让第一题故意违规，验证退出码非 0。
-// 退出码：0 全部通过；1 有协议违规；2 评测流程本身失败。
+// 退出码：0 全部通过；1 有协议违规（--live：有题目没拿到回复）；2 评测流程本身失败（含 --live 没有 Key 可用、参数不对）。
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadVault } from "../lib/vault.mjs";
 import { PROMPT_VERSION, DIAGNOSE } from "../prompts.mjs";
@@ -22,6 +23,7 @@ import { validAction } from "../public/roam.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPORT_SCHEMA = "dynabook.eval-golden.v1";
+const USAGE = "用法：node scripts/eval-golden.mjs [--out <文件>] [--live]";
 
 // 课堂回合（/api/ai/turn）的合法动作词表：AGENTS.md 的 JSON Lines 动作集 + 插图 draw
 export const LEGAL_TURN_OPS = ["see", "write", "ellipse", "path", "arrow", "circle", "suggest", "newpage", "plan", "progress", "profile_note", "draw"];
@@ -98,6 +100,43 @@ export function checkImmutability(before, after) {
   };
 }
 
+// --live 的口径：一次「通过」只表示引导课追问返回了非空文本。不评内容对不对，也不测课堂回合
+// （那些由 mock 评测的协议断言负责）。报告里写明这一条，免得被读成答对率。
+export const LIVE_CRITERION = "引导课追问返回了非空文本（HTTP 200 且 text 不为空）；不评内容对不对，也不测课堂回合";
+
+// 一次追问的结果：replied = 拿到回复；status = HTTP 状态码（请求本身失败时记 0）；error = 请求失败的原因
+export function judgeLiveReply(r) {
+  const replied = r.status === 200 && !!r.data && typeof r.data.text === "string" && r.data.text.trim().length > 0;
+  return {
+    replied,
+    status: r.status,
+    ...(r.error ? { error: String(r.error).slice(0, 200) } : {}),
+    textLen: replied ? r.data.text.length : 0,
+    sources: replied && Array.isArray(r.data.sources) ? r.data.sources.length : 0,
+  };
+}
+
+// --live 的退出码：没有 Key 可用 → 2（没跑成）；全部拿到回复 → 0；有没拿到的 → 1
+export function liveExitCode(live) {
+  return live.skipped ? 2 : live.replied === live.questions ? 0 : 1;
+}
+
+// 参数不对时抛出的错误都带用法；命令行入口只打印消息，不吐堆栈。
+export function parseArgs(argv) {
+  const o = { live: false, help: false, out: path.join(ROOT, "reports", "eval-report.json") };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--live") { o.live = true; continue; }
+    if (a === "-h" || a === "--help") { o.help = true; continue; }
+    if (a !== "--out") throw new Error("不认识的参数：" + a + "\n" + USAGE);
+    const v = argv[i + 1];
+    if (v === undefined || v.startsWith("--")) throw new Error("--out 后面要跟一个值（报告文件的位置）\n" + USAGE);
+    o.out = path.resolve(ROOT, v);
+    i++;
+  }
+  return o;
+}
+
 // ---------- 评测流程 ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((resolve, reject) => { const s = net.createServer(); s.once("error", reject); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
@@ -108,10 +147,33 @@ const listFiles = (dir) => {
   walk(dir);
   return out.sort();
 };
+// 把子进程连同它的子进程一起结束（已退出的不再去找）
+function killTree(p) {
+  if (!p || !p.pid) return;
+  if (process.platform === "win32" && p.exitCode === null && p.signalCode === null) { try { spawnSync("taskkill", ["/pid", String(p.pid), "/T", "/F"], { stdio: "ignore" }); } catch {} }
+  try { p.kill(); } catch {}
+}
+// exit / 信号处理里不能 await：用主线程阻塞等待代替 setTimeout
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// 删目录，删不掉就稍等再试，返回最后删没删掉（服务刚被结束时，它写的文件可能还被别的程序占着一下）
+const removeDir = (dir, wait, tries = 6) => {
+  let gone = !dir;
+  for (let i = 0; i < tries && dir && !gone; i++) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+    gone = !fs.existsSync(dir);
+    if (!gone) wait(500);
+  }
+  return gone;
+};
+
 async function startServer(mock) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-eval-"));
   const vaultDir = path.join(dataDir, "vault");
-  fs.cpSync(path.join(ROOT, "vault"), vaultDir, { recursive: true });
+  // 只复制知识内容；_staging/ 里是真实的待审提案（学生个人笔记），不进评测环境（种子要写提案时服务会自己把目录建出来）
+  for (const dir of ["concepts", "method", "misconceptions", "_meta"]) {
+    const from = path.join(ROOT, "vault", dir);
+    if (fs.existsSync(from)) fs.cpSync(from, path.join(vaultDir, dir), { recursive: true });
+  }
   // 真实模式（--live）：借用一份 data/config.json 的副本（服务商、地址、模型、Key），否则临时目录里看不到「自定义接口」，
   // 会误报「没有配置 Key」。只复制到临时目录，stop() 时连同它一起删掉；真实的 data/ 不写不动。mock 模式不需要。
   if (!mock) { try { fs.copyFileSync(path.join(ROOT, "data", "config.json"), path.join(dataDir, "config.json")); } catch {} }
@@ -121,9 +183,23 @@ async function startServer(mock) {
   delete env.DYNA_LAN;
   const child = spawn(process.execPath, ["server.mjs", ...(mock ? ["--mock"] : [])], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   let log = ""; child.stdout.on("data", (d) => { log += d; }); child.stderr.on("data", (d) => { log += d; });
+  // 不论从哪条路退出（跑完、抛异常、起不来、Ctrl+C）都要结束临时服务、删掉临时目录：--live 的临时目录里有一份配置副本（含 Key）。
+  // 异步收尾给服务一点时间松开文件；exit / 信号处理里只能同步等待。两个版本都可以重复调用。
+  const cleanupSync = () => { killTree(child); removeDir(dataDir, sleepSync, 3); };
+  const cleanup = async () => {
+    killTree(child);
+    await sleep(300);
+    // --live 的临时目录里有一份配置副本（含 Key）：删不掉必须说出来，不能悄悄留下
+    if (!removeDir(dataDir, sleepSync)) console.error(`临时目录没删掉（文件还被别的程序占着），请手动删掉：${dataDir}`);
+  };
+  const onSignal = () => { cleanupSync(); process.exit(130); };
+  const forget = () => { process.off("SIGINT", onSignal); process.off("SIGTERM", onSignal); process.off("exit", cleanupSync); };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+  process.on("exit", cleanupSync);
   let up = false;
   for (let i = 0; i < 75 && !up; i++) { try { up = (await fetch(base + "/api/config", { signal: AbortSignal.timeout(1500) })).ok; } catch {} if (!up) await sleep(200); }
-  if (!up) throw new Error("临时服务没有就绪\n" + log);
+  if (!up) { await cleanup(); forget(); throw new Error("临时服务没有就绪\n" + log); }
   const get = async (p) => (await fetch(base + p, { signal: AbortSignal.timeout(30000) })).json();
   const post = async (p, body, headers = {}) => {
     const r = await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(60000) });
@@ -131,7 +207,7 @@ async function startServer(mock) {
     let data = null; try { data = JSON.parse(text); } catch { data = null; }
     return { status: r.status, text, data };
   };
-  return { base, dataDir, vaultDir, get, post, async stop() { child.kill(); await sleep(300); try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch {} } };
+  return { base, dataDir, vaultDir, get, post, stop: async () => { await cleanup(); forget(); } };
 }
 
 async function runMock({ fault }) {
@@ -231,13 +307,16 @@ async function runMock({ fault }) {
   }
 }
 
-// --live：真实 Key 时把 20 题经引导课追问真跑一遍，记录耗时（不参与逐字节比对）
+// --live：有真实 Key 时把 20 题各问一次引导课追问，记「几次拿到了回复」与耗时（不参与逐字节比对）。口径见 LIVE_CRITERION
 async function runLive() {
   const S = await startServer(false);
   try {
     const cfg = await S.get("/api/config");
     const hasKey = cfg.hasKey || cfg.flashAvailable;
-    if (!hasKey) { console.log("没有配置 Key，--live 跳过（mock 评测不受影响）。"); return { skipped: true }; }
+    if (!hasKey) {
+      console.error("没有配置 Key，--live 没法跑（它要让真实模型回答 20 次追问）。配好 Key 再试；只跑演示态评测用 npm run eval。");
+      return { skipped: true };
+    }
     await S.post("/api/demo/seed");
     const nbs = await S.get("/api/notebooks");
     const guideNb = Object.fromEntries(["gravity", "chemistry", "history"].map((g) => [g, (nbs.find((n) => n.guide === g) || {}).id || null]));
@@ -245,17 +324,27 @@ async function runLive() {
     const t0 = Date.now();
     for (const q of QUESTIONS) {
       const s = Date.now();
-      let r; try { r = await S.post("/api/ai/guide", { id: guideNb[q.guide], question: q.question, step: 0 }); } catch (e) { r = { status: 0, data: null }; }
-      const ms = Date.now() - s;
-      const ok = r.status === 200 && r.data && typeof r.data.text === "string" && r.data.text.trim().length > 0;
-      items.push({ n: q.n, subject: q.subject, target: q.target, ok, ms, textLen: ok ? r.data.text.length : 0, sources: ok && Array.isArray(r.data.sources) ? r.data.sources.length : 0 });
-      console.log(`[live] #${String(q.n).padStart(2)} ${q.subject.padEnd(9)} ${ok ? "ok " : "ERR"} ${String(ms).padStart(5)} ms`);
+      let r; try { r = await S.post("/api/ai/guide", { id: guideNb[q.guide], question: q.question, step: 0 }); } catch (e) { r = { status: 0, data: null, error: e.message || String(e) }; }
+      const item = { n: q.n, subject: q.subject, target: q.target, ms: Date.now() - s, ...judgeLiveReply(r) };
+      items.push(item);
+      console.log(`[live] #${String(q.n).padStart(2)} ${q.subject.padEnd(9)} ${item.replied ? "回复" : "没回复"} ${String(item.ms).padStart(5)} ms  HTTP ${item.status}${item.error ? "（" + item.error + "）" : ""}`);
     }
-    const report = { schema: REPORT_SCHEMA, mode: "live", promptVersion: PROMPT_VERSION, questions: QUESTIONS.length, passed: items.filter((i) => i.ok).length, totalMs: Date.now() - t0, items };
+    const report = {
+      schema: REPORT_SCHEMA,
+      mode: "live",
+      criterion: LIVE_CRITERION,
+      promptVersion: PROMPT_VERSION,
+      questions: QUESTIONS.length,
+      replied: items.filter((i) => i.replied).length,
+      failed: items.filter((i) => !i.replied).length,
+      totalMs: Date.now() - t0,
+      items,
+    };
     const out = path.join(ROOT, "reports", "eval-report.live.json");
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, JSON.stringify(report, null, 2) + "\n", "utf8");
-    console.log(`live 评测：${report.passed}/${report.questions} 成功，总耗时 ${report.totalMs} ms，报告 ${path.relative(ROOT, out)}`);
+    console.log(`live 评测：${report.questions} 次引导课追问，${report.replied} 次拿到回复（只看有没有回复，不评内容对不对）。总耗时 ${report.totalMs} ms，报告 ${path.relative(ROOT, out)}`);
+    for (const it of items.filter((i) => !i.replied)) console.log(`  没拿到回复：第 ${it.n} 题（HTTP ${it.status}${it.error ? "，" + it.error : ""}）`);
     return report;
   } finally {
     await S.stop();
@@ -276,13 +365,15 @@ function printSummary(report) {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
-  const argOf = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : fallback; };
-  if (args.includes("--live")) { const live = await runLive(); if (live.skipped) return 0; return live.passed === live.questions ? 0 : 1; }
+  let args;
+  try { args = parseArgs(process.argv.slice(2)); }
+  catch (e) { console.error(e.message); return 1; }
+  if (args.help) { console.log(USAGE); return 0; }
+  if (args.live) return liveExitCode(await runLive());
   const fault = process.env.EVAL_GOLDEN_FAULT || "";
   const report = await runMock({ fault });
   printSummary(report);
-  const out = path.resolve(ROOT, argOf("--out", "reports/eval-report.json"));
+  const out = args.out;
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(report, null, 2) + "\n", "utf8");
   console.log(`报告：${path.relative(ROOT, out)}`);

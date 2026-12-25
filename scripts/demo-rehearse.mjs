@@ -3,6 +3,7 @@
 // docs/演示脚本.md 的时间轴走 N 遍：新建笔记本 → 开场 → 写猜想 → 抬笔自动回应 → 接受建议 → 回书架 →
 // 地图（先点诊断）→ 今日复习写下解释 + 自评 → 提交 → 最近证据第一条 → 点开节点 → 诊断卡 → 教师页载入。
 // 不读写真实的 data/ 与 vault/（种子会写提案，必须用副本），不调用任何模型；临时目录用完即删。
+// 临时配置只写语言一项：Key 不进临时目录，全新克隆也跑得了。
 // 用法：
 //   node scripts/demo-rehearse.mjs [--runs 3] [--lang zh|en] [--window 1440,900] [--out reports/demo-rehearsal.json] [--shots <目录>]
 //   node scripts/demo-rehearse.mjs --scenario lang        换一种走法：语言切换全站一致的真实浏览器验证（17 步）
@@ -14,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { sweepStaleProfiles } from "./qa-shots.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE = "用法：node scripts/demo-rehearse.mjs [--runs 3] [--lang zh|en] [--window 1440,900] [--out <文件>] [--shots <目录>] [--scenario demo|lang] [--check http://127.0.0.1:5178[,...]]";
@@ -36,14 +38,16 @@ export function parseArgs(argv) {
   let outGiven = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    // 选项后面要跟一个值：没跟、或跟了另一个选项，都按参数不对处理（带用法，不给技术报错）
+    const val = () => { const v = argv[i + 1]; if (v === undefined || v.startsWith("--")) throw new Error(a + " 后面要跟一个值\n" + USAGE); i++; return v; };
     if (a === "--help" || a === "-h") o.help = true;
-    else if (a === "--runs") o.runs = Number(argv[++i]);
-    else if (a === "--lang") o.lang = argv[++i];
-    else if (a === "--window") o.window = argv[++i];
-    else if (a === "--out") { o.out = path.resolve(ROOT, argv[++i]); outGiven = true; }
-    else if (a === "--shots") o.shots = path.resolve(ROOT, argv[++i]);
-    else if (a === "--scenario") o.scenario = argv[++i];
-    else if (a === "--check") o.check = argv[++i];
+    else if (a === "--runs") o.runs = Number(val());
+    else if (a === "--lang") o.lang = val();
+    else if (a === "--window") o.window = val();
+    else if (a === "--out") { o.out = path.resolve(ROOT, val()); outGiven = true; }
+    else if (a === "--shots") o.shots = path.resolve(ROOT, val());
+    else if (a === "--scenario") o.scenario = val();
+    else if (a === "--check") o.check = val();
     else throw new Error("不认识的参数：" + a + "\n" + USAGE);
   }
   if (!["demo", "lang"].includes(o.scenario)) throw new Error("--scenario 只能是 demo 或 lang\n" + USAGE);
@@ -89,7 +93,8 @@ export async function checkReadiness(base, fetchImpl = fetch) {
   let list = null;
   try { list = await get("/api/notebooks"); } catch (e) { add("笔记本列表可读", false, String(e.message || e)); }
   if (list) {
-    const plain = list.filter((x) => !x.guide && x.mode !== "discovery");
+    // 引导本、自由探索本、漫游本都不算：漫游本开场不画、也没有课堂回合，不能拿来当「预开的课堂笔记本」
+    const plain = list.filter((x) => !x.guide && x.mode !== "discovery" && x.mode !== "roam");
     add("笔记本列表可读", true, list.length + " 本");
     add("有可预开的课堂笔记本", plain.length > 0, plain.slice(0, 2).map((x) => x.title || x.purpose || x.id).join(" / ") || "新建一本「普通笔记本」，等开场画完");
   }
@@ -204,34 +209,75 @@ class CDP {
   close() { try { this.ws.close(); } catch {} }
 }
 
+const PROFILE_PREFIX = "dynabook-rehearse-edge-";
+// 把子进程连同它的子进程一起结束（Windows 上 kill() 只结束主进程；已退出的不再去找）
+function killTree(p) {
+  if (!p || !p.pid) return;
+  if (process.platform === "win32" && p.exitCode === null && p.signalCode === null) { try { spawnSync("taskkill", ["/pid", String(p.pid), "/T", "/F"], { stdio: "ignore" }); } catch {} }
+  try { p.kill(); } catch {}
+}
+// exit / 信号处理里不能 await：用主线程阻塞等待代替 setTimeout
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// 删目录，删不掉就稍等再试，返回最后删没删掉。浏览器刚被结束时，它写的文件有时会被别的程序占着十来秒，
+// 这时删会报「被占用」。这里只等一小会儿：等不到的留给下次彩排开头补删（sweepStaleProfiles）。
+const removeDir = (dir, wait, tries = 6) => {
+  let gone = !dir;
+  for (let i = 0; i < tries && dir && !gone; i++) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+    gone = !fs.existsSync(dir);
+    if (!gone) wait(500);
+  }
+  return gone;
+};
+
+// 临时环境：数据目录 + vault 副本 + 给临时服务用的环境变量。只读真实的 vault/ 来复制知识内容，不读真实的 data/。
+// 配置只写语言一项（笔记本页的语言只认服务端配置；其余项由服务启动时补默认值，见 lib/store.mjs loadConfig）——Key 不进临时目录。
+export function prepareTempEnv(lang) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-rehearse-"));
+  const vaultDir = path.join(dataDir, "vault");
+  // 只复制知识内容；_staging/ 里是真实的待审提案（学生个人笔记），不进彩排环境（种子要写提案时服务会自己把目录建出来）
+  for (const dir of ["concepts", "method", "misconceptions", "_meta"]) {
+    const from = path.join(ROOT, "vault", dir);
+    if (fs.existsSync(from)) fs.cpSync(from, path.join(vaultDir, dir), { recursive: true });
+  }
+  fs.writeFileSync(path.join(dataDir, "config.json"), JSON.stringify({ lang }));
+  const env = () => { const e = { ...process.env, DYNA_DATA_DIR: dataDir, DYNA_VAULT_DIR: vaultDir }; for (const k of ["DYNA_LAN", "MINIMAX_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DEEPSEEK_API_KEY", "DYNA_API_KEY"]) delete e[k]; return e; };
+  return { dataDir, vaultDir, env };
+}
+
 export async function rehearse({ runs, lang, window: win, shots, scenario = "demo" }) {
   const isLang = scenario === "lang";
   const T = TEXT[lang];
   const edge = findEdge();
   if (!edge) throw new Error("找不到 Edge，可设置环境变量 EDGE_PATH");
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-rehearse-"));
-  const vaultDir = path.join(dataDir, "vault");
-  fs.cpSync(path.join(ROOT, "vault"), vaultDir, { recursive: true });
-  const env = () => { const e = { ...process.env, DYNA_DATA_DIR: dataDir, DYNA_VAULT_DIR: vaultDir }; for (const k of ["DYNA_LAN", "MINIMAX_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DEEPSEEK_API_KEY", "DYNA_API_KEY"]) delete e[k]; return e; };
-  // 演示种子只加不删；配置用副本（mock 模式不会调用模型）。笔记本页的语言只认服务端配置，所以英文彩排要把副本的 lang 设为 en
-  const seeded = spawnSync(process.execPath, ["scripts/seed-demo.mjs"], { cwd: ROOT, env: env(), encoding: "utf8" });
-  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "config.json"), "utf8"));
-  cfg.lang = lang;
-  fs.writeFileSync(path.join(dataDir, "config.json"), JSON.stringify(cfg));
-  const port = await freePort(), base = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, ["server.mjs", "--mock"], { cwd: ROOT, env: { ...env(), PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
-  const debugPort = await freePort();
-  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-rehearse-edge-"));
-  const browser = spawn(edge, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profileDir}`, "--window-size=" + win, "about:blank"], { stdio: "ignore" });
+  const { dataDir, env } = prepareTempEnv(lang);
+  // 不论从哪条路退出（跑完、抛异常、Ctrl+C、未捕获异常）都要结束临时服务与浏览器、删掉临时目录：里面有演示种子写出来的学习数据。
+  // 异步收尾给浏览器一点时间松开文件；exit / 信号处理里只能同步等待。两个版本都可以重复调用。
+  const procs = [];
+  let profileDir = null;
+  const cleanupSync = () => { for (const p of procs) killTree(p); removeDir(profileDir, sleepSync, 3); removeDir(dataDir, sleepSync, 3); };
   const cleanup = async () => {
-    for (const p of [browser, server]) { try { p.kill(); } catch {} }
-    if (process.platform === "win32") for (const p of [browser]) { try { spawnSync("taskkill", ["/pid", String(p.pid), "/T", "/F"], { stdio: "ignore" }); } catch {} }
+    for (const p of procs) killTree(p);
     await sleep(300);
-    for (const d of [dataDir, profileDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
+    for (const d of [dataDir, profileDir]) if (!removeDir(d, sleepSync)) console.error(`临时目录没删掉（文件还被别的程序占着），可以手动删：${d}`);
   };
-  process.on("exit", () => { try { browser.kill(); server.kill(); } catch {} });
+  const onSignal = () => { cleanupSync(); process.exit(130); };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+  process.on("exit", cleanupSync);
   const results = [];
+  let server, browser;
   try {
+    // 演示种子只加不删；落在临时目录与 vault 副本里（mock 模式不会调用模型）
+    spawnSync(process.execPath, ["scripts/seed-demo.mjs"], { cwd: ROOT, env: env(), encoding: "utf8" });
+    const port = await freePort(), base = `http://127.0.0.1:${port}`;
+    procs.push(server = spawn(process.execPath, ["server.mjs", "--mock"], { cwd: ROOT, env: { ...env(), PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] }));
+    const debugPort = await freePort();
+    // 上次没删掉的浏览器 profile（结束时文件还被别的程序占着）在这里补删
+    const swept = sweepStaleProfiles(os.tmpdir(), Date.now(), PROFILE_PREFIX);
+    if (swept) console.log(`顺带清掉了 ${swept} 个以前留下的浏览器临时 profile（系统临时目录里的 ${PROFILE_PREFIX}*）`);
+    profileDir = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX));
+    procs.push(browser = spawn(edge, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profileDir}`, "--window-size=" + win, "about:blank"], { stdio: "ignore" }));
     const until = async (fn, tries = 75) => { for (let i = 0; i < tries; i++) { try { if (await fn()) return true; } catch {} await sleep(200); } return false; };
     if (!(await until(async () => (await fetch(base + "/api/config", { signal: AbortSignal.timeout(1500) })).ok))) throw new Error("mock 服务没有起来");
     let wsUrl = null;
@@ -355,6 +401,9 @@ export async function rehearse({ runs, lang, window: win, shots, scenario = "dem
     }
   } finally {
     await cleanup();
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    process.off("exit", cleanupSync);
   }
   return { at: new Date().toISOString(), tool: "scripts/demo-rehearse.mjs", mode: "mock + 演示种子", window: win, lang, scenario, script: scenario === "lang" ? "语言切换全站一致（17 步）" : "docs/演示脚本.md v2.1", runs: results, allPass: results.every((r) => r.ok) };
 }
@@ -378,7 +427,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`自检${all ? "全过" : "有未过"}：${report.instances.filter((x) => x.ok).length}/${report.instances.length}。报告：${args.out}`);
     process.exitCode = all ? 0 : 2;   // 自检只发过请求：让进程自然退出（刚连过的网络句柄还在收尾，Windows 上立刻 process.exit() 会触发断言）
   } else {
-    if (!fs.existsSync(path.join(ROOT, "data", "config.json"))) { console.error("找不到 data/config.json：彩排要借用它的配置副本（mock 模式不会调用模型）。先启动一次 Dynabook 再试。"); process.exit(1); }
     try {
       const report = await rehearse(args);
       fs.mkdirSync(path.dirname(args.out), { recursive: true });
