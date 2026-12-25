@@ -413,12 +413,15 @@ async function reflect(res, nb) {
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     const out = extractJson(text, lang);
     if (typeof out.profile !== "string" || !Array.isArray(out.changes)) throw new Error(ERR[lang].badProfile);
-    profile.text = out.profile;
+    // learn-13a 第②道护栏：模型回来的档案是空白（只有空格 / 换行）时，不拿它覆盖学习者已有的档案——原文保留，
+    // 改动与历史照常记，响应里带 keptProfile 说明这一次没有采用模型给的档案。（演示回放不调模型，只在原文后追加演示记录，本来就不会写空。）
+    const keptProfile = !out.profile.trim();
+    if (!keptProfile) profile.text = out.profile;
     profile.updatedAt = new Date().toISOString();
     profile.history = [...(profile.history || []), { at: profile.updatedAt, notebook: nb.title, changes: out.changes }].slice(-50);
     writeJson(PROFILE_FILE, profile);
     if (res.destroyed) return;   // 学习者已经离开：档案已经写好，响应无处可送
-    return sendJson(res, 200, { ok: true, changes: out.changes, profile });
+    return sendJson(res, 200, { ok: true, changes: out.changes, profile, ...(keptProfile ? { keptProfile: true } : {}) });
   } catch (e) {
     if (res.destroyed) return;
     // 自己放弃的那一次（超时）回「等得太久」，其余照旧按错误类型翻译；这几句都跟笔记本语言，与本函数里其余文案一致

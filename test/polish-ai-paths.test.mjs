@@ -64,7 +64,8 @@ function inspect(seen) {
 }
 async function respond(res, info, mode) {
   if (res.destroyed) return;
-  const text = mode === "empty" ? "" : SCRIPT[info.kind] || '{"text":"ok"}';
+  // blank-profile 剧本：反思回一个「空白」档案（只有空格和换行），改动说明照常给
+  const text = mode === "empty" ? "" : mode === "blank-profile" && info.kind === "reflect" ? JSON.stringify({ profile: ["  ", " ", ""].join(String.fromCharCode(10)), changes: ["合上《测试笔记本》：这次说得清楚。"] }) : SCRIPT[info.kind] || '{"text":"ok"}';
   const cut = mode === "cut";
   if (!info.stream) {
     res.writeHead(200, { "Content-Type": "application/json" });
@@ -631,8 +632,37 @@ describe("server-07 · 反思与插画：显式超时、出错不重试", () => 
     assert.ok(fs.readFileSync(file).equals(before), "失败时档案不动");
   });
 
+  test("learn-13a 第②道护栏：模型回空白档案时不覆盖已有档案——原文不变，改动与历史照常记，响应带 keptProfile（中英）", async () => {
+    await call(S.base, "/api/profile", { text: "学习者自己写的档案" });
+    const file = path.join(S.dataDir, "profile.json"), own = JSON.parse(fs.readFileSync(file, "utf8")).text;
+    for (const lang of ["zh", "en"]) {
+      const nb = await newNotebook(S.base, { purpose: "空白档案测试", title: "测试笔记本", lang });
+      await put(S.base, `/api/notebooks/${nb.id}`, { log: [{ who: "ai", text: "你好" }, { who: "see", text: "学习者写了问题" }] });
+      const historyBefore = JSON.parse(fs.readFileSync(file, "utf8")).history.length;
+      await fake.set("blank-profile");
+      const r = await call(S.base, `/api/notebooks/${nb.id}/reflect`, {});
+      assert.equal(r.status, 200, r.text.slice(0, 200));
+      assert.equal(r.data.ok, true);
+      assert.equal(r.data.keptProfile, true, `${lang}：如实说明这次没有采用模型给的档案`);
+      assert.equal(r.data.profile.text, own, `${lang}：回给界面的是原文`);
+      assert.deepEqual(r.data.changes, ["合上《测试笔记本》：这次说得清楚。"], "改动照常记");
+      const after = JSON.parse(fs.readFileSync(file, "utf8"));
+      assert.equal(after.text, own, `${lang}：档案文件的 text 逐字节不变`);
+      assert.equal(after.history.length, historyBefore + 1, "历史照常追加");
+      assert.deepEqual(after.history.at(-1).changes, ["合上《测试笔记本》：这次说得清楚。"]);
+    }
+    // 对照：模型给了像样的档案时照常采用，响应里没有 keptProfile
+    await fake.set("ok");
+    const nb = await newNotebook(S.base, { purpose: "正常档案测试", title: "测试笔记本", lang: "zh" });
+    await put(S.base, `/api/notebooks/${nb.id}`, { log: [{ who: "ai", text: "你好" }] });
+    const ok = await call(S.base, `/api/notebooks/${nb.id}/reflect`, {});
+    assert.equal(ok.data.keptProfile, undefined);
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).text, "新档案：对落体好奇，能用自己的话说出「越落越快」。");
+  });
+
   test("反思：不随连接断开取消——学习者离开后档案照常更新", async () => {
     await call(S.base, "/api/profile", { text: "离开前的档案" });
+    const historyBefore = (await getJson(S.base, "/api/profile")).history.length;   // 前面的用例已经记过历史，这里只看「多了一条」
     const nb = await newNotebook(S.base, { purpose: "离开测试", title: "离开测试", lang: "zh" });
     await put(S.base, `/api/notebooks/${nb.id}`, { log: [{ who: "ai", text: "你好" }, { who: "see", text: "学习者写了问题" }] });
     await fake.set("hold");
@@ -647,9 +677,9 @@ describe("server-07 · 反思与插画：显式超时、出错不重试", () => 
     // 通过接口查看档案：服务端写档案是「写 .tmp 再改名覆盖」，别的进程恰好在那一刻读这个文件会让改名失败（Windows 上实测会），
     // 所以这里不从测试进程直接读文件，也不在它可能正在写的时候读
     let after = null;
-    await waitFor(async () => { after = await getJson(S.base, "/api/profile"); return after?.history?.length === 1; });
+    await waitFor(async () => { after = await getJson(S.base, "/api/profile"); return after?.history?.length === historyBefore + 1; });
     assert.equal(after.text, "新档案：对落体好奇，能用自己的话说出「越落越快」。", "连接断了档案仍写入了");
-    assert.equal(after.history[0].notebook, "离开测试");
+    assert.equal(after.history.at(-1).notebook, "离开测试");
   });
 
   test("插画：服务商 500 → 回人话且只打 1 次；模型挂起 → 约 1 秒超时并回人话；正常时照常 done", async () => {
@@ -704,6 +734,21 @@ describe("演示模式：空笔记本的反思与引导课文案", () => {
     assert.equal(r2.data.skipped, undefined);
     assert.ok(r2.data.changes.some((c) => c.includes("演示模式")));
     assert.equal(fs.existsSync(file), true, "有内容时照常写档案");
+  });
+
+  test("learn-13a 第②道护栏（演示回放）：合上笔记本只在原有档案后追加演示记录，不冲掉学习者写的内容", async () => {
+    await call(S.base, "/api/profile", { text: "学习者自己写的档案" });
+    const file = path.join(S.dataDir, "profile.json");
+    const nb = await newNotebook(S.base, { purpose: "演示下的护栏", title: "演示本", lang: "zh" });
+    await put(S.base, `/api/notebooks/${nb.id}`, { log: [{ who: "see", text: "学习者写了问题" }] });
+    const r = await call(S.base, `/api/notebooks/${nb.id}/reflect`, {});
+    assert.equal(r.status, 200, r.text.slice(0, 200));
+    assert.equal(r.data.ok, true);
+    assert.equal(r.data.keptProfile, undefined, "没有「没用模型给的档案」这回事：演示回放本来就不调模型");
+    const text = JSON.parse(fs.readFileSync(file, "utf8")).text;
+    assert.ok(text.startsWith("学习者自己写的档案"), "学习者自己写的内容原样在开头");
+    assert.ok(text.includes("## 演示记录"), "演示记录接在后面");
+    assert.ok(r.data.changes.length >= 2, "改动照常记");
   });
 
   test("T9：引导课本地回放的落款与无效页报错跟笔记本语言", async () => {
