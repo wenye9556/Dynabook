@@ -1,4 +1,4 @@
-import { t } from "./i18n-p0.js";
+import { t, getLang, STR } from "./i18n-p0.js";
 // P0 页面共用的小工具：安全 DOM 构造（只用 textContent）、API、下载、日期、状态标签。
 export function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -57,6 +57,9 @@ export async function api(url, options = {}) {
       console.warn("[api]", url, res.status, data?.error || "");
       const e = new Error(t("err.requestFailed"));
       e.status = res.status;
+      // 服务端给可操作的 4xx 配了码（如 proposal_stale「提案已过期」）：原样带出，由 codeMessage() 按码翻译成当前语言。
+      // 原话不进界面——有些原话是工程味且只有中文（红线 11）；5xx 一律不带码，照旧是通用句
+      e.serverCode = res.status >= 400 && res.status < 500 && typeof data?.code === "string" ? data.code : null;
       throw e;
     }
     return data;
@@ -69,6 +72,15 @@ export function errMsg(e) {
   if (e instanceof Error && e.constructor === Error) return e.message;
   console.warn("[ui] 原始报错：", e);
   return t("err.unexpected");
+}
+
+// 服务端带码的可操作报错（如提案过期、复习已记过）：按「码」查字典，给当前语言的一句话；字典里没有这个码就返回 null，
+// 由调用方照旧走 errMsg()。显示处统一写成 codeMessage(e) || errMsg(e)。
+export function codeMessage(e) {
+  const code = e?.serverCode;
+  if (typeof code !== "string" || !code) return null;
+  const key = `err.code.${code}`;
+  return Object.prototype.hasOwnProperty.call(STR[getLang()], key) ? t(key) : null;
 }
 
 // 取数据失败时的占位框：一句话加一个「重试」。连不上服务时那句话本身已经说明了下一步（先打开 Dynabook），不再套「加载失败：」
@@ -205,4 +217,54 @@ export function closeDialog(dialog) {
 
 export function scorePercent(v) {
   return Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 100);
+}
+
+// ---------- 今日复习：来源、任务类型、理由 ----------
+// 服务端的复习队列里带着拼好的中文理由和内部任务类型（lib/mastery.mjs，冻结件，不改它）。界面不显示它们，
+// 而是用条目里的结构化字段（来源、任务类型、知识点、节点状态）按当前语言在这里重新拼。
+const REVIEW_TASK_KEYS = { explain: "review.task.explain", compare: "review.task.compare", experiment: "review.task.experiment", quiz: "review.task.quiz" };
+const REVIEW_REASON_KEYS = { insufficient: "review.reason.insufficient", emerging: "review.reason.emerging", secure: "review.reason.secure", transfer: "review.reason.transfer" };
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const textOf = (key, ...args) => (key && has(STR[getLang()], key) ? t(key, ...args) : "");
+
+// 任务的来源：AI 同桌生成的任务 createdBy.role 是 "system"；老师（及家长）布置的、没写来源的旧学习包，都说「老师布置」
+export function assignmentSource(a) {
+  return a?.createdBy?.role === "system" ? "deskmate" : "teacher";
+}
+
+// 学习者能懂的任务类型名；不认识的类型退回「复习」
+export function reviewTaskText(taskType) {
+  return textOf(has(REVIEW_TASK_KEYS, taskType) ? REVIEW_TASK_KEYS[taskType] : null) || t("review.taskFallback");
+}
+
+// 一条复习条目在界面上的说法：{ source: "teacher" | "deskmate" | "system", task, reason }
+export function reviewItemView(item, graph = {}) {
+  const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+  const nodeOf = (id) => nodes.find((n) => n?.id === id) || null;
+  const a = item?.kind === "assignment" ? item.assignment : null;
+  if (a) {
+    const names = (Array.isArray(a.conceptIds) ? a.conceptIds : []).map(nodeOf).filter(Boolean).map((n) => n.title);
+    return {
+      source: assignmentSource(a), task: reviewTaskText(a.taskType),
+      reason: names.length ? t("review.forNode", names.join(t("list.comma"))) : "",
+    };
+  }
+  // 系统建议：与 buildReviewQueue 的几种情况一一对应（误解待修复；到期的证据不足 / 初步理解 / 基本掌握 / 可迁移）
+  const node = nodeOf(item?.nodeId);
+  const st = (graph.states || {})[item?.nodeId] || {};
+  const key = node?.type === "misconception"
+    ? (st.resolutionCount > 0 ? "review.reason.misPartly" : "review.reason.misNew")
+    : (has(REVIEW_REASON_KEYS, st.state) ? REVIEW_REASON_KEYS[st.state] : null);
+  return { source: "system", task: "", reason: textOf(key, st.resolutionCount) };
+}
+
+// 今日复习的小标题：服务端的 counts 把老师与 AI 同桌的任务合在一起，这里按来源拆开；清单被截断、看不全时只报总数，不猜
+export function reviewSubLine(queue) {
+  const counts = queue?.counts || {};
+  const assigned = (Array.isArray(queue?.items) ? queue.items : []).filter((i) => i?.kind === "assignment" && i.assignment);
+  if (!counts.assignments) return t("map.reviewSubDefault");
+  const sys = counts.recommendations || 0;
+  if (assigned.length !== counts.assignments) return t("map.reviewSubTasks", counts.assignments, sys);
+  const desk = assigned.filter((i) => assignmentSource(i.assignment) === "deskmate").length;
+  return t("map.reviewSubSplit", assigned.length - desk, desk, sys);
 }

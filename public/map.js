@@ -1,8 +1,9 @@
 import { renderGraph, bindGraphZoom } from "./graph-view.js";
 import {
-  h, api, fmtDate, downloadJson, readFileJson, toast, errMsg, loadFailedBox,
+  h, api, fmtDate, downloadJson, readFileJson, toast, errMsg, codeMessage, loadFailedBox,
   STATE_LABELS, SOURCE_LABELS, OUTCOME_LABELS, SUBJECT_LABELS, TYPE_LABELS, TASK_LABELS,
   stateChip, sourceText, outcomeText, initEink, openDialog, closeDialog, scorePercent,
+  reviewItemView, reviewSubLine,
 } from "./p0-ui.js";
 import { validateAssignmentPack, PACKAGE_MAX_BYTES } from "./p0-validate.js";
 import { t, getLang, resolveLangFromConfig, applyI18n, switchLang } from "./i18n-p0.js";
@@ -10,6 +11,12 @@ import { renderTimeline } from "./timeline-view.js";
 
 const $ = (id) => document.getElementById(id);
 const eink = initEink();
+
+// 给学习者看的一句话：服务端带码的可操作报错（如提案过期、复习已记过）先按码翻译成当前语言，其余照旧走 errMsg
+function errText(e) { return codeMessage(e) || errMsg(e); }
+
+// 只播报一句结论的小状态区（读屏用）：图谱 / 轨迹 / 诊断这些大区域不再整块播报，有了结果才在这里说一句
+function announce(text) { $("pageStatus").textContent = text; }
 
 let graph = null;
 let activeId = null;
@@ -40,10 +47,10 @@ function setLoading(text) {
   graphCanvas.replaceChildren(h("p", { class: "gv-empty" }, text));
 }
 
-function renderAll() {
+function renderAll({ keepZoom = false } = {}) {
   if (!graph) return;
   renderStats();
-  renderGraphCanvas();
+  renderGraphCanvas({ keepZoom });
   renderNodeList();
   renderReview();
   renderRecent();
@@ -66,10 +73,12 @@ function renderStats() {
   )));
 }
 
-function renderGraphCanvas() {
+// keepZoom：选中 / 关闭抽屉、取数后的原地刷新——图的内容没变，保留使用者调好的缩放与平移（平板和手机上要放大才看得清）；
+// 换筛选条件（图变了）才复位
+function renderGraphCanvas({ keepZoom = false } = {}) {
   if (!graph) return;
   renderGraph(graphCanvas, graph, { activeId, subject, stateFilter, onSelect: handleSelect });
-  zoom.reset();
+  if (keepZoom) zoom.apply(); else zoom.reset();
 }
 
 function matchesState(node) {
@@ -105,14 +114,14 @@ function renderNodeList() {
     const list = graph.nodes
       .filter((n) => n.subject === s && (n.type === "concept" || n.type === "misconception") && matchesState(n))
       .sort((a, b) => (a.type === b.type ? 0 : a.type === "concept" ? -1 : 1));
-    addSection(SUBJECT_LABELS[s] || s, list.map((n) => h("button", { class: "node-chip", type: "button", onclick: () => handleSelect(n.id) },
+    addSection(SUBJECT_LABELS[s] || s, list.map((n) => h("button", { class: "node-chip", type: "button", dataset: { nodeId: n.id }, onclick: () => handleSelect(n.id) },
       h("span", { class: "node-chip-title" }, n.title),
       stateChip(stOf(n.id)),
     )), `subject-${s}`);
   }
   if (subject === "all" || subject === "cross") {
     const methods = graph.nodes.filter((n) => n.type === "method");
-    addSection(t("map.methodTag"), methods.map((n) => h("button", { class: "node-chip", type: "button", onclick: () => handleSelect(n.id) },
+    addSection(t("map.methodTag"), methods.map((n) => h("button", { class: "node-chip", type: "button", dataset: { nodeId: n.id }, onclick: () => handleSelect(n.id) },
       h("span", { class: "node-chip-title" }, n.title),
       h("span", { class: "chip plain" }, t("map.methodTag")),
     )), "methods");
@@ -123,7 +132,7 @@ function renderNodeList() {
       if (subject === "all") return true;
       return n.subject === subject || (n.links || []).some((id) => graph.nodes.find((x) => x.id === id)?.subject === subject);
     });
-    addSection(t("legend.note"), notes.map((n) => h("button", { class: "node-chip", type: "button", onclick: () => handleSelect("note:" + n.id) },
+    addSection(t("legend.note"), notes.map((n) => h("button", { class: "node-chip", type: "button", dataset: { nodeId: "note:" + n.id }, onclick: () => handleSelect("note:" + n.id) },
       h("span", { class: "node-chip-title" }, n.title),
       h("span", { class: "chip plain" }, t("map.noteTag")),
     )), "notes");
@@ -135,24 +144,27 @@ function renderReview() {
   if (!graph) return;
   const q = graph.reviewQueue;
   $("reviewCount").textContent = String(q.counts.total);
-  $("reviewSub").textContent = q.counts.assignments
-    ? t("map.reviewSubCount", q.counts.assignments, q.counts.recommendations)
-    : t("map.reviewSubDefault");
+  // 小标题与每条的说法都在界面上按当前语言拼（reviewSubLine / reviewItemView），不显示服务端拼好的中文理由与内部任务类型
+  $("reviewSub").textContent = reviewSubLine(q);
   if (!q.items.length) {
     $("reviewQueue").replaceChildren(h("div", { class: "empty" }, t("map.reviewEmpty")));
     return;
   }
   $("reviewQueue").replaceChildren(...q.items.map((item) => {
     const a = item.kind === "assignment" ? item.assignment : null;
+    const view = reviewItemView(item, graph);
+    const teacherTask = Boolean(a) && view.source === "teacher";
     return h("div", { class: `review-item ${a ? "assignment" : ""}` },
       h("div", { class: "review-top" },
-        h("span", { class: "review-kicker" }, a ? `${t("review.teacherAssigned")} · ${TASK_LABELS[a.taskType] || t("review.taskFallback")}` : t("review.systemSuggest")),
+        // 任务的来源：老师布置的（含没写来源的旧学习包）说「老师布置」，AI 同桌生成的说「AI 同桌建议」
+        h("span", { class: "review-kicker" }, a ? `${t(teacherTask ? "review.teacherAssigned" : "review.deskmateAssigned")} · ${view.task}` : t("review.systemSuggest")),
         a?.dueAt ? h("span", { class: "review-due" }, t("review.due", fmtDate(a.dueAt))) : null,
       ),
       h("div", { class: "review-title" }, item.title),
-      h("div", { class: "review-reason" }, item.reason),
+      view.reason ? h("div", { class: "review-reason" }, view.reason) : null,
       h("div", { class: "review-actions" },
-        h("span", { class: "review-due" }, a ? t("review.backToTeacher") : t("review.aboutMins")),
+        // 「完成后回传学习包给老师」只对老师布置的任务说；AI 同桌建议的不用回传
+        h("span", { class: "review-due" }, teacherTask ? t("review.backToTeacher") : t("review.aboutMins")),
         h("button", { class: "btn small primary", type: "button", onclick: () => startReview(item) }, t("review.start")),
       ),
     );
@@ -179,20 +191,54 @@ function renderRecent() {
   )));
 }
 
+// 抽屉的焦点管理：打开时把焦点移进抽屉、背后的内容设为不可达（它自称 aria-modal，键盘也该进不去背后）；
+// 关闭时把焦点还回触发它的元素——图与卡片流刚被重画，触发元素多半已经不在了，就按节点重新找。
+let drawerOpener = null;
+
+// 抽屉背后一律 inert；对话框、提示条、状态区不在其列（抽屉里还能打开对话框）
+function setBackgroundInert(on) {
+  for (const el of document.body.children) {
+    if (el === drawer || el.id === "toast" || el.id === "pageStatus" || /^(SCRIPT|STYLE|DIALOG|LINK)$/.test(el.tagName)) continue;
+    if (on) el.setAttribute("inert", ""); else el.removeAttribute("inert");
+  }
+}
+
 function openDrawer() {
+  if (!drawerOpen()) drawerOpener = document.activeElement;
   overlay.classList.remove("hidden");
   drawer.classList.remove("hidden");
   document.body.style.overflow = "hidden";
+  setBackgroundInert(true);
+  // 焦点落在抽屉本身：内容还在取、之后还会整块重画，落在里面哪个控件上都会被冲掉；抽屉的名称取自里面的标题
+  drawer.focus({ preventScroll: true });
 }
 
 function closeDrawer() {
+  const returnTo = activeId;
   overlay.classList.add("hidden");
   drawer.classList.add("hidden");
   document.body.style.overflow = "";
+  setBackgroundInert(false);
   activeId = null;
   currentDetail = null;
-  renderGraphCanvas();
+  renderGraphCanvas({ keepZoom: true });
   renderNodeList();
+  restoreFocus(returnTo);
+}
+
+// 触发它的元素还在就回到它；不在了就在图上或卡片流里按节点找，取看得见的那个（手机上图是藏着的、桌面下卡片流是藏着的）
+function restoreFocus(nodeId) {
+  const visible = (el) => Boolean(el) && el.isConnected && el.getClientRects().length > 0;
+  if (visible(drawerOpener) && drawerOpener !== document.body) { drawerOpener.focus({ preventScroll: true }); return; }
+  if (!nodeId) return;
+  const sel = `[data-node-id="${CSS.escape(nodeId)}"]`;
+  const target = [graphCanvas, nodeList].map((root) => root.querySelector(sel)).find(visible);
+  if (target) target.focus({ preventScroll: true });
+}
+
+// 抽屉内容整块重画后，原先落在里面某个控件上的焦点会被冲掉（掉到页面背后）：这时把焦点放回抽屉本身
+function refocusDrawer() {
+  if (drawerOpen() && !drawer.contains(document.activeElement)) drawer.focus({ preventScroll: true });
 }
 
 function drawerHead(eyebrow, title, summary, meta = []) {
@@ -327,6 +373,7 @@ function renderOfficialDrawer(detail) {
       h("button", { class: "btn", type: "button", onclick: () => openNoteDialog({ linkId: n.id }) }, t("node.noteAndLink")),
     ),
   );
+  refocusDrawer();
 }
 
 async function refreshDetail() {
@@ -338,13 +385,13 @@ async function refreshDetail() {
     currentDetail = detail;
     renderOfficialDrawer(detail);
   } catch (e) {
-    toast(errMsg(e), "error");
+    toast(errText(e), "error");
   }
 }
 
 async function handleSelect(id) {
   activeId = id;
-  renderGraphCanvas();
+  renderGraphCanvas({ keepZoom: true });
   renderNodeList();
   openDrawer();
   if (id.startsWith("note:")) {
@@ -358,7 +405,7 @@ async function handleSelect(id) {
     currentDetail = detail;
     renderOfficialDrawer(detail);
   } catch (e) {
-    drawerContent.replaceChildren(h("div", { class: "drawer-loading" }, errMsg(e)));
+    drawerContent.replaceChildren(h("div", { class: "drawer-loading" }, errText(e)));
   }
 }
 
@@ -369,7 +416,7 @@ async function confirmEvidence(evidenceId, decision, btn) {
     toast(decision === "confirm" ? t("evidence.confirmToast") : t("evidence.rejectToast"), "ok");
     await loadGraph({ silent: true });
   } catch (e) {
-    toast(errMsg(e), "error");
+    toast(errText(e), "error");
     if (btn) btn.disabled = false;
   }
 }
@@ -403,6 +450,7 @@ function renderNoteDrawer(noteId) {
       h("button", { class: "btn danger", type: "button", onclick: () => deleteNote(n) }, t("note.delete")),
     ),
   );
+  refocusDrawer();
 }
 
 async function proposeNote(note, btn) {
@@ -411,7 +459,7 @@ async function proposeNote(note, btn) {
     await api(`/api/personal-notes/${encodeURIComponent(note.id)}/propose`, { method: "POST", body: { rationale: "学生根据个人笔记提议收录到官方知识库。" } });
     toast(t("note.proposedToast"), "ok", 4200);
   } catch (e) {
-    toast(errMsg(e), "error", 4200);
+    toast(errText(e), "error", 4200);
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -424,7 +472,7 @@ async function deleteNote(note) {
     toast(t("note.deleted"), "ok");
     closeDrawer();
     await loadGraph({ silent: true });
-  } catch (e) { toast(errMsg(e), "error"); }
+  } catch (e) { toast(errText(e), "error"); }
 }
 
 function openNoteDialog({ note = null, linkId = null } = {}) {
@@ -472,7 +520,7 @@ async function submitNote(ev) {
     await loadGraph({ silent: true });
     if (activeId) handleSelect(activeId);
   } catch (e) {
-    toast(errMsg(e), "error", 4200);
+    toast(errText(e), "error", 4200);
   }
 }
 
@@ -508,13 +556,16 @@ function openReviewForNode(node) {
 }
 
 function startReview(item) {
+  // 抬头、理由都按当前语言在界面上拼：任务的来源看 createdBy（AI 同桌生成的说「AI 同桌建议」，不说「老师布置」）
+  const view = reviewItemView(item, graph);
   if (item.kind === "assignment") {
     const a = item.assignment;
     const node = graph.nodes.find((n) => n.id === item.nodeId);
+    const desk = view.source === "deskmate";
     openReview({
-      nodeId: item.nodeId, assignmentId: a.id, title: a.title,
-      kind: t("review.teacherKind", TASK_LABELS[a.taskType] || t("review.taskFallback")),
-      reason: t("review.teacherReason", a.createdBy?.name || t("review.teacherName"), a.dueAt ? fmtDate(a.dueAt) : ""),
+      nodeId: item.nodeId, assignmentId: a.id, title: a.title, source: view.source,
+      kind: desk ? t("review.deskmateKind", view.task) : t("review.teacherKind", view.task),
+      reason: desk ? t("review.deskmateReason") : t("review.teacherReason", a.createdBy?.name || t("review.teacherName"), a.dueAt ? fmtDate(a.dueAt) : ""),
       prompt: a.prompt, successCriteria: a.successCriteria || "",
       nodeTitle: node?.title || item.title,
     });
@@ -522,7 +573,7 @@ function startReview(item) {
     const node = graph.nodes.find((n) => n.id === item.nodeId);
     if (!node) { toast(t("review.nodeMissing"), "error"); return; }
     openReview({
-      nodeId: node.id, assignmentId: null, title: node.title, kind: t("review.systemKind"), reason: item.reason,
+      nodeId: node.id, assignmentId: null, title: node.title, kind: t("review.systemKind"), reason: view.reason,
       prompt: defaultPrompt(node), successCriteria: "",
     });
   }
@@ -555,13 +606,15 @@ async function submitReview(ev) {
       body: { nodeId: reviewCtx.nodeId, assignmentId: reviewCtx.assignmentId || null, prompt: reviewCtx.prompt || "", response, selfRating: rating },
     });
     const outcome = outcomeText(res.evidence) || t("review.recordedFallback");
-    toast(t("review.recorded", outcome, Boolean(reviewCtx.assignmentId)), "ok", 4200);
+    // AI 同桌建议的任务完成了不用说「重新导出学习包发给老师」
+    const deskTask = Boolean(reviewCtx.assignmentId) && reviewCtx.source === "deskmate";
+    toast(deskTask ? t("review.recordedDeskmate", outcome) : t("review.recorded", outcome, Boolean(reviewCtx.assignmentId)), "ok", 4200);
     closeDialog(reviewDialog);
     reviewCtx = null;
     await loadGraph({ silent: true });
     revealRecentEvidence();
   } catch (e) {
-    toast(errMsg(e), "error", 4200);
+    toast(errText(e), "error", 4200);
     btn.disabled = false;
   }
 }
@@ -602,6 +655,8 @@ async function requestDiagnose() {
       });
     } catch (e) {
       if (e?.name === "AbortError") throw e;   // 收起卡片时自己取消的
+      // 等满 75 秒自己掐断的也原样抛出：这是「想得太久」，不是连不上服务——外层按超时给「再试一次」，而不是让人去启动 Dynabook
+      if (e?.name === "TimeoutError") throw e;
       // 连不上服务（多半是没启动）：与地图其余部分同一句话，浏览器原始报错只进 console
       console.warn("[diagnose] 连不上服务：", e?.message || e);
       throw Object.assign(new Error(t("err.offline")), { reason: "network" });
@@ -683,9 +738,22 @@ function renderDiag() {
   const title = t("diag.title", DIAG_DAYS);
   if (diag.status === "loading") panel.replaceChildren(diagHead(t("diag.loading", DIAG_DAYS)), diagLoadingBody());
   // 没 Key 时重试没有意义（先去设置或看演示），所以只有超时 / 没能完成才给「再试一次」
-  else if (diag.status === "error") panel.replaceChildren(diagHead(title), diagStateBody(t(DIAG_ERR_KEY[diag.error?.reason] || DIAG_ERR_KEY.failed), diag.error?.reason !== "noKey"));
-  else if (diag.result?.empty) panel.replaceChildren(diagHead(title), diagStateBody(t("diag.empty", DIAG_DAYS), false));
-  else panel.replaceChildren(diagHead(title, diag.result.demo), diagResultBody(diag.result, diag.elapsedMs));
+  else if (diag.status === "error") {
+    const text = t(DIAG_ERR_KEY[diag.error?.reason] || DIAG_ERR_KEY.failed);
+    announce(text);
+    panel.replaceChildren(diagHead(title), diagStateBody(text, diag.error?.reason !== "noKey"));
+  } else if (diag.result?.empty) {
+    // 窗口内没有记录、但误解还在（结果里带 unresolvedMisconceptions）：说清先去「今日复习」处理它，而不是只说「还没有记录」
+    const mis = diag.result.unresolvedMisconceptions || [];
+    const text = mis.length
+      ? t("diag.emptyWithMis", DIAG_DAYS, String(mis[0].title || "").replace(/^误解：/, ""), mis.length - 1)
+      : t("diag.empty", DIAG_DAYS);
+    announce(text);
+    panel.replaceChildren(diagHead(title), diagStateBody(text, false));
+  } else {
+    announce(t("diag.doneAnnounce"));
+    panel.replaceChildren(diagHead(title, diag.result.demo), diagResultBody(diag.result, diag.elapsedMs));
+  }
 }
 
 function diagLoadingBody() {
@@ -852,7 +920,7 @@ async function exportReport() {
     downloadJson(`dynabook-learning-report-${new Date().toISOString().slice(0, 10)}.json`, pkg);
     toast(t("map.exportedToast"), "ok", 4200);
   } catch (e) {
-    toast(errMsg(e), "error");
+    toast(errText(e), "error");
   } finally {
     btn.disabled = false;
   }
@@ -868,7 +936,7 @@ async function importAssignmentFile(file) {
     toast(t("map.imported", res.imported, res.skipped || 0), "ok");
     await loadGraph({ silent: true });
   } catch (e) {
-    toast(errMsg(e), "error", 4600);
+    toast(errText(e), "error", 4600);
   }
 }
 
@@ -882,16 +950,23 @@ async function loadGraph({ silent = false } = {}) {
       if (!officialExists && !noteExists) activeId = null;
     }
     timelineStale = true;
-    renderAll();
+    // 原地刷新：筛选没变、图的内容也没变，使用者调好的缩放与平移保留
+    renderAll({ keepZoom: true });
     if (drawerOpen() && activeId) {
       if (activeId.startsWith("note:")) renderNoteDrawer(activeId.slice(5));
       else await refreshDetail();
     }
     if (view === "timeline") ensureTimeline(false);
+    return { ok: true };
   } catch (e) {
-    graphCanvas.replaceChildren(loadFailedBox("map.loadFailed", e, () => loadGraph()));
-    // 连不上服务时占位框里已经写清下一步（先打开 Dynabook）并带「重试」，不再同时弹提示条
-    if (!e?.offline) toast(errMsg(e), "error");
+    if (graph) toast(t("map.refreshFailed", errText(e)), "error", 4600);
+    else {
+      graphCanvas.replaceChildren(loadFailedBox("map.loadFailed", e, () => loadGraph()));
+      // 连不上服务时占位框里已经写清下一步（先打开 Dynabook）并带「重试」，不再同时弹提示条
+      if (!e?.offline) toast(errText(e), "error");
+    }
+    // 已经有上一次的数据：留在画面上不清（清单、统计都还是上一次的内容），只说一句「没能刷新」；调用方据此不再提示「已刷新」
+    return { ok: false, error: e };
   }
 }
 
@@ -915,6 +990,13 @@ function renderTimelineView() {
     onSelect: (id) => handleSelect(id),
     onRefresh: () => ensureTimeline(true),
   });
+  // 趋势的快照没取到：趋势区里那句「先完成一次引导课或复习」说的是「还没有记录」，不对——换成「暂时读不到」加「重试」；事件时间线照常
+  if (timelineData.historyUnavailable) {
+    timelineSection.querySelector(".tl-trend > .empty")?.replaceWith(h("div", { class: "empty load-failed" },
+      h("div", {}, t("tl.historyUnavailable")),
+      h("button", { class: "btn ghost small", type: "button", onclick: () => ensureTimeline(true) }, t("common.retry")),
+    ));
+  }
 }
 
 async function ensureTimeline(force) {
@@ -923,18 +1005,22 @@ async function ensureTimeline(force) {
   try {
     const [rep, hist] = await Promise.all([
       api("/api/export/report"),
-      api("/api/mastery/history").catch(() => ({ history: [] })),
+      // 快照取不到不拖累整页，但要记下来：不能让它看起来像「还没有记录」
+      api("/api/mastery/history").then((x) => ({ data: x, failed: false }), () => ({ data: null, failed: true })),
     ]);
     timelineData = {
       evidence: rep.evidence || [],
       nodes: rep.graph?.nodes || graph?.nodes || [],
-      history: hist.history || [],
+      history: hist.data?.history || [],
+      historyUnavailable: hist.failed,
     };
     timelineLoaded = true;
     timelineStale = false;
     renderTimelineView();
+    announce(timelineData.historyUnavailable ? t("tl.historyUnavailable") : t("tl.loadedAnnounce"));
   } catch (e) {
     timelineSection.replaceChildren(loadFailedBox("tl.loadFailed", e, () => ensureTimeline(true)));
+    announce(t("tl.loadFailed", errText(e)));
   }
 }
 
@@ -966,7 +1052,11 @@ document.querySelectorAll("#viewSwitch button").forEach((btn) => {
   btn.addEventListener("click", () => setView(btn.dataset.view));
 });
 $("stateFilter").addEventListener("change", (e) => { stateFilter = e.target.value; renderAll(); });
-$("btnSync").addEventListener("click", async () => { await loadGraph({ silent: true }); toast(t("map.refreshed"), "ok", 1600); });
+// 刷新失败时 loadGraph 已经说了「没能刷新，还是上一次的内容」，这里只在成功时提示
+$("btnSync").addEventListener("click", async () => {
+  const res = await loadGraph({ silent: true });
+  if (res.ok) toast(t("map.refreshed"), "ok", 1600);
+});
 $("btnExport").addEventListener("click", exportReport);
 $("btnImportAssignment").addEventListener("click", () => $("fileAssignment").click());
 $("fileAssignment").addEventListener("change", async (e) => {
@@ -985,6 +1075,12 @@ $("reviewClose").addEventListener("click", () => closeDialog(reviewDialog));
 overlay.addEventListener("click", closeDrawer);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && drawerOpen() && !document.querySelector("dialog[open]")) closeDrawer();
+});
+// 抽屉开着时焦点不该跑到它背后（不支持 inert 的浏览器、或壳后来才装上的元素）：一跑出去就拉回抽屉；打开着的对话框不算
+document.addEventListener("focusin", (e) => {
+  if (!drawerOpen() || drawer.contains(e.target)) return;
+  if (e.target?.closest?.("dialog[open]")) return;
+  drawer.focus({ preventScroll: true });
 });
 $("btnLang").addEventListener("click", () => switchLang());
 $("btnZoomIn").addEventListener("click", () => zoom.zoomIn());

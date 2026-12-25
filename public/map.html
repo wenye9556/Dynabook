@@ -44,8 +44,9 @@
     </svg>
   </section>
 
-  <!-- 学情诊断卡：点「帮我看看这周卡在哪」后出现，内容全部由 map.js 渲染；平时隐藏，不占布局 -->
-  <section id="diagPanel" class="panel diag-panel hidden" aria-live="polite" aria-labelledby="diagTitle" tabindex="-1"></section>
+  <!-- 学情诊断卡：点「帮我看看这周卡在哪」后出现，内容全部由 map.js 渲染；平时隐藏，不占布局。
+       整块不是播报区（重画一次读屏就要读一大段）；有了结论由 map.js 在下面那句状态区里说一句 -->
+  <section id="diagPanel" class="panel diag-panel hidden" aria-labelledby="diagTitle" tabindex="-1"></section>
 
   <div class="segmented view-tabs" id="viewSwitch" role="group" aria-label="视图切换" data-i18n-aria="map.viewAria">
     <button type="button" data-view="map" class="active" aria-pressed="true" data-i18n="map.viewMap">知识地图</button>
@@ -88,7 +89,7 @@
         </div>
       </div>
       <div class="graph-wrap">
-        <div id="graphCanvas" class="graph-canvas" aria-live="polite">
+        <div id="graphCanvas" class="graph-canvas">
           <p class="gv-empty">正在整理你的学习地图…</p>
         </div>
         <div id="nodeList" class="node-list" aria-label="知识节点卡片流" data-i18n-aria="map.nodeListAria"></div>
@@ -109,7 +110,7 @@
       </div>
     </div>
 
-    <aside class="side-column" aria-label="复习与最近证据">
+    <aside class="side-column" aria-label="复习与最近证据" data-i18n-aria="map.sideColumn">
       <section class="panel review-panel">
         <div class="panel-head compact">
           <div>
@@ -130,15 +131,16 @@
     </aside>
   </section>
 
-  <section id="timelineSection" class="panel timeline-panel hidden" aria-live="polite"></section>
+  <section id="timelineSection" class="panel timeline-panel hidden"></section>
 </main>
 
 <div id="overlay" class="overlay hidden"></div>
-<aside id="nodeDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+<!-- 抽屉：tabindex="-1" 让它自己能接住焦点（打开时焦点移进来，内容重画也不会掉到背后）；名称取自里面的标题，标题还没出来时用 aria-label -->
+<aside id="nodeDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-label="知识点详情" data-i18n-aria="map.drawerLabel" tabindex="-1">
   <div id="drawerContent" class="drawer-inner"></div>
 </aside>
 
-<dialog id="reviewDialog" class="p0-dialog">
+<dialog id="reviewDialog" class="p0-dialog" aria-labelledby="reviewTitle">
   <form id="reviewForm" method="dialog" novalidate>
     <div class="dialog-head">
       <div>
@@ -171,7 +173,7 @@
   </form>
 </dialog>
 
-<dialog id="noteDialog" class="p0-dialog">
+<dialog id="noteDialog" class="p0-dialog" aria-labelledby="noteDialogTitle">
   <form id="noteForm" method="dialog" novalidate>
     <div class="dialog-head">
       <div>
@@ -202,6 +204,8 @@
   </form>
 </dialog>
 
+<!-- 给读屏的一句话状态区（视觉上看不见）：诊断、学习轨迹有了结论时 map.js 在这里说一句，取代整块播报 -->
+<p id="pageStatus" class="sr-only" role="status" aria-live="polite"></p>
 <div id="toast" class="p0-toast hidden" role="status" aria-live="polite"></div>
 <script type="module" src="map.js"></script>
 <!-- 应用壳：按 <body data-page="map"> 装左侧 / 底部导航，高亮「地图」 -->
