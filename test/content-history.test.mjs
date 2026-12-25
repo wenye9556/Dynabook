@@ -311,6 +311,10 @@ test("插图与来源标注如实：S01 不把元老院说成行刺者，S09 不
   const src = fs.readFileSync(new URL("../scripts/art-src/s09.mjs", import.meta.url), "utf8");
   assert.ok(src.includes('pen.label("OUTCOME"') && src.includes('pen.label("led to"'));
   const guide = fs.readFileSync(new URL("../public/guide.js", import.meta.url), "utf8");
-  assert.match(guide, /教学示意（台词为拟写）/, "图下标注说明是教学示意、台词为拟写");
-  assert.match(guide, /教学分镜 /, "追问回答下的「来源」如实标为教学分镜，不冒充史料");
+  // DECISIONS（tmp/polish/DECISIONS.md 第 4 节「历史课来源行的两处制作术语」）：这两条原断言锁的是「教学示意（台词为拟写）」与「教学分镜 」。
+  // 「台词」「拟写」「分镜」是制作过程的叫法，不给学习者看；诚实标注原样保留——图是教学示意图、图里的话是想象着写的、不当史料。
+  assert.match(guide, /教学示意图（话是想象着写的）/, "图下标注说明是教学示意图、话是想象着写的");
+  // DECISIONS（同上）：原断言是 /教学分镜 /
+  assert.match(guide, /教学示意图 /, "追问回答下的「来源」如实标为教学示意图，不冒充史料");
+  assert.doesNotMatch(guide, /台词|拟写|分镜/, "面向学习者的来源行里不再有制作术语");
 });

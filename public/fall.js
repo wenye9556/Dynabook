@@ -206,7 +206,7 @@ $("ask").onsubmit=async e=>{
  const button=e.target.querySelector("button");button.disabled=true;$("reply").removeAttribute("data-turn");
  $("reply").textContent=t("正在看你的轨迹…","Looking at your flight…");
  try{
-  const r=await fetch("/api/ai/guide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:nb.id,step:0,question,observation})});
+  const r=await fetch("/api/ai/guide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:nb.id,step:0,question,observation,uiLang:nb.lang==="en"?"en":"zh"})});
   const data=await r.json();if(!r.ok)throw Error();
   if(s!==current||shot!==s.shots.at(-1))return;
   $("reply").setAttribute("data-turn","");s.reply=question+"\n"+data.text;$("reply").textContent=s.reply;$("askBox").value="";save()

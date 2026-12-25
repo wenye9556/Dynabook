@@ -58,8 +58,9 @@ const STR = {
     q4: "历史课的图是史料吗？", a4: "不是。那是为教学画的手绘示意图（图里的台词是拟写的），用来帮你理解；课里出现的年份和事件都核对过史书，节点里附了来源。",
     q5: "数据存在哪里？换电脑怎么办？", a5: "笔记本、学习记录和「关于我」里的档案都保存在这台电脑上，不会同步到任何云端。换电脑前到「设置」里“备份数据”，在新电脑上“恢复数据”即可；备份文件里不含 Key。",
     q6: "在别的设备上打不开？", a6: "默认只接受本机访问。要在平板或手机上用，请在电脑上用局域网模式启动（「npm run lan」），设备连同一个 Wi-Fi 并输入窗口里的 6 位口令；打不开时检查防火墙是否放行。",
-    // 页脚第一行（foot1）被 test/ui-polish.test.mjs 锁着，改不了：紧跟一行发送说明，不让「所有数据都留在这台电脑上」被读成「从不发送」
-    foot1: "Dynabook · 所有数据都留在这台电脑上",
+    // 页脚第一行如实说「存在哪」：原先写「所有数据都留在这台电脑上」，与事实不符——请 AI 同桌帮忙时会把这一页的截图、档案等发给服务商
+    // （见上面「我写的东西会被发到网上吗？」）。按 DECISIONS（tmp/polish/DECISIONS.md 第 4 节）改实，并紧跟一行发送说明，不让它被读成「从不发送」
+    foot1: "Dynabook · 笔记本和学习记录都存在这台电脑上",
     foot2: "请 AI 同桌帮忙时，这一页的截图、「关于我」里的档案和最近几轮交流会发给你选定的模型服务商。",
     playHint: "点击播放",
   },
@@ -99,7 +100,7 @@ const STR = {
     q4: "Are the history pictures primary sources?", a4: "No. They are hand-drawn teaching illustrations (the speech in them is imagined) to help you understand; the years and events in the lessons were checked against the sources, which are listed in each topic.",
     q5: "Where is my data? Moving computers?", a5: "Notebooks, learning records and your “About me” profile are stored on this computer and never sync to a cloud. Use Backup in Settings before you move and Restore on the new machine; backup files never contain your key.",
     q6: "Cannot open it from another device?", a6: "By default only this computer can open it. For a tablet or phone, start the computer in LAN mode (“npm run lan”), join the same Wi-Fi and enter the 6-digit passcode shown in its window; if it still fails, check the firewall.",
-    foot1: "Dynabook · all data stays on this computer",
+    foot1: "Dynabook · notebooks and learning records are stored on this computer",
     foot2: "When you ask the AI deskmate for help, a picture of this page, your “About me” profile and the last few turns are sent to the model provider you have chosen.",
     playHint: "Click to play",
   },

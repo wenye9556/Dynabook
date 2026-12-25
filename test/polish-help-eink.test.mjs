@@ -87,7 +87,8 @@ test("隐私说明（lang-12 / walk-20）：说清发了什么、发给谁、什
   has(zh, "a5", /档案/); has(zh, "a5", /不会同步/);
   assert.doesNotMatch(STR.zh.a5, /全部保存/, "「全部」把发给服务商的内容也包进去了");
   assert.doesNotMatch(STR.en.a5, /\bEverything stays\b/i);
-  // 页脚第一行被 test/ui-polish.test.mjs 锁着，改不了：紧跟着补一句发送说明
+  // 页脚第一行已按 DECISIONS（tmp/polish/DECISIONS.md 第 4 节）改为如实的「笔记本和学习记录都存在这台电脑上」（见 test/polish-guide-lang.test.mjs）；
+  // 这里继续锁住紧跟其后的发送说明，不让页脚被读成「从不发送」
   has(zh, "foot2", /发给/); has(zh, "foot2", /档案/);
   has(en, "foot2", /are sent to the model provider/i);
   assert.match(HELP_HTML, /data-i18n="foot2"/, "页脚第二行要真的渲染出来");

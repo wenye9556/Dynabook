@@ -82,7 +82,11 @@ test("帮助页页脚不再出现仓库文件名；「切换工具栏」按钮�
   const html = src("public/help.html"), js = src("public/help.js");
   assert.doesNotMatch(html, /<code>[^<]*\.md<\/code>/, "页脚不显示 README.md / 测试指南.md");
   const feet = [...js.matchAll(/foot1: "([^"]*)"/g)].map((m) => m[1]);
-  assert.deepEqual(feet, ["Dynabook · 所有数据都留在这台电脑上", "Dynabook · all data stays on this computer"]);
+  // DECISIONS（tmp/polish/DECISIONS.md 第 4 节「改两处被既有测试断言锁住的不实文案」）：原先锁的是
+  // 「Dynabook · 所有数据都留在这台电脑上」/ "Dynabook · all data stays on this computer"，与事实不符——使用在线模型时，
+  // 每次请 AI 同桌帮忙会把这一页的截图、档案等发给服务商（隐私问答 a2 已如实说明）。页脚第一行改为如实说「存在哪」，发送说明仍在第二行。
+  assert.deepEqual(feet, ["Dynabook · 笔记本和学习记录都存在这台电脑上", "Dynabook · notebooks and learning records are stored on this computer"]);
+  for (const f of feet) assert.doesNotMatch(f, /所有数据|all data/i, "不再说「所有数据都留在本机」");
   for (const f of feet) assert.doesNotMatch(f, /README|测试指南|\.md|更多说明|more in/, "页脚文案里没有文件名，也不留半句「更多说明见」");
   assert.doesNotMatch(src("public/help.css"), /\.help-foot code/, "去掉已无用的样式");
   // 切换工具栏按钮

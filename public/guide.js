@@ -4,6 +4,37 @@ import {hasArt,artEnabled,mountArt} from "./rome/art-render.js";
 import {showGoneNote} from "./nb-gone.js";
 import {readPreferredLang, rememberLang} from "./i18n.js";
 
+// ── 可在进程内单独测试的几段纯函数（页面脚本顶层直接操作页面，测试里把它们从源码里取出来跑）──
+// 课文、示意图标注、课内按钮与提示、课内追问时模型的回答语言都跟界面语言（DECISIONS：tmp/polish/DECISIONS.md 第 4 节「引导课课文跟界面语言」）。
+// 界面语言只有两种：en，其余一律按中文。
+export function uiLangOf(lang){
+  return lang==="en"?"en":"zh";
+}
+// 追问请求体：比原先多带一个界面语言字段，服务端据此选课的资料与回答语言；没带时服务端仍按笔记本语言（既有调用不变）
+export function askBody(fields,uiLang){
+  return {id:fields.id,question:fields.question,step:fields.step,finish:fields.finish,uiLang};
+}
+// 作答记录：存进 journey 的一直是「笔记本语言」下的选项文字——lib/guide-sync.mjs 靠它反查选项下标，把作答写进证据账本。
+// 不能改成界面语言：界面语言 ≠ 笔记本语言时，存下的文字在那份语言的选项表里对不上，作答证据与误解触发都会入不了账。
+export function recordChoice(choices,i){
+  return {choice:i,selected:choices[i]};
+}
+// 界面上显示的那句：按选项下标换成当前显示的语言（两种语言的选项一一对应、顺序相同）。
+// 旧记录 / 演示种子只存了文字、没有下标：先按笔记本语言的那句反查下标；都对不上就原样显示存下的文字。
+export function choiceShown(record,storedChoices,shownChoices){
+  const i=Number.isInteger(record?.choice)?record.choice:storedChoices.indexOf(record?.selected);
+  return i>=0&&shownChoices[i]||record?.selected||"";
+}
+// 对话里每条回答下面的一行小字：谁回答的 · 依据了课里的哪几条资料。落款跟着界面语言换（换语言之前存的对话里是当时那种语言，两个方向都换得回来）；
+// 历史课的依据是教学示意图的编号，不是史料——如实说明，不让学生把它当成原始证据（内容审计 2026-12-23）。
+export function chatNote(item,tr,history){
+  const names={"本地资料":"Local notes","AI 同桌":"AI deskmate"};
+  const name=Object.keys(names).find(zh=>zh===item.model||names[zh]===item.model);
+  const refs=(item.sources||[]).join(" / ");
+  const sources=history?tr("教学示意图 ","Illustrations ")+refs+tr("（不是史料）"," (illustration, not a primary source)"):refs;
+  return (name?tr(name,names[name]):item.model||"")+(sources?" · "+sources:"");
+}
+
 // 墨水屏模式：本机设置（dyna.eink）或地址 ?eink=1 时挂到 body（样式见 guide.css 的 body.eink）
 if(localStorage.getItem("dyna.eink")==="1"||new URLSearchParams(location.search).get("eink")==="1")document.body.classList.add("eink");
 // 墨水屏，或系统开了「减少动态效果」：本页一律不播动画，直接呈现结果（红线 7）
@@ -25,11 +56,13 @@ if(!nb||nb.mode!=="guide"||!guides[nb.guide]){
   await new Promise(()=>{});   // 服务在、笔记本没了：页面即将跳转；连不上服务：停在提示页。后面的初始化都不再执行
 }
 // 界面语言：local > 服务端配置 > 这本笔记本创建时的语言。
-// 笔记本语言只管课文（课程内容、示意图上的标注）与发给模型的语言——那一侧不跟着界面变。
+// 课文、示意图上的标注与课内追问的回答都跟着它（DECISIONS 4：引导课课文跟界面语言）；笔记本语言只留着写作答记录（见 recordChoice）。
 const lang=local||await askConfig||nb.lang;
 // 网址里带着 ?lang 进来（分享链接）：记到本设备，之后打开的页面才跟得上（walk-03）
 if(local&&new URLSearchParams(location.search).get("lang")===local)rememberLang(local);
 const en=lang==="en";
+// 追问时告诉服务端这一页的界面语言：回答用它
+const uiLang=uiLangOf(lang);
 const tr=(zh,eng)=>en?eng:zh;
 const CJK=/[\u4e00-\u9fff]/;
 document.documentElement.lang=en?"en":"zh-CN";
@@ -55,9 +88,11 @@ document.querySelector("summary").textContent=tr("向笔记本提问","Ask Dynab
 $("reflection").placeholder=tr("用自己的话说说看…","Write your explanation…");
 $("query").placeholder=tr("写下此刻的问题","Your question");
 document.querySelector("#chat button").textContent=tr("提问","Ask");
-const guide=courseFor(nb.guide,nb.lang),end=guide.steps.length;
-// 界面语言与课文语言不一样时（切换过界面语言，或这本子是按另一种语言建的）：给课文所在的几块标上语言，读屏按课文的语言读
-if((nb.lang==="en")!==en)for(const k of ["steps","question","title","prompt","controls","observation","ask","answers","feedback","review"])$(k).lang=nb.lang==="en"?"en":"zh-CN";
+// 课文（课名、每一步、回顾）跟界面语言。另取一份「笔记本语言」的课（stored）只用来写作答记录——存盘格式与原先完全一样，证据入账不受界面语言影响
+const guide=courseFor(nb.guide,lang),stored=courseFor(nb.guide,nb.lang),end=guide.steps.length;
+// 课文与界面语言不一样时（只可能是这门课还没有英文版，英文界面下退回了中文课文）：给课文所在的几块标上语言，读屏按课文的语言读
+const courseEn=guide!==guides[nb.guide];
+if(courseEn!==en)for(const k of ["steps","question","title","prompt","controls","observation","ask","answers","feedback","review"])$(k).lang=courseEn?"en":"zh-CN";
 const journey=nb.journey||{page:0,record:[],chat:[],answer:"",done:false};
 const j=journey;
 const pageNames=[...guide.steps.map(s=>s.title),tr("回顾","Review")];
@@ -97,7 +132,7 @@ function answer(i){
   if(busy)return;
   const step=guide.steps[j.page],r=record();
   if(r.passed)return;
-  r.choice=i;r.selected=step.choices[i];r.attempts.push(r.selected);
+  Object.assign(r,recordChoice(stored.steps[j.page].choices,i));r.attempts.push(r.selected);
   r.passed=step.correct===undefined||i===step.correct;
   render(false);save();
 }
@@ -113,9 +148,9 @@ function draw(animate){
   $("image").hidden=!step.images||vector;
   $("art").hidden=!vector;
   $("play").hidden=still||!!step.images&&!vector;
-  // 历史课的插图是教学示意（图内台词为拟写），不是原始史料：图下如实说明（内容审计 2026-12-23）。
-  // 这一栏只说学生需要知道的——这是哪一张、它是教学示意、台词是拟写的；不写制作过程的内部叫法
-  const artNote=tr(" · 教学示意（台词为拟写）"," · teaching illustration (words imagined)");
+  // 历史课的插图是教学示意（图里的话是想象着写的），不是原始史料：图下如实说明（内容审计 2026-12-23）。
+  // 这一栏只说学生需要知道的——这是哪一张、它是教学示意图、图里的话是想象着写的；不写制作过程的内部叫法（DECISIONS 4）
+  const artNote=tr(" · 教学示意图（话是想象着写的）"," · teaching illustration (words imagined)");
   if(step.images&&vector){
     artHandle=mountArt($("art"),key,{animate});
     $("source").textContent=tr("历史插图 ","History illustration ")+key+artNote;
@@ -125,7 +160,7 @@ function draw(animate){
     $("source").textContent=tr("历史插图 ","History illustration ")+key+artNote;
   }else{
     $("source").textContent=guide.source;
-    const paint=sketch($("drawing"),step.visual,j.page,r.selection,nb.lang==="en");
+    const paint=sketch($("drawing"),step.visual,j.page,r.selection,en);
     if(!animate||still)paint(1);
     else{
       const start=performance.now();
@@ -209,8 +244,10 @@ function render(animate=true){
     $("prompt").textContent=guide.reflect;
     const box=$("review");box.replaceChildren();
     add(box,"strong",guide.formula);
-    add(box,"p",tr("我起初的选择　","My first idea   ·   ")+j.record[0].selected);
-    for(let k=1;k<end;k++)add(box,"p",guide.steps[k].ask+"　"+j.record[k].selected+tr("。",""));
+    // 学生当时点的那一项：记录里存的是笔记本语言，这里按选项下标换成界面语言显示
+    const chosen=k=>choiceShown(j.record[k],stored.steps[k].choices,guide.steps[k].choices);
+    add(box,"p",tr("我起初的选择　","My first idea   ·   ")+chosen(0));
+    for(let k=1;k<end;k++)add(box,"p",guide.steps[k].ask+"　"+chosen(k)+tr("。",""));
     add(box,"p",guide.summary);
     if(j.done){add(box,"p",tr("我的解释　","My answer   ·   ")+j.answer).className="learner";add(box,"small",guide.source)}
     $("reflection").hidden=j.done;
@@ -224,10 +261,7 @@ function render(animate=true){
     const box=item.finish?$("response"):$("messages");
     if(!item.finish)add(box,"p",tr("我　","Me   ·   ")+item.question).className="learner";
     add(box,"p",item.text);
-    // 历史课回答下列出的「来源」是教学分镜编号，不是史料——如实标注，不让学生把它当成原始证据（内容审计 2026-12-23）
-    const refs=(item.sources||[]).join(" / ");
-    const sources=nb.guide==="history"?tr("教学分镜 ","Illustrations ")+refs+tr("（示意，非史料）"," (illustration, not a primary source)"):refs;
-    add(box,"small",item.model+(sources?" · "+sources:""));
+    add(box,"small",chatNote(item,tr,nb.guide==="history"));
   }
 }
 $("reflection").oninput=e=>{j.answer=e.target.value;$("next").disabled=!j.answer.trim();save()};
@@ -247,7 +281,7 @@ async function ask(question,finish=false){
   let error="";
   try{
     await save();
-    const result=await fetch("/api/ai/guide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,question,step:j.page,finish})});
+    const result=await fetch("/api/ai/guide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(askBody({id,question,step:j.page,finish},uiLang))});
     const reply=await result.json().catch(()=>({}));
     if(!result.ok){
       // 服务端那句是给这次请求的说明，能用就用；英文界面下它若还是中文（服务端只备了中文的一句），换成本页的英文说法

@@ -148,13 +148,20 @@ test("「笔记本不在了」提示的语言：网址 > 本设备；两处都�
 });
 
 // ───────── ④ 引导课页与自由探索页（front2-03） ─────────
-test("引导课页的界面语言：网址 > 本设备 > 服务端配置 > 笔记本创建时的语言；网址带 ?lang 时记到本设备；课文仍按笔记本语言", () => {
+// DECISIONS（tmp/polish/DECISIONS.md 第 4 节「引导课课文跟界面语言」）：本用例原以「课文仍按笔记本语言」收尾（保守方案），现与主人拍板相反——
+// 课文、示意图标注与追问的回答改跟界面语言；作答记录仍按笔记本语言存。
+test("引导课页的界面语言：网址 > 本设备 > 服务端配置 > 笔记本创建时的语言；网址带 ?lang 时记到本设备；课文、示意图标注与追问的回答跟界面语言，作答记录仍按笔记本语言存", () => {
   assert.match(GUIDE, /^import \{readPreferredLang, rememberLang\} from "\.\/i18n\.js";/m);
   assert.match(GUIDE, /^const lang=local\|\|await askConfig\|\|nb\.lang;/m);
   assert.match(GUIDE, /^if\(local&&new URLSearchParams\(location\.search\)\.get\("lang"\)===local\)rememberLang\(local\);/m, "网址带 ?lang 进来：记到本设备");
   assert.doesNotMatch(GUIDE, /const en=nb\.lang==="en"/, "界面语言不再跟着笔记本创建时的语言");
-  assert.match(GUIDE, /courseFor\(nb\.guide,nb\.lang\)/, "课文语言不变（笔记本语言只管课文与发给模型的语言）");
-  assert.match(GUIDE, /sketch\(\$\("drawing"\),step\.visual,j\.page,r\.selection,nb\.lang==="en"\)/, "示意图上的标注跟课文语言");
+  // DECISIONS（tmp/polish/DECISIONS.md 第 4 节）：这两条原为 /courseFor\(nb\.guide,nb\.lang\)/「课文语言不变（笔记本语言只管课文与发给模型的语言）」
+  // 与 /sketch\(\$\("drawing"\),step\.visual,j\.page,r\.selection,nb\.lang==="en"\)/「示意图上的标注跟课文语言」，现同步为新行为。
+  assert.match(GUIDE, /^const guide=courseFor\(nb\.guide,lang\),stored=courseFor\(nb\.guide,nb\.lang\),end=guide\.steps\.length;/m, "课文跟界面语言；另备一份笔记本语言的课只用来写作答记录");
+  assert.match(GUIDE, /sketch\(\$\("drawing"\),step\.visual,j\.page,r\.selection,en\)/, "示意图上的标注跟界面语言");
+  // 作答记录仍按笔记本语言存：lib/guide-sync.mjs 用存下的选项文字反查下标入账，存成界面语言的话，界面语言 ≠ 笔记本语言时作答证据会对不上
+  assert.match(GUIDE, /Object\.assign\(r,recordChoice\(stored\.steps\[j\.page\]\.choices,i\)\);r\.attempts\.push\(r\.selected\);/, "作答时写进记录的是笔记本语言的选项文字");
+  assert.doesNotMatch(GUIDE, /r\.selected=step\.choices\[i\]/, "不再把界面语言的选项文字存进记录");
   assert.match(GUIDE, /\bexplore\(\{nb:\{\.\.\.nb,lang\},endpoint,tr\}\);/, "手绘实验页的字跟着界面语言");
   assert.match(GUIDE, /^document\.documentElement\.lang=en\?"en":"zh-CN";/m);
   assert.match(GUIDE_HTML, /<title>Dynabook<\/title>/, "静态标题交给脚本");
@@ -198,14 +205,18 @@ test("引导课「来源」行说的是学生需要知道的事，不带制作�
   for (const [name, g] of Object.entries(english)) assert.doesNotMatch(g.source, /script|storyboard|micro-?lesson/i, `${name} 课的英文来源行`);
   assert.equal(guides.chemistry.source, "溶解与分层 · 教学资料");
   assert.equal(english.chemistry.source, "Solubility · lesson material");
-  assert.equal(guides.history.source, "教学示意图 S00–S09 · 台词为拟写");
+  // DECISIONS（tmp/polish/DECISIONS.md 第 4 节「历史课来源行」）：原为 "教学示意图 S00–S09 · 台词为拟写"——「台词」「拟写」是制作过程的叫法，
+  // 换成学习者能懂的说法；「教学示意」这一诚实标注保留，与英文 "Teaching illustrations … · words imagined" 同义。
+  assert.equal(guides.history.source, "教学示意图 S00–S09 · 话是想象着写的");
   assert.equal(english.history.source, "Teaching illustrations S00–S09 · words imagined");
   assert.match(guides.history.source, /教学示意/);
   assert.match(english.history.source, /Teaching illustrations/);
-  // 图下那行：去掉「罗马共和国微课」「手绘分镜」，保留「教学示意（台词为拟写）」
+  // 图下那行：去掉「罗马共和国微课」「手绘分镜」，保留「教学示意」的诚实标注；「台词为拟写」按 DECISIONS（第 4 节）换成「话是想象着写的」
   assert.equal([...GUIDE.matchAll(/tr\("历史插图 ","History illustration "\)\+key\+artNote/g)].length, 2, "矢量插图与图片两种情况同一句");
   assert.doesNotMatch(GUIDE, /微课|手绘分镜|hand-drawn scenes/);
-  assert.match(GUIDE, /教学示意（台词为拟写）/, "诚实标注必须继续可见");
+  // DECISIONS（tmp/polish/DECISIONS.md 第 4 节）：原为 /教学示意（台词为拟写）/——诚实标注仍必须可见，措辞换成学习者语言
+  assert.match(GUIDE, /教学示意图（话是想象着写的）/, "诚实标注必须继续可见");
+  assert.doesNotMatch(GUIDE, /台词|拟写|分镜/, "来源行里不再有制作术语");
 });
 
 // ───────── ⑥ 英文引导课与中文对齐（T11 / lang-18 / learn-21） ─────────

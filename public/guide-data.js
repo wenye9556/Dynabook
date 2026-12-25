@@ -30,7 +30,7 @@ export const guides={
   },
   history:{
     match:/^(历史|罗马史|古罗马|罗马共和国)[？?。]*$|凯撒|罗马共和国.*(复兴|衰落|瓦解|帝制)|屋大维/,
-    title:"历史 · 凯撒之后",source:"教学示意图 S00–S09 · 台词为拟写",
+    title:"历史 · 凯撒之后",source:"教学示意图 S00–S09 · 话是想象着写的",
     question:"刺杀了凯撒，为什么罗马共和国仍没能复兴？",
     steps:[
       {title:"回到元老院",prompt:"公元前 44 年，凯撒遇刺。一些刺杀者想借此恢复共和政治。如果你身在当时，最想先查哪条线索？",visual:"image",images:["S01"],choices:["谁掌握军队","土地归谁","谁能制止政治暴力"],reply:["记下军队的效忠对象。先看凯撒死后谁开始分配权力。","留意土地与财富的分配。先看看接下来谁取得了权力。","留意冲突如何解决。先看权力转移是否依靠选举。"]},
@@ -44,7 +44,8 @@ export const guides={
 export function courseFor(topic,lang){
   const base=guides[topic],en=english[topic];
   if(lang!=="en"||!base||!en)return base;
-  return {...base,...en,steps:base.steps.map((s,i)=>({...s,...en.steps[i]}))};
+  // 合并出来的英文课带一个语言标记：retrieve() 给资料起名时据此选词（界面上对话下列出的「依据」要跟课同一种语言）
+  return {...base,...en,lang:"en",steps:base.steps.map((s,i)=>({...s,...en.steps[i]}))};
 }
 export function matchGuide(purpose){
   if(/^(universal gravitation|gravity|newton.s law of gravitation)$/i.test(purpose.trim()))return "gravity";
@@ -61,7 +62,7 @@ export function retrieve(guide,query,step){
   const clean=query.replace(/[\s，。？！、的了]/g,"");
   const pairs=[...new Set(Array.from(clean.slice(1),(_,i)=>clean.slice(i,i+2)))];
   const docs=guide.steps.flatMap((item,i)=>(item.observations||[item.prompt]).map((text,j)=>({
-    ref:item.images?.[j]||item.title+" · "+(item.labels?.[j]||"问题"),text,step:i
+    ref:item.images?.[j]||item.title+" · "+(item.labels?.[j]||(guide.lang==="en"?"Question":"问题")),text,step:i
   }))).concat(guide.facts||[]);
   const rank=d=>pairs.filter(pair=>d.text.includes(pair)).length*4+
     [...new Set(clean)].filter(ch=>d.text.includes(ch)).length+(d.step===step?2:0);

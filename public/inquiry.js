@@ -102,7 +102,7 @@ export function explore({nb,endpoint,tr:t}){
   $("reply").textContent=t("正在翻看记录…","Looking through your notes…");
   const [heading,observation]=lab.explain(state,1);
   try{
-   const r=await fetch("/api/ai/guide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:nb.id,step:lab.step(state),question,scene:{heading,observation:observation.split("|")[0]}})});
+   const r=await fetch("/api/ai/guide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:nb.id,step:lab.step(state),question,scene:{heading,observation:observation.split("|")[0]},uiLang:nb.lang==="en"?"en":"zh"})});
    if(!r.ok)throw Error();
    const data=await r.json();if(n!==version)return;
    state.reply=question+"\n"+data.text;$("askBox").value="";update();save()
