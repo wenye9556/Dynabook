@@ -11,6 +11,13 @@ import { LAN } from "../lib/lan.mjs";
 import { exportBackup, importBackup } from "../lib/backup.mjs";
 import { seedDemo } from "../lib/demo-seed.mjs";
 
+// 接口地址的「主机」：协议 + 主机名 + 端口（主机名不分大小写，默认端口不算）。路径不算——同一主机下带不带 /v1、结尾斜杠、别的路径都是同一个主机。
+// 解析不了的记为 null；空串表示「用服务商默认地址」
+const hostOf = (u) => {
+  if (typeof u !== "string" || !u) return null;
+  try { const x = new URL(u); return x.protocol === "https:" ? x.host.toLowerCase() : null; } catch { return null; }
+};
+
 export async function handleData(req, res, url, p, m) {
   if (p === "/api/config" && m === "GET") {
     const cfg = loadConfig();
@@ -34,7 +41,10 @@ export async function handleData(req, res, url, p, m) {
     if (body.lang) cfg.lang = langOf(body.lang);
     if (["fast", "deep"].includes(body.speed)) cfg.speed = body.speed;
     const id = cfg.provider;
-    if (typeof body.apiKey === "string" && body.apiKey.trim()) cfg.keys[id] = body.apiKey.trim();
+    // 这次请求带没带新的 Key、这个服务商在配置文件里有没有存着 Key——下面先存 Key 再看地址，所以都先记下来
+    const newKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+    const storedKey = typeof cfg.keys?.[id] === "string" && cfg.keys[id] !== "";
+    if (newKey) cfg.keys[id] = newKey;
     if (["low", "medium", "high"].includes(body.effort)) cfg.effort = body.effort;
     if (typeof body.model === "string") {
       const model = body.model.trim();
@@ -44,6 +54,14 @@ export async function handleData(req, res, url, p, m) {
     if (typeof body.baseURL === "string") {
       // 存成不带 /v1 的根地址（使用者填 https://xxx/v1 也行）；自定义接口只能走 https
       const u = normalizeBaseURL(body.baseURL);
+      // Key 与接口地址绑定（server-04）：配置文件里给这个服务商存着 Key，这次却要把地址换到另一个主机，又没带新的 Key → 不让存。
+      // 已存的 Key 只认它当初登记的那个主机：只改地址的话，这把 Key 以后每次请求都会原样发给新的主机。
+      // 只看「主机」（见 hostOf）：同一主机下路径写法不同不算换地址；清空地址 = 换回服务商默认主机，算换地址。
+      // 命令行 / 环境里给的 Key 不在配置文件里，不在限制之内。写不出来有效主机的地址（非 https、端口写错）本来就连不上，不用拦。
+      const to = !u ? (hostOf(PROVIDERS[id].baseURL) ?? "default") : hostOf(u);
+      if (to !== null && to !== (hostOf(providerOf(cfg, id).baseURL) ?? "default") && storedKey && !newKey) {
+        throw httpError(400, cfg.lang === "en" ? "The endpoint address changed. Please enter the API key again." : "换了接口地址，请重新填写 Key", "baseurl_needs_key");
+      }
       if (!u) delete cfg.baseURLs[id];
       else if (/^https:\/\/\S+$/.test(u)) cfg.baseURLs[id] = u;
     }
