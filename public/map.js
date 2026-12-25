@@ -3,7 +3,7 @@ import {
   h, api, fmtDate, downloadJson, readFileJson, toast, errMsg, codeMessage, loadFailedBox,
   STATE_LABELS, SOURCE_LABELS, OUTCOME_LABELS, SUBJECT_LABELS, TYPE_LABELS, TASK_LABELS,
   stateChip, sourceText, outcomeText, initEink, openDialog, closeDialog, scorePercent,
-  reviewItemView, reviewSubLine,
+  reviewItemView, reviewSubLine, diagElapsedValue,
 } from "./p0-ui.js";
 import { validateAssignmentPack, PACKAGE_MAX_BYTES } from "./p0-validate.js";
 import { t, getLang, resolveLangFromConfig, applyI18n, switchLang } from "./i18n-p0.js";
@@ -195,10 +195,10 @@ function renderRecent() {
 // 关闭时把焦点还回触发它的元素——图与卡片流刚被重画，触发元素多半已经不在了，就按节点重新找。
 let drawerOpener = null;
 
-// 抽屉背后一律 inert；对话框、提示条、状态区不在其列（抽屉里还能打开对话框）
+// 抽屉背后一律 inert；遮罩（点它关抽屉）、对话框、提示条、状态区不在其列（抽屉里还能打开对话框）
 function setBackgroundInert(on) {
   for (const el of document.body.children) {
-    if (el === drawer || el.id === "toast" || el.id === "pageStatus" || /^(SCRIPT|STYLE|DIALOG|LINK)$/.test(el.tagName)) continue;
+    if (el === drawer || el.id === "overlay" || el.id === "toast" || el.id === "pageStatus" || /^(SCRIPT|STYLE|DIALOG|LINK)$/.test(el.tagName)) continue;
     if (on) el.setAttribute("inert", ""); else el.removeAttribute("inert");
   }
 }
@@ -849,7 +849,7 @@ function diagStepsRow(r, elapsedMs) {
     ...steps.map((s) => h("span", { class: "diag-step" },
       h("span", { class: "diag-step-name" }, t(`diag.step.${s}`)),
     )),
-    Number.isFinite(elapsedMs) ? h("span", { class: "diag-step-ms" }, t("diag.stepsTotal", Math.max(0, Math.round(elapsedMs / 1000)))) : null,
+    Number.isFinite(elapsedMs) ? h("span", { class: "diag-step-ms" }, t("diag.stepsTotal", diagElapsedValue(elapsedMs))) : null,
   );
 }
 

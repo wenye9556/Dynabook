@@ -268,3 +268,10 @@ export function reviewSubLine(queue) {
   const desk = assigned.filter((i) => assignmentSource(i.assignment) === "deskmate").length;
   return t("map.reviewSubSplit", assigned.length - desk, desk, sys);
 }
+
+// 诊断步骤行里的耗时（占位值，句架仍是 diag.stepsTotal）：不足 1 秒——演示回放常常一瞬间就完——不给「0」，给「不到 1」。
+// 这两个字跟界面语言走；等字典可以动的时候再收成词条。
+export function diagElapsedValue(elapsedMs) {
+  if (elapsedMs < 1000) return getLang() === "en" ? "under 1" : "不到 1";
+  return Math.round(elapsedMs / 1000);
+}

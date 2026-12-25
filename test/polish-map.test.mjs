@@ -325,6 +325,32 @@ test("无障碍：图谱 / 轨迹 / 诊断这些大区域不再整块播报，�
   setLang("zh");
 });
 
+test("抽屉的遮罩不设为不可达：抽屉背后加 inert 时跳过 #overlay，「点外面关掉」这条路径还在", () => {
+  const fn = MAP.match(/function setBackgroundInert\(on\) \{([\s\S]*?)\n\}/);
+  assert.ok(fn, "setBackgroundInert 存在");
+  assert.match(fn[1], /el\.id === "overlay"/, "遮罩不在 inert 之列（inert 的元素收不到点击，关抽屉的监听就不会触发）");
+  assert.match(MAP, /overlay\.addEventListener\("click", closeDrawer\)/, "点遮罩关抽屉的监听还在");
+});
+
+test("诊断步骤行的耗时：不足 1 秒时说「不到 1 秒」，不写「共 0 秒」（中英；不加字典键，句架仍走 diag.stepsTotal）", () => {
+  assert.equal(typeof p0ui.diagElapsedValue, "function", "p0-ui.js 导出 diagElapsedValue");
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    const under = lang === "en" ? "under 1" : "不到 1";
+    for (const ms of [0, 1, 420, 690, 999]) {
+      assert.equal(p0ui.diagElapsedValue(ms), under, `${lang} ${ms}ms 不足 1 秒`);
+      assert.doesNotMatch(t("diag.stepsTotal", p0ui.diagElapsedValue(ms)), /\b0\b/, `${lang} ${lang === "zh" ? "不写「共 0 秒」" : "no “0 s total”"}`);
+    }
+    assert.equal(t("diag.stepsTotal", p0ui.diagElapsedValue(420)), lang === "en" ? "under 1 s total" : "共 不到 1 秒");
+    assert.equal(p0ui.diagElapsedValue(1000), 1, "满 1 秒起按整秒");
+    assert.equal(p0ui.diagElapsedValue(6500), 7);
+    assert.equal(p0ui.diagElapsedValue(64000), 64);
+    if (lang === "en") assert.equal(CJK.test(t("diag.stepsTotal", p0ui.diagElapsedValue(300))), false, "英文界面不含中文");
+  }
+  setLang("zh");
+  assert.match(MAP, /t\("diag\.stepsTotal", diagElapsedValue\(elapsedMs\)\)/, "步骤行用它算占位值");
+});
+
 // ---------------- 8. 学习轨迹：趋势取数失败（front2-20 的失败分支） ----------------
 test("学习轨迹：趋势取数失败时说「暂时读不到」并给「重试」，不显示成「还没有记录」", () => {
   const ENSURE = MAP.slice(MAP.indexOf("async function ensureTimeline("), MAP.indexOf("// ---------------- 平板默认单学科列"));
@@ -500,11 +526,11 @@ describe("浏览器级：地图页（隔离的 --mock 服务 + 无头 Edge，一
     killEdge(edge);
     await wait(300);
     await stopServer(server);
-    // 刚结束的 Edge 可能还占着临时 profile 里的文件：删不掉就稍等再试，别把目录留在临时文件夹里
-    for (let i = 0; i < 6; i++) {
+    // 刚结束的 Edge 还会占着临时 profile 里的文件一小会儿：删不掉就等一下再试，别把目录留在临时文件夹里
+    for (let i = 0; i < 20; i++) {
       for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
       if (dirs.every((d) => !fs.existsSync(d))) break;
-      await wait(250);
+      await wait(400);
     }
   });
 
@@ -633,6 +659,33 @@ describe("浏览器级：地图页（隔离的 --mock 服务 + 无头 Edge，一
     assert.equal(await ev(() => document.querySelector("#graphCanvas svg").style.transform), zoomed2, "原地刷新保留缩放");
   });
 
+  test("点遮罩关抽屉：抽屉打开后点遮罩能关掉，焦点回到触发它的节点", async () => {
+    await openMap();
+    const opener = await ev(() => {
+      const g = document.querySelector('#graphCanvas [data-node-id][tabindex="0"]');
+      g.focus();
+      return g.dataset.nodeId;
+    });
+    await key("Enter", "Enter", 13);
+    await until(() => !!document.querySelector("#nodeDrawer:not(.hidden) .drawer-head .icon-btn"), "抽屉内容");
+    // 抽屉占右边一栏，遮罩盖着其余地方。必须用真实鼠标事件：合成的 click() 会照常触发监听，看不出 inert
+    const pt = { x: 200, y: 450 };
+    const hit = await ev((p) => { const el = document.elementFromPoint(p.x, p.y); return el ? `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}` : null; }, pt);
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+    await wait(300);
+    const closed = await ev(() => ({
+      hidden: document.getElementById("nodeDrawer").classList.contains("hidden"),
+      activeNode: document.activeElement?.dataset?.nodeId || null,
+      hit: (() => { const el = document.elementFromPoint(200, 450); return el ? `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}` : null; })(),
+    }));
+    assert.equal(closed.hidden, true, `点遮罩后抽屉没关（这个位置点到的是 ${hit}）`);
+    assert.equal(hit, "div#overlay", "这个位置点到的就是遮罩");
+    assert.equal(closed.activeNode, opener, "焦点回到触发它的节点");
+    assert.notEqual(closed.hit, "div#overlay", "关掉后遮罩收起");
+  });
+
   test("刷新失败：不提示「已刷新」，旧数据留在画面上，给一句带下一步的话", async () => {
     await openMap();
     const got = await ev(async () => {
@@ -696,5 +749,23 @@ describe("浏览器级：地图页（隔离的 --mock 服务 + 无头 Edge，一
     assert.doesNotMatch(got.trend, /先完成一次引导课或复习，这里会出现你的学习轨迹/, "不显示成「还没有记录」");
     assert.equal(got.live, null, "轨迹区不再整块播报");
     assert.equal(got.status, STR.zh["tl.historyUnavailable"], "状态区播报一句结论");
+  });
+
+  // 放在最后：它往测试数据里补一条「现在」的复习记录（诊断才有最近 7 天的证据），会改变后面用例看到的数据
+  test("诊断卡步骤行的耗时（演示回放，一瞬间就完）：写「不到 1 秒」，不写「共 0 秒」（中英）", async () => {
+    const concept = (await (await fetch(`${base}/api/graph`)).json()).nodes.find((n) => n.type === "concept").id;
+    const submitted = await (await fetch(`${base}/api/review/submit`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nodeId: concept, assignmentId: null, prompt: "p", response: `补一条现在的复习记录 ${Date.now()}`, selfRating: "getting_there" }),
+    })).json();
+    assert.equal(submitted.ok, true, "补了一条现在的复习记录");
+    await openMap();
+    await ev(() => document.getElementById("btnDiagnose").click());
+    const zh = await until(() => document.querySelector("#diagPanel .diag-step-ms")?.textContent ?? null, "步骤行");
+    assert.equal(zh, "共 不到 1 秒");
+    await openMap("?lang=en");
+    await ev(() => document.getElementById("btnDiagnose").click());
+    const en = await until(() => document.querySelector("#diagPanel .diag-step-ms")?.textContent ?? null, "步骤行（英文）");
+    assert.equal(en, "under 1 s total");
   });
 });
