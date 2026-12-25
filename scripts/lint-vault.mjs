@@ -23,11 +23,19 @@ export function exitCodeOf(issues) {
 //      必须在标题 / 摘要 / 别名里出现同一个方向词，guide-map 对这个选项的说明也要出现（lang-04：节点方向与错选项相反的回归锁）。
 // 「映射到误解的选项必须是错项」由 validateGuideMap 的 correct_choice_misconception 负责，这里不重复。
 // 题目里没有方向词的映射（如历史课）无从机械比对，不查。
+// 豁免：老师通过提案收录的新卡（id 以 PROPOSAL_ID_PREFIX 开头）发布时不带英文、学段是自由文本，
+//       对它不要求「英文齐全」与学段取值（①③），不然老师一通过提案检查就变红；有英文的部分与其余检查照常。
+// 换行符：本脚本不读卡片文件，节点文本都来自 lib/vault.mjs（读入时已把 CRLF 归一成 LF）；
+//         guide-map.json 经 JSON.parse 读入，本来就不看换行符。
 // ----------------------------------------------------------------------
 
 export const STAGES = ["高中", "初中", "初中拓展", "初高中", "跨学科"];
 export const MIS_PREFIX_ZH = "误解：";
 export const MIS_PREFIX_EN = "Misconception: ";
+// 老师通过提案收录的新卡：lib/notes.mjs 的 proposeFromNote 是唯一的提案来源，生成的 id 一律以 user. 开头，
+// approveProposal 原样发布（不带英文；学段是自由文本，默认「待审核」）。官方节点都是以学科开头（phy. / chem. / hist. / mis. / method.）。
+export const PROPOSAL_ID_PREFIX = "user.";
+const isProposalCard = (n) => String(n.id || "").startsWith(PROPOSAL_ID_PREFIX);
 // 英文里允许出现的中文字符（专有名词的中文原文名）：目前没有；要加就写在这里，并在测试的允许清单里同步
 export const EN_CJK_ALLOWLIST = [];
 // 中日韩文字、中文标点与全角符号（弯引号 “ ” ’ 属于通用标点，英文照常使用，不算在内）
@@ -76,8 +84,13 @@ export function checkEnglish(nodes) {
   const bad = (n, code, message) => issues.push({ level: "error", code, nodeId: n.id, file: n.file, message });
   const stageWords = new Map();
   for (const n of nodes) {
-    for (const key of ["title_en", "summary_en", "stage_en"]) {
-      if (!String(n[key] || "").trim()) bad(n, "missing_english", `缺少英文 ${key}`);
+    // 提案收录的新卡不要求英文齐全；下面「有英文就核对」的部分对它照常生效
+    const noEnglishExpected = isProposalCard(n);
+    if (!noEnglishExpected) {
+      for (const key of ["title_en", "summary_en", "stage_en"]) {
+        if (!String(n[key] || "").trim()) bad(n, "missing_english", `缺少英文 ${key}`);
+      }
+      if (!String(n.body_en || "").trim()) bad(n, "missing_english", `正文缺少英文小节（在正文末尾另起一行 ${EN_SECTION_MARKER}，下面写英文）`);
     }
     if (Array.isArray(n.rubric_en) && n.rubric_en.length) {
       if (n.rubric_en.length !== n.rubric.length) bad(n, "rubric_en_mismatch", `rubric_en 有 ${n.rubric_en.length} 条，rubric 有 ${n.rubric.length} 条，应一一对应`);
@@ -85,8 +98,7 @@ export function checkEnglish(nodes) {
         if (!String(r?.criterion || "").trim()) bad(n, "missing_english", `rubric_en[${i}] 缺少 criterion`);
         if (n.rubric[i] && r.level !== n.rubric[i].level) bad(n, "rubric_en_mismatch", `rubric_en[${i}] 的 level（${r.level}）与 rubric[${i}]（${n.rubric[i].level}）不一致`);
       });
-    } else bad(n, "missing_english", "缺少英文 rubric_en");
-    if (!String(n.body_en || "").trim()) bad(n, "missing_english", `正文缺少英文小节（在正文末尾另起一行 ${EN_SECTION_MARKER}，下面写英文）`);
+    } else if (!noEnglishExpected) bad(n, "missing_english", "缺少英文 rubric_en");
     if (String(n.body_en || "").includes(EN_SECTION_MARKER)) bad(n, "en_marker_duplicate", "英文小节里又出现了一次标记行（一张卡片只能有一个英文小节）");
     if (!String(n.body || "").trim()) bad(n, "chinese_body_missing", "标记行之前没有中文正文（英文小节必须放在正文末尾）");
     const stageEn = String(n.stage_en || "").trim();
@@ -100,7 +112,7 @@ export function checkEnglish(nodes) {
 
     for (const [field, en, zh, strictDigits] of englishPairs(n)) {
       const text = String(en ?? "").trim();
-      if (!text) continue; // 缺字段已经在上面报过
+      if (!text) continue; // 没有英文：上面已经报过（提案收录的新卡豁免）
       if (text === String(zh ?? "").trim()) bad(n, "english_same_as_chinese", `${field} 与中文相同（没有翻译）`);
       const cjk = cjkHits(text);
       if (cjk.length) bad(n, "english_contains_cjk", `${field} 里出现中文字符：${cjk.join(" ")}`);
@@ -114,11 +126,11 @@ export function checkEnglish(nodes) {
   return issues;
 }
 
-// ③ stage 只能取规定的取值
+// ③ stage 只能取规定的取值（老师通过提案收录的新卡除外：它的学段是自由文本，默认「待审核」）
 export function checkStage(nodes) {
   const issues = [];
   for (const n of nodes) {
-    if (!STAGES.includes(n.stage)) {
+    if (!STAGES.includes(n.stage) && !isProposalCard(n)) {
       issues.push({ level: "error", code: "bad_stage", nodeId: n.id, file: n.file, message: `stage 不合法：${n.stage || "（空）"}（只能是 ${STAGES.join(" / ")}）` });
     }
   }

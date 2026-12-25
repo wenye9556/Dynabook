@@ -1,8 +1,11 @@
 // 打磨轮 · 知识库内容（DECISIONS.md §3）的回归锁。
 //   ① 误解节点 mis.phy.smaller_mass_less_force 改成方向中性的标题（lang-04）；
 //   ② 27 个节点的英文对照（lang-15）：字段齐全、不含中文字符、数字与公式和中文一致、既有字段逐字节不变；
-//   ③ lint 新增的校验对一个故意弄坏的副本会报错（lang-04 / lang-27）。
-// 真知识库只读；会弄坏的副本都放在系统临时目录里。纯 node，不起服务，不读写 data/。
+//   ③ lint 新增的校验对一个故意弄坏的副本会报错（lang-04 / lang-27）；
+//   ④ 换行符归一（72cc50c 之后回修）：Windows 上重新克隆 / 检出时换行符是 CRLF，解析结果要与 LF 检出逐字节相同；
+//   ⑤ 老师通过提案收录的新卡没有英文：lint 不要求它英文齐全（同一批回修）。
+// 本文件自己也不依赖工作区的换行符：读到的文本先归一成 LF 再比对，副本可以按需写成 CRLF。
+// 真知识库只读；会弄坏的副本都放在系统临时目录里。纯 node，不起服务，不读写 data/（提案流程用临时的数据目录与知识库副本）。
 // 红线 8：这里的断言只增不改；既有断言的同步见 test/polish-ai-paths.test.mjs（只同步了编码旧标题的 6 处）。
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -12,9 +15,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
-  DEFAULT_VAULT_DIR, EN_SECTION_MARKER, getNodeDetail, loadVault, parseCard, readOfficialFiles, validateVault,
+  DEFAULT_VAULT_DIR, EN_SECTION_MARKER, computeVaultVersion, getNodeDetail, loadVault, parseCard, readOfficialFiles,
+  splitBodySections, validateVault,
 } from "../lib/vault.mjs";
 import { loadGuideMap, validateGuideMap } from "../lib/guide-map.mjs";
+import { createNote, proposeFromNote, approveProposal } from "../lib/notes.mjs";
 import { guides } from "../public/guide-data.js";
 import { STAGES, MIS_PREFIX_ZH, MIS_PREFIX_EN, EN_CJK_ALLOWLIST, checkPolish } from "../scripts/lint-vault.mjs";
 
@@ -45,18 +50,33 @@ const CJK_ALLOWLIST = [];
 
 const tmpDir = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 const rm = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} };
-// 知识库内容副本（concepts + _meta），与 test/polish-scripts.test.mjs 的复制方式相同
-function vaultCopy() {
+const allFiles = (dir, out = []) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const f = path.join(dir, e.name);
+    if (e.isDirectory()) allFiles(f, out); else out.push(f);
+  }
+  return out;
+};
+// 知识库内容副本（concepts + _meta），与 test/polish-scripts.test.mjs 的复制方式相同。
+// eol 是副本的换行符：默认一律写成 LF（不管工作区自己是 LF，还是被 git 检出成了 CRLF）；"crlf" 用来模拟 Windows 上的重新检出。
+const EOL_OF = { lf: "\n", crlf: "\r\n" };
+function vaultCopy(eol = "lf") {
   const d = tmpDir("dynabook-polish-vault-en-");
   for (const dir of ["concepts", "_meta"]) fs.cpSync(path.join(ROOT, "vault", dir), path.join(d, dir), { recursive: true });
+  for (const f of allFiles(d)) fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n").replace(/\n/g, EOL_OF[eol]), "utf8");
   return d;
 }
 const fileOf = (vault, id) => path.join(vault.vaultDir, vault.byId.get(id).file);
 const mapOf = (vault) => loadGuideMap(path.join(vault.vaultDir, "_meta", "guide-map.json"));
-// 改一张卡：读出来、改、写回去（保持 LF）
+// 一份副本上本轮新增校验的结果（只取错误码，排序后比较）
+const polishCodes = (dir) => {
+  const vault = loadVault(dir);
+  return checkPolish(vault.nodes, mapOf(vault), guides, vault).map((i) => i.code).sort();
+};
+// 改一张卡：读出来（先归一成 LF，替换都按 LF 写）、改、写回去（LF）
 function editCard(file, fn) {
-  const next = fn(fs.readFileSync(file, "utf8"));
-  assert.ok(!/\r\n/.test(next), "测试里写回的卡片要保持 LF");
+  const next = fn(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
+  assert.ok(!/\r\n/.test(next), "测试里写回的文件保持 LF");
   fs.writeFileSync(file, next, "utf8");
 }
 const cjkIn = (text) => [...new Set(String(text).match(CJK_RE) || [])].filter((c) => !CJK_ALLOWLIST.includes(c));
@@ -423,4 +443,130 @@ test("故意弄坏的副本：英文小节里的悬空链接、指向自己的�
     assert.ok(w.issues.some((i) => i.code === "self_wikilink"), JSON.stringify(w.issues));
     assert.equal(w.errorCount, 0, "自指只是警告");
   } finally { rm(dir); }
+});
+
+// ======================================================================
+// ④ 换行符归一（72cc50c 之后回修）：Windows 上重新克隆 / 检出时 core.autocrlf=true 会把 LF 写成 CRLF，
+//    同一份知识库不能因为换行符不同而解析出不同的结果。归一只在 lib/vault.mjs 读入卡片文本的入口做。
+// ======================================================================
+
+// loadVault 的结果里除 vaultDir / loadedAt 之外的全部内容（byId 是 Map，单独比键的顺序）
+function snapshot(v) {
+  return JSON.stringify({ version: v.version, parseIssues: v.parseIssues, nodes: v.nodes, edges: v.edges, backlinks: [...v.backlinks], byId: [...v.byId.keys()] });
+}
+
+test("换行符归一：知识库副本全部转成 CRLF 后，loadVault 的结果与 LF 版本逐字节相同", () => {
+  const lf = vaultCopy("lf"), crlf = vaultCopy("crlf");
+  try {
+    assert.ok(fs.readFileSync(path.join(crlf, "concepts", "physics", `${MIS_ID}.md`), "utf8").includes("\r\n"), "副本确实写成了 CRLF");
+    const a = loadVault(lf), b = loadVault(crlf);
+    assert.equal(snapshot(b), snapshot(a), "CRLF 与 LF 的 loadVault 结果逐字节相同");
+    assert.equal(b.version, a.version, "版本号只看内容、不看换行符");
+    assert.equal(computeVaultVersion(crlf), computeVaultVersion(lf));
+    for (const n of b.nodes) {
+      const was = a.byId.get(n.id);
+      assert.ok(!/\r/.test(n.body) && !/\r/.test(n.body_en), `${n.id}：中文段与英文段里都不留 \\r`);
+      assert.equal(n.body.split("\n")[0], `# ${n.title}`, `${n.id}：body 只取中文段，第一行是中文标题`);
+      assert.equal(n.body_en.split("\n")[0], `# ${n.title_en}`, `${n.id}：英文段第一行是英文标题`);
+      assert.equal(n.body.includes(EN_SECTION_MARKER), false, `${n.id}：中文段里没有标记行`);
+      assert.deepEqual(n.linkRefs, was.linkRefs, `${n.id}：linkRefs`);
+      assert.deepEqual(n.linkRefs_en, was.linkRefs_en, `${n.id}：linkRefs_en`);
+      assert.deepEqual(EN_KEYS.map((k) => n[k]), EN_KEYS.map((k) => was[k]), `${n.id}：英文字段`);
+      assert.deepEqual(Object.keys(n), [...LEGACY_KEYS, ...EN_KEYS], `${n.id}：字段与顺序不变`);
+    }
+    // 校验与版本号都从 readOfficialFiles 的 raw 来：raw 也已归一
+    assert.ok(readOfficialFiles(crlf).every((f) => !/\r\n/.test(f.raw)), "readOfficialFiles 给出的 raw 不带 CRLF");
+    assert.deepEqual(validateVault(crlf), validateVault(lf), "既有校验的结果（含版本号）相同");
+    assert.equal(validateVault(crlf).errorCount + validateVault(crlf).warnCount, 0);
+  } finally { rm(lf); rm(crlf); }
+});
+
+test("换行符归一：lint 在 CRLF 副本上 0 错 0 警，输出与 LF 副本逐字相同", () => {
+  const lf = vaultCopy("lf"), crlf = vaultCopy("crlf");
+  try {
+    const a = runLint({ DYNA_VAULT_DIR: lf }), b = runLint({ DYNA_VAULT_DIR: crlf });
+    assert.equal(b.status, 0, b.out);
+    assert.match(b.out, /通过：0 个错误，0 个警告/);
+    assert.equal(b.out, a.out, "CRLF 与 LF 的 lint 输出逐字相同");
+    assert.equal(b.out.match(/\[([a-z_]+)\]/g), null, "没有任何问题被报出来");
+    assert.deepEqual(polishCodes(crlf), polishCodes(lf));
+  } finally { rm(lf); rm(crlf); }
+});
+
+test("换行符归一：直接把含 \\r\\n 的卡片文本喂给解析函数，中英两段照常切出，与 LF 文本的结果逐字节相同", () => {
+  const lines = [
+    "---", "id: t.a", "type: concept", "title: 测试节点", "subject: physics", "stage: 高中", "summary: 摘要",
+    "rubric:", "  - level: explain", "    criterion: 能解释", "title_en: Test node", "rubric_en:", "  - level: explain", '    criterion: "Can explain"',
+    "---", "", "# 测试节点", "", "## 关联", "- [[t.b|别名]]", "", EN_SECTION_MARKER, "# Test node", "", "## Related", "- [[t.b|Alias]]", "",
+  ];
+  const lf = lines.join("\n"), crlf = lines.join("\r\n");
+  assert.deepEqual(parseCard(crlf), parseCard(lf), "CRLF 与 LF 的卡片解析结果逐字节相同");
+  const card = parseCard(crlf);
+  assert.equal(card.body, "\n# 测试节点\n\n## 关联\n- [[t.b|别名]]\n\n", "中文段：标记行之前，不带 \\r");
+  assert.equal(card.body_en, "\n# Test node\n\n## Related\n- [[t.b|Alias]]\n", "英文段：标记行之后，不带 \\r");
+  assert.deepEqual(card.links, [{ target: "t.b", alias: "别名" }]);
+  assert.deepEqual(card.links_en, [{ target: "t.b", alias: "Alias" }]);
+  assert.equal(card.frontmatter.title_en, "Test node");
+  assert.equal(card.frontmatter.stage, "高中");
+  // 只切正文：两种换行符下结果相同；没有标记行时英文段为空
+  const same = { body: "中文\n\n", body_en: "\n英文\n" };
+  assert.deepEqual(splitBodySections(`中文\n\n${EN_SECTION_MARKER}\n英文\n`), same);
+  assert.deepEqual(splitBodySections(`中文\r\n\r\n${EN_SECTION_MARKER}\r\n英文\r\n`), same);
+  assert.deepEqual(splitBodySections("只有中文\r\n"), { body: "只有中文\n", body_en: "" });
+  // 改动前就有的行为不变：没有 frontmatter 照样报错
+  assert.throws(() => parseCard(crlf.replace(/^---\r\n/, "")), /frontmatter/);
+});
+
+// ======================================================================
+// ⑤ 老师通过提案收录的新卡（lib/notes.mjs：proposeFromNote → approveProposal）：发布时不带英文，学段是自由文本。
+//    lint 对这类卡不要求「英文齐全」与学段取值——不然老师一通过提案，检查就变红；其余检查照常。
+// ======================================================================
+
+// 走一遍真实流程：学生写笔记 → 提议收录 → 老师通过并发布。只用临时的数据目录与知识库副本。
+function publishProposal(opts) {
+  const note = createNote({ title: "乳化剂为什么能洗掉油污", subject: "chemistry", content: "洗涤剂把油打散成小油滴，静置后还会重新分层。", links: ["chem.solubility.emulsification"] }, opts);
+  const proposal = proposeFromNote(note.id, {}, opts);
+  approveProposal(proposal.id, { reviewer: "王老师" }, opts);
+  return proposal.payload.id;
+}
+
+test("提案收录的新卡（没有英文、学段是自由文本）：老师发布之后 lint 仍是 0 错 0 警", () => {
+  const dir = vaultCopy(), dataDir = tmpDir("dynabook-polish-vault-en-data-");
+  try {
+    const id = publishProposal({ dataDir, vaultDir: dir });
+    const vault = loadVault(dir);
+    const card = vault.byId.get(id);
+    assert.ok(card, "提案已经发布成知识库里的一张卡");
+    assert.ok(id.startsWith("user."), "proposeFromNote 生成的 id 以 user. 开头");
+    assert.deepEqual([card.title_en, card.summary_en, card.stage_en, card.body_en, card.rubric_en], ["", "", "", "", []], "发布出来的卡不带英文");
+    assert.ok(!STAGES.includes(card.stage), `学段是自由文本（这里是「${card.stage}」）`);
+    assert.equal(validateVault(dir).ok, true, "既有校验照常通过");
+    assert.deepEqual(polishCodes(dir), [], "新增的校验不要求这张卡有英文，也不管它的学段写法");
+    const r = runLint({ DYNA_VAULT_DIR: dir });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /通过：0 个错误，0 个警告/);
+    assert.match(r.out, /vault: 28 个节点（concept 18 \/ method 4 \/ misconception 6）/);
+  } finally { rm(dir); rm(dataDir); }
+});
+
+test("豁免只限「英文齐全」与学段取值，且只认 user. 开头的提案卡；其余检查照常", () => {
+  const dir = vaultCopy(), dataDir = tmpDir("dynabook-polish-vault-en-data-");
+  try {
+    const id = publishProposal({ dataDir, vaultDir: dir });
+    const file = fileOf(loadVault(dir), id);
+    // ① 标题带「误解：」：界面靠这个前缀辨认误解，提案卡也不能带，照常报
+    editCard(file, (raw) => raw.replace(/^title: /m, "title: 误解："));
+    assert.deepEqual(polishCodes(dir), ["misconception_prefix"]);
+    editCard(file, (raw) => raw.replace(/^title: 误解：/m, "title: "));
+    assert.deepEqual(polishCodes(dir), []);
+    // ② 只补了一半英文：有英文的部分照常核对（英文标题里出现中文没有的数字 3）
+    editCard(file, (raw) => raw.replace(/^summary: /m, 'title_en: "3"\nsummary: '));
+    assert.deepEqual(polishCodes(dir), ["english_numbers_mismatch"]);
+    editCard(file, (raw) => raw.replace(/^title_en: "3"\n/m, ""));
+    assert.deepEqual(polishCodes(dir), []);
+    // ③ 同一张卡换成不是 user. 开头的 id（没走提案流程、手写进知识库的卡）：仍然要求英文齐全与学段取值
+    editCard(file, (raw) => raw.replace(/^id: user\./m, "id: custom."));
+    fs.renameSync(file, path.join(path.dirname(file), `${id.replace(/^user\./, "custom.")}.md`));
+    assert.deepEqual(polishCodes(dir), [...Array(5).fill("missing_english"), "bad_stage"].sort());
+  } finally { rm(dir); rm(dataDir); }
 });
