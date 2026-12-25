@@ -114,6 +114,26 @@ export function validateAssignmentPack(pkg, officialIds) {
   return { ok: errors.length === 0, errors, assignments: errors.length ? [] : assignments, exportedAt: validDate(pkg.exportedAt) ? pkg.exportedAt : null, teacherName: typeof pkg.teacherName === "string" ? pkg.teacherName.slice(0, 60) : "" };
 }
 
+// 节点的英文字段（title_en / summary_en / stage_en / rubric_en / body_en / linkRefs_en，与服务端 lib/service.mjs 的放行清单同一份）是可选的：
+// 有且类型对，就按中文同样的上限放行，追加在既有字段之后；没有就不补——修复前导出的旧学习包照样能导入，界面回落中文。
+function englishNodeFields(n) {
+  const out = {};
+  // 顺序与服务端一致：title_en / summary_en / stage_en / rubric_en / body_en / linkRefs_en
+  for (const k of ["title_en", "summary_en", "stage_en"]) {
+    if (typeof n[k] === "string" && n[k]) out[k] = n[k].slice(0, k === "stage_en" ? 20 : k === "title_en" ? 100 : 400);
+  }
+  if (Array.isArray(n.rubric_en) && n.rubric_en.length) {
+    out.rubric_en = n.rubric_en.filter((r) => isObj(r) && typeof r.criterion === "string").slice(0, 12)
+      .map((r) => ({ level: typeof r.level === "string" ? r.level.slice(0, 30) : "", criterion: r.criterion.slice(0, 400) }));
+  }
+  if (typeof n.body_en === "string" && n.body_en) out.body_en = n.body_en.slice(0, 5000);
+  if (Array.isArray(n.linkRefs_en) && n.linkRefs_en.length) {
+    const clip = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v.slice(0, 120)]));
+    out.linkRefs_en = n.linkRefs_en.filter((l) => isObj(l) && typeof l.target === "string").slice(0, 40).map(clip);
+  }
+  return out;
+}
+
 export function validateReportPackage(pkg) {
   const errors = [];
   if (!isObj(pkg)) return { ok: false, errors: [t("validate.notReport")], report: null };
@@ -152,7 +172,10 @@ export function validateReportPackage(pkg) {
     if (!subject) errors.push(t("validate.nodeSubject", node));
     const title = safeText(n.title, 1, 100, t("validate.nodeTitle", node), errors);
     const summary = safeText(n.summary, 0, 400, t("validate.nodeSummary", node), errors, { optional: true });
-    nodes.push({ id, type, subject, title, summary, stage: typeof n.stage === "string" ? n.stage.slice(0, 20) : "", layer: n.layer === "personal" ? "personal" : "official" });
+    nodes.push({
+      id, type, subject, title, summary, stage: typeof n.stage === "string" ? n.stage.slice(0, 20) : "", layer: n.layer === "personal" ? "personal" : "official",
+      ...englishNodeFields(n),
+    });
   }
   const edgesRaw = Array.isArray(graphRaw.edges) ? graphRaw.edges : [];
   if (edgesRaw.length > 1500) errors.push(t("validate.tooManyEdges"));
@@ -196,7 +219,11 @@ export function validateReportPackage(pkg) {
       id: e.id.slice(0, 80), conceptId: e.conceptId, sourceType: e.sourceType, outcome: e.outcome, status: e.status,
       independence: typeof e.independence === "string" ? e.independence.slice(0, 30) : "",
       quote, createdAt: validDate(e.createdAt) ? e.createdAt : new Date(0).toISOString(),
-      sourceRef: isObj(e.sourceRef) ? { guide: typeof e.sourceRef.guide === "string" ? e.sourceRef.guide.slice(0, 30) : undefined, step: typeof e.sourceRef.step === "string" || typeof e.sourceRef.step === "number" ? e.sourceRef.step : undefined, assignmentId: typeof e.sourceRef.assignmentId === "string" ? e.sourceRef.assignmentId.slice(0, 80) : undefined } : {},
+      sourceRef: isObj(e.sourceRef) ? {
+        guide: typeof e.sourceRef.guide === "string" ? e.sourceRef.guide.slice(0, 30) : undefined, step: typeof e.sourceRef.step === "string" || typeof e.sourceRef.step === "number" ? e.sourceRef.step : undefined, assignmentId: typeof e.sourceRef.assignmentId === "string" ? e.sourceRef.assignmentId.slice(0, 80) : undefined,
+        // 学生自己选的档位（复习 / 课堂自评）：教师页、报告页据此如实显示「选了哪一档、实际记成哪一档」；只认三个档位，没有就不补
+        ...(["explain", "getting_there", "not_yet"].includes(e.sourceRef.selfRating) ? { selfRating: e.sourceRef.selfRating } : {}),
+      } : {},
       suggestion: isObj(e.suggestion) && typeof e.suggestion.text === "string" ? { text: safeText(e.suggestion.text, 0, 500, t("validate.evidenceSuggestion", ev), errors, { optional: true }) } : undefined,
     });
   }

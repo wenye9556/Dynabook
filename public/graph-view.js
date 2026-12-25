@@ -2,6 +2,7 @@
 // 单学科筛选时改用单列紧凑布局（较窄 viewBox，便于平板竖屏阅读）；平板/手机可配合 bindGraphZoom 捏合缩放与拖动平移。
 // 自由网络的布局算法与纯函数（forceLayout / edgeStyleOf / nodeRadiusOf）也在本文件，便于 node --test 直接单测。
 import { t } from "./i18n-p0.js";
+import { nodeInView } from "./p0-ui.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const SUBJECT_ORDER = ["physics", "chemistry", "history"];
@@ -435,15 +436,20 @@ export function renderGraph(container, data, options = {}) {
   }
 
   // 学科标题
+  const stageHeads = [];
   for (const b of subjectBlocks) {
     const headY = single ? 220 : 164;
     const lineY = headY + 10;
     const g = el("g", { class: "gv-subject-head" });
     g.append(txt("text", { x: b.x, y: headY, class: "gv-subject-title" }, subjectLabel(b.subject)));
-    if (b.stage) g.append(txt("text", { x: b.x + (single ? 54 : 44), y: headY, class: "gv-subject-stage" }, b.stage));
+    // 学段标签按界面语言取：英文界面是卡片上的英文，没有英文的卡退回中文
+    if (b.stage) g.append(txt("text", { x: b.x + (single ? 54 : 44), y: headY, class: "gv-subject-stage" }, nodeInView(b.concepts[0]).stage));
     g.append(txt("text", { x: b.x + b.w, y: headY, class: "gv-subject-count", "text-anchor": "end" }, t("gv.conceptCount", b.concepts.length)));
     g.append(el("line", { x1: b.x, y1: lineY, x2: b.x + b.w, y2: lineY, stroke: "var(--line)", "stroke-width": 1 }));
     svg.append(g);
+    // 学段标签跟在学科名后面：学科名不一定是两个汉字（英文界面是 Physics / Chemistry），按实际宽度排，免得压在一起。
+    // svg 挂进页面之前量不到宽度，所以先记下，最后统一排（placeStageLabels）。
+    if (b.stage) stageHeads.push({ g, minX: b.x + (single ? 54 : 44), afterTitle: b.x + 8 });
     if (b.mis.length) {
       svg.append(txt("text", { x: b.x, y: b.misHeaderY, class: "gv-mis-head" }, t("gv.misHead")));
     }
@@ -567,6 +573,18 @@ export function renderGraph(container, data, options = {}) {
     return;
   }
   container.replaceChildren(svg);
+  placeStageLabels(stageHeads);
+}
+
+// 学段标签排在学科名后面（见 renderGraph 的学科标题）：x = max(原来的固定偏移, 学科名实际宽度 + 间距)。
+// 中文界面学科名是两个汉字，量出来与固定偏移一致，位置不变；量不到宽度（未渲染 / 测试桩）就保持原样。
+function placeStageLabels(list) {
+  for (const { g, minX, afterTitle } of list) {
+    if (!g || typeof g.querySelector !== "function") continue;
+    const titleEl = g.querySelector(".gv-subject-title"), stageEl = g.querySelector(".gv-subject-stage");
+    const width = titleEl && stageEl && typeof titleEl.getComputedTextLength === "function" ? titleEl.getComputedTextLength() : 0;
+    if (width) stageEl.setAttribute("x", String(Math.max(minX, afterTitle + Math.ceil(width))));
+  }
 }
 
 // ---------------- 自由网络视图（T2）：Obsidian 风格力导向布局 ----------------

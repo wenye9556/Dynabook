@@ -152,7 +152,8 @@ function liveLabels(keys, prefix) {
 const STATE_KEYS = ["unseen", "insufficient", "emerging", "secure", "transfer", "misconception"];
 export const STATE_LABELS = liveLabels(STATE_KEYS, "state");
 export const STATE_SHORT = liveLabels(STATE_KEYS, "state.short");
-export const SOURCE_LABELS = liveLabels(["guide_step", "exposure", "reflection", "review_self", "teacher_confirm"], "source");
+// classroom_self：课堂里学生点了「把这次作答记下来」才入账的自评（2026-12-25 起有了生产者，标签必须跟上有，否则证据行直接显示内部名称）
+export const SOURCE_LABELS = liveLabels(["guide_step", "exposure", "reflection", "review_self", "classroom_self", "teacher_confirm"], "source");
 export const OUTCOME_LABELS = liveLabels(["correct", "corrected", "partial", "incorrect", "observed", "triggered", "resolved"], "outcome");
 export const SUBJECT_LABELS = liveLabels(["physics", "chemistry", "history", "cross"], "subject");
 export const TYPE_LABELS = liveLabels(["concept", "method", "misconception", "note"], "type");
@@ -177,9 +178,21 @@ function localized(prefix, value, fallbackKey) {
   return v === key ? t(fallbackKey) : v;
 }
 
+// 自评证据（复习 / 课堂）记下的结果有时与学生选的档位对不上：回答是「不知道」时，不管选哪一档都按最低档记（lib/evidence.mjs 的
+// selfRatingOutcome），学生选的档位留在 sourceRef.selfRating。这时把两样都如实写出来，免得学生以为自己选的档位被改了。
+const SELF_RATING_OUTCOME = { explain: "correct", getting_there: "partial", not_yet: "incorrect" };
+function selfOutcomeText(e) {
+  const chosen = e.sourceRef?.selfRating;
+  if (chosen !== "not_yet" && SELF_RATING_OUTCOME[chosen] && e.outcome === "incorrect") {
+    return t("outcome.self.dontKnow", t(`review.rating.${chosen}`), t("outcome.self.incorrect"));
+  }
+  return localized("outcome.self", e.outcome, "outcome.self.default");
+}
+
 export function outcomeText(e) {
   if (!e) return "";
-  if (e.sourceType === "review_self") return localized("outcome.self", e.outcome, "outcome.self.default");
+  // 课堂自评与复习自评是同一种自述（能讲清楚 / 有点思路 / 还不稳），说法相同
+  if (e.sourceType === "review_self" || e.sourceType === "classroom_self") return selfOutcomeText(e);
   if (e.sourceType === "reflection") return localized("outcome.reflection", e.outcome, "outcome.reflection.default");
   if (e.sourceType === "teacher_confirm") return localized("outcome.teacher", e.outcome, "outcome.teacher.default");
   return OUTCOME_LABELS[e.outcome] || e.outcome || "";
@@ -219,6 +232,27 @@ export function scorePercent(v) {
   return Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 100);
 }
 
+// ---------- 知识库节点在界面上的说法（中英） ----------
+// 知识库节点自带英文字段（title_en / summary_en / stage_en / rubric_en / body_en / linkRefs_en）。界面语言为 en 时取英文；
+// 空的或根本没有的退回中文——提案收录的新卡（user. 开头）没有英文，旧学习包里也没有这些字段。中文界面一律中文。
+// 返回挑好的六个说法（新对象），不改传入的节点；map / teacher / graph-view 共用。
+const rubricUsable = (list) => Array.isArray(list) && list.length > 0
+  && list.every((r) => r && typeof r.criterion === "string" && r.criterion.trim());
+export function nodeInView(node, lang = getLang()) {
+  const n = node || {};
+  const en = lang === "en";
+  const text = (v, base) => (en && typeof v === "string" && v.trim() ? v : typeof base === "string" ? base : "");
+  const list = (v, base) => (en && Array.isArray(v) && v.length ? v : Array.isArray(base) ? base : []);
+  return {
+    title: text(n.title_en, n.title),
+    summary: text(n.summary_en, n.summary),
+    stage: text(n.stage_en, n.stage),
+    rubric: en && rubricUsable(n.rubric_en) ? n.rubric_en : Array.isArray(n.rubric) ? n.rubric : [],
+    body: text(n.body_en, n.body),
+    linkRefs: list(n.linkRefs_en, n.linkRefs),
+  };
+}
+
 // ---------- 今日复习：来源、任务类型、理由 ----------
 // 服务端的复习队列里带着拼好的中文理由和内部任务类型（lib/mastery.mjs，冻结件，不改它）。界面不显示它们，
 // 而是用条目里的结构化字段（来源、任务类型、知识点、节点状态）按当前语言在这里重新拼。
@@ -243,7 +277,7 @@ export function reviewItemView(item, graph = {}) {
   const nodeOf = (id) => nodes.find((n) => n?.id === id) || null;
   const a = item?.kind === "assignment" ? item.assignment : null;
   if (a) {
-    const names = (Array.isArray(a.conceptIds) ? a.conceptIds : []).map(nodeOf).filter(Boolean).map((n) => n.title);
+    const names = (Array.isArray(a.conceptIds) ? a.conceptIds : []).map(nodeOf).filter(Boolean).map((n) => nodeInView(n).title);
     return {
       source: assignmentSource(a), task: reviewTaskText(a.taskType),
       reason: names.length ? t("review.forNode", names.join(t("list.comma"))) : "",

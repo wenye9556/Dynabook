@@ -2,7 +2,7 @@ import { renderGraph } from "./graph-view.js";
 import {
   h, api, fmtDate, downloadJson, readFileJson, toast, randomId, errMsg, codeMessage, loadFailedBox,
   STATE_LABELS, OUTCOME_LABELS, SUBJECT_LABELS, TYPE_LABELS, TASK_LABELS,
-  stateChip, sourceText, outcomeText, stateText, initEink, scorePercent,
+  stateChip, sourceText, outcomeText, stateText, initEink, scorePercent, nodeInView, openDialog, closeDialog,
 } from "./p0-ui.js";
 import {
   validateReportPackage, validateAssignmentPack, PACKAGE_MAX_BYTES, SCHEMA_ASSIGNMENT_PACK, summaryField, learnerDisplayName, completedSelfRating,
@@ -22,6 +22,10 @@ let draftAssignments = [];
 let proposals = [];
 let proposalCache = null;
 let proposalsLoaded = false;
+// 当前学习包是不是从这台电脑载入的（「载入本机学习包」）。文件导入的不是——那是别的设备导出的。
+let reportFromLocal = false;
+// 确认框要确认的那个误解（点「确认已纠正」时记下）
+let confirmFixedNodeId = null;
 
 const stateOf = (id) => report?.mastery?.states?.[id] || { state: "unseen", score: 0, confidence: 0, evidenceCount: 0, pendingCount: 0 };
 const nodeOf = (id) => report?.graph?.nodes?.find((n) => n.id === id) || null;
@@ -152,12 +156,14 @@ function renderAnalysis() {
 function renderTeacherNodeList() {
   const rows = report.graph.nodes.map((n) => {
     const st = stateOf(n.id);
+    // 标题、摘要按界面语言取（英文界面取卡片上的英文，没有英文的卡退回中文）
+    const view = nodeInView(n);
     return h("button", { class: "node-row", type: "button", onclick: () => selectNode(n.id) },
       h("div", { class: "node-row-top" },
-        h("span", { class: "node-row-title" }, n.title),
+        h("span", { class: "node-row-title" }, view.title),
         n.type === "method" ? h("span", { class: "chip plain" }, t("map.methodTag")) : stateChip(st.state),
       ),
-      h("div", { class: "node-row-summary" }, `${SUBJECT_LABELS[n.subject] || n.subject} · ${TYPE_LABELS[n.type] || n.type}${n.summary ? " · " + n.summary : ""}`),
+      h("div", { class: "node-row-summary" }, `${SUBJECT_LABELS[n.subject] || n.subject} · ${TYPE_LABELS[n.type] || n.type}${view.summary ? " · " + view.summary : ""}`),
     );
   });
   $("teacherNodeList").replaceChildren(...rows);
@@ -172,7 +178,7 @@ function renderFocusList(focus) {
     const st = stateOf(n.id);
     return h("div", { class: `focus-item ${selectedNodeId === n.id ? "active" : ""}` },
       h("div", { class: "focus-top" },
-        h("span", { class: "focus-title" }, n.title),
+        h("span", { class: "focus-title" }, nodeInView(n).title),
         stateChip(st.state),
       ),
       h("div", { class: "focus-meta" }, t("analysis.focusMeta", SUBJECT_LABELS[n.subject] || n.subject, st.evidenceCount, st.pendingCount || 0)),
@@ -200,19 +206,21 @@ function renderEvidence() {
     return;
   }
   const st = stateOf(node.id);
-  $("evidenceSub").textContent = `${node.title} · ${stateText(st.state)}`;
+  const view = nodeInView(node);
+  $("evidenceSub").textContent = `${view.title} · ${stateText(st.state)}`;
   const items = (report.evidence || [])
     .filter((e) => e.conceptId === node.id && e.sourceType !== "exposure" && !["rejected", "superseded"].includes(e.status))
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const summary = h("div", { class: "selected-summary" },
-    h("h3", {}, node.title),
-    h("p", {}, node.summary || ""),
+    h("h3", {}, view.title),
+    h("p", {}, view.summary || ""),
     node.type === "misconception"
       ? h("p", { class: "summary-line" }, t("analysis.misSummary", st.evidenceCount, st.resolutionCount || 0, st.resolvedBy ? (st.resolvedBy === "teacher" ? t("node.byTeacher") : t("node.byReview")) : ""))
       : node.type !== "method"
         ? h("p", { class: "summary-line" }, t("analysis.masterySummary", scorePercent(st.score), scorePercent(st.confidence), st.evidenceCount, st.pendingCount || 0))
         : h("p", { class: "summary-line" }, t("analysis.methodSummary")),
     st.state === "misconception" && node.type !== "misconception" && st.resolutionCount > 0 ? h("p", { class: "summary-line" }, t("analysis.misProgress", st.resolutionCount)) : null,
+    node.type === "misconception" && st.state === "misconception" ? confirmFixedRow() : null,
   );
   const rows = items.map((e) => h("div", { class: `t-evidence ${e.status === "suggested" ? "pending" : ""}` },
     h("div", { class: "t-evidence-head" },
@@ -234,6 +242,68 @@ function renderEvidence() {
     rows.push(h("p", { class: "side-hint" }, t("analysis.pendingNote")));
   }
   $("evidencePanel").replaceChildren(summary, ...rows);
+}
+
+// ---------------- 老师确认误解已纠正（tmp/polish/DECISIONS.md 第 2 节） ----------------
+// 「确认已纠正」只对「本机学习包 + 教师视图」开放：确认会往这台电脑的学习账本记一条「老师确认」。文件导入的学习包是别的设备
+// 导出的，在这里确认会记到错的账本上——那种情况不给按钮，只说清该去哪里操作。家长视图是只读摘要，也不给。
+function confirmFixedRow() {
+  if (role !== "teacher") return null;
+  if (!reportFromLocal) return h("p", { class: "side-hint", id: "confirmFixedHint" }, t("misfix.fileOnly"));
+  return h("p", { class: "summary-line" },
+    h("button", { class: "btn small primary", type: "button", id: "btnConfirmFixed", onclick: openConfirmFixed }, t("misfix.btn")),
+  );
+}
+
+// 确认框：说清这一步会做什么（记一条「老师确认」的证据，误解随之解除）；备注可不写
+function openConfirmFixed() {
+  const node = nodeOf(selectedNodeId);
+  if (!node) return;
+  confirmFixedNodeId = node.id;
+  $("confirmFixedExplain").textContent = t("misfix.explain", nodeInView(node).title);
+  $("confirmFixedNote").value = "";
+  $("confirmFixedOk").disabled = false;
+  openDialog($("confirmFixedDialog"));
+  // 焦点落在备注上：回车只换行，不会误触「确认」
+  setTimeout(() => $("confirmFixedNote").focus(), 40);
+}
+
+async function confirmFixed() {
+  const nodeId = confirmFixedNodeId;
+  if (!nodeId) return;
+  const btn = $("confirmFixedOk");
+  btn.disabled = true;
+  try {
+    await api("/api/misconceptions/confirm-fixed", { method: "POST", body: { nodeId, by: "teacher", note: $("confirmFixedNote").value.trim() } });
+  } catch (e) {
+    // 服务端带码的报错（已经解除、找不到这个误解……）按码给当前语言的一句话，没有码的回落通用句；原话只进 console
+    console.warn("[teacher] confirm-fixed 没成功：", e?.status || "", e?.serverCode || "", e?.message || "");
+    closeDialog($("confirmFixedDialog"));
+    toast(codeMessage(e) || errMsg(e), "error", 5200);
+    confirmFixedNodeId = null;
+    btn.disabled = false;
+    await refreshAfterConfirm(nodeId);
+    return;
+  }
+  closeDialog($("confirmFixedDialog"));
+  confirmFixedNodeId = null;
+  toast(t("misfix.done"), "ok", 4600);
+  await refreshAfterConfirm(nodeId);
+}
+
+// 记下（或没记下）老师的确认之后，重新取本机学习包并保持选中的节点：老师当场看到这个误解已解除、证据里多了一条「老师确认」。
+// 清空「加入复习」的草稿之类的事不做——那不是这一次操作的内容。
+async function refreshAfterConfirm(keepNodeId) {
+  try {
+    const check = validateReportPackage(await api("/api/export/report"));
+    if (!check.ok) throw new Error(t("teacher.invalid", check.errors.slice(0, 3).join(t("list.sep"))));
+    report = check.report;
+    if (nodeOf(keepNodeId)) selectedNodeId = keepNodeId;
+    showReport();
+  } catch (e) {
+    console.warn("[teacher] 确认后没能刷新：", e?.status || "", e?.message || "");
+    toast(t("map.refreshFailed", codeMessage(e) || errMsg(e)), "error", 4600);
+  }
 }
 
 // ---------------- 布置复习 ----------------
@@ -584,19 +654,30 @@ function renderSummary() {
 // 存进当前标签页，刷新后照旧校验一遍再恢复，老师不用重新找文件。只对紧跟着的那一次刷新有效（用掉即删）：
 // 平时打开教师页、演示入口自动载入，都照旧从导入页或本机学习包开始。
 const SESSION_KEY = "dyna.teacher.pack";
+// 那份快照是不是本机学习包：切换语言整页刷新后，「确认已纠正」只对本机学习包开放这件事要接着成立
+const LOCAL_KEY = "dyna.teacher.pack.local";
 
 function saveSession() {
   // 存不下（超出上限）就当没导入过，刷新后照旧回到导入页
-  try { if (report) sessionStorage.setItem(SESSION_KEY, JSON.stringify(report)); } catch {}
+  try {
+    if (report) sessionStorage.setItem(SESSION_KEY, JSON.stringify(report));
+    if (report && reportFromLocal) sessionStorage.setItem(LOCAL_KEY, "1");
+  } catch {}
 }
 
 function restoreSession() {
   let saved = null;
-  try { saved = sessionStorage.getItem(SESSION_KEY); sessionStorage.removeItem(SESSION_KEY); } catch {}
+  let local = false;
+  try {
+    saved = sessionStorage.getItem(SESSION_KEY); sessionStorage.removeItem(SESSION_KEY);
+    local = sessionStorage.getItem(LOCAL_KEY) === "1"; sessionStorage.removeItem(LOCAL_KEY);
+  } catch {}
   if (!saved) return false;
   let check = null;
   try { check = validateReportPackage(JSON.parse(saved)); } catch {}
   if (!check || !check.ok) return false;
+  // 没带本机标记的快照（修复前存的、或文件导入的）一律当作文件导入的：宁可不给按钮，也不把确认记到错的账本上
+  reportFromLocal = local;
   adoptReport(check.report);
   return true;
 }
@@ -625,6 +706,8 @@ $("fileReport").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const pkg = await readFileJson(file, PACKAGE_MAX_BYTES);
+    // 文件导入的学习包：是别的设备导出的，不在这台电脑上记老师的确认
+    reportFromLocal = false;
     await acceptReport(pkg);
     toast(t("teacher.imported", learnerDisplayName(report.learner.name)), "ok");
   } catch (err) {
@@ -639,6 +722,7 @@ $("btnLoadLocal").addEventListener("click", async (ev) => {
   try {
     const pkg = await api("/api/export/report");
     await acceptReport(pkg);
+    reportFromLocal = true;
     toast(t("teacher.loadedLocal"), "ok", 4200);
   } catch (err) {
     toast(errMsg(err), "error", 4600);
@@ -651,6 +735,9 @@ $("btnFillTemplate").addEventListener("click", fillTemplate);
 $("btnAddAssignment").addEventListener("click", addAssignment);
 $("btnExportPack").addEventListener("click", exportPack);
 $("btnRefreshProposals").addEventListener("click", loadProposals);
+$("confirmFixedCancel").addEventListener("click", () => closeDialog($("confirmFixedDialog")));
+$("confirmFixedClose").addEventListener("click", () => closeDialog($("confirmFixedDialog")));
+$("confirmFixedOk").addEventListener("click", confirmFixed);
 $("btnLang").addEventListener("click", () => { saveSession(); switchLang(); });
 $("btnEink").addEventListener("click", () => {
   const on = eink.toggle();

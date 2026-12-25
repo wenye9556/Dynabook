@@ -223,6 +223,27 @@
   </section>
 </main>
 
+<!-- 老师确认某个误解已纠正：说清这一步会做什么（记一条「老师确认」的证据，误解随之解除）；备注可不写 -->
+<dialog id="confirmFixedDialog" class="p0-dialog" aria-labelledby="confirmFixedTitle">
+  <div class="dialog-head">
+    <div>
+      <h3 id="confirmFixedTitle" data-i18n="misfix.title">确认这个误解已纠正？</h3>
+      <p id="confirmFixedExplain"></p>
+    </div>
+    <button class="icon-btn" type="button" id="confirmFixedClose" aria-label="关闭" data-i18n-aria="common.close">×</button>
+  </div>
+  <div class="dialog-body">
+    <label class="field">
+      <span data-i18n="misfix.noteLabel">备注（可不写）</span>
+      <textarea id="confirmFixedNote" class="textarea" rows="2" maxlength="500" placeholder="例如：当面让学生讲了一次，讲清楚了。" data-i18n-ph="misfix.notePh"></textarea>
+    </label>
+  </div>
+  <div class="dialog-foot">
+    <button class="btn" type="button" id="confirmFixedCancel" data-i18n="misfix.cancel">先不确认</button>
+    <button class="btn primary" type="button" id="confirmFixedOk" data-i18n="misfix.btn">确认已纠正</button>
+  </div>
+</dialog>
+
 <div id="toast" class="p0-toast hidden" role="status" aria-live="polite"></div>
 <script type="module" src="teacher.js"></script>
 <!-- 应用壳：按 <body data-page="teacher"> 装左侧 / 底部导航，高亮「教师」 -->

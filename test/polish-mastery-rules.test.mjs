@@ -311,7 +311,9 @@ test("③ 连着两次「还不稳」都如实入账，不会被去重吞掉", (
   assert.equal(listAssignments(opts)[0].status, "assigned");
 });
 
-test("③ 回答明确是「不知道」时，即使自评选了「能讲清楚」也不算完成；证据按学生选的档位如实记录", (t) => {
+// 评审 P2-4：回答被认定为「不知道」时，无论自评选的是哪一档，结果一律按最低档记——说「不知道」不是一次纠正。
+// （这条用例原先钉的是「结果照自评档位记」，即把「不知道 + 能讲清楚」记成一次纠正；按评审回修后改为下面的口径。）
+test("③ 回答明确是「不知道」时，即使自评选了「能讲清楚」也不算完成；结果按最低档记，自评档位照学生选的如实存档", (t) => {
   const { dataDir, vaultDir } = sandbox(t);
   const opts = { dataDir, vaultDir };
   importAssignmentPack(pack(), opts);
@@ -319,11 +321,49 @@ test("③ 回答明确是「不知道」时，即使自评选了「能讲清楚�
     const r = recordReview({ nodeId: NODE_A, assignmentId: "asg_polish_1", prompt: "解释", response, selfRating: rating }, opts);
     assert.equal(r.evidence.quote, response, JSON.stringify(response));
     assert.equal(r.evidence.sourceRef.selfRating, rating);
+    assert.equal(r.evidence.outcome, "incorrect", JSON.stringify(response));   // 结果按最低档记
     assert.equal(r.taskCompleted, false, JSON.stringify(response));
     assert.equal(r.notYet, true, JSON.stringify(response));
     assert.equal(listAssignments(opts)[0].status, "assigned", JSON.stringify(response));
   }
   assert.equal(readProjected(opts).items.filter((e) => e.sourceType === "review_self").length, 4);
+});
+
+test("③ 「不知道」+ 自评高档不算纠正：误解节点上两次「不知道」隔了一整天也不会解除（复习这条路）", (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  const opts = { dataDir, vaultDir };
+  appendEvidence([triggerEvent("2026-12-20T08:00:00Z")], opts);
+  const node = VAULT.byId.get(MIS);
+  // 隔了一整天、跨了日期：照自评档位记的话就是两次「间隔纠正」，误解会被解除
+  const a = appendReviewEvidence({ node, response: "不知道", selfRating: "explain", now: new Date("2026-12-21T02:00:00Z") }, opts);
+  const b = appendReviewEvidence({ node, response: "I don't know", selfRating: "getting_there", now: new Date("2026-12-22T02:00:00Z") }, opts);
+  for (const e of [a, b]) assert.equal(e.outcome, "incorrect");
+  assert.equal(a.sourceRef.selfRating, "explain");        // 学生自己选的档位照原样存着，对得上账
+  assert.equal(b.sourceRef.selfRating, "getting_there");
+  assert.equal(a.quote, "不知道");
+  const s = at(deriveMastery(NODES, readProjected(opts).items, { now: new Date("2026-12-23T04:00:00Z") }), MIS);
+  assert.equal(s.state, "misconception");
+  assert.equal(s.resolutionCount, 0);
+  // 概念节点上同理：不会把分数抬起来
+  const c = appendReviewEvidence({ node: VAULT.byId.get(C), response: "忘了", selfRating: "explain", now: new Date("2026-12-22T02:00:00Z") }, opts);
+  assert.equal(c.outcome, "incorrect");
+  assert.equal(c.sourceRef.selfRating, "explain");
+});
+
+test("③ 对照：正常答对 + 自评高档照常算——误解节点上记一次纠正，隔够间隔的两次解除", (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  const opts = { dataDir, vaultDir };
+  appendEvidence([triggerEvent("2026-12-20T08:00:00Z")], opts);
+  const node = VAULT.byId.get(MIS);
+  const a = appendReviewEvidence({ node, response: "距离越远引力越小，但不是按距离线性变小，是按距离的平方", selfRating: "explain", now: new Date("2026-12-21T02:00:00Z") }, opts);
+  assert.equal(a.outcome, "resolved");
+  assert.equal(at(deriveMastery(NODES, readProjected(opts).items, { now: new Date("2026-12-21T04:00:00Z") }), MIS).resolutionCount, 1);
+  // 回答里带到「不知道」三个字、但不是整句——照常算
+  const b = appendReviewEvidence({ node, response: "不知道该怎么措辞，但引力随距离的平方变小", selfRating: "explain", now: new Date("2026-12-22T02:00:00Z") }, opts);
+  assert.equal(b.outcome, "resolved");
+  const s = at(deriveMastery(NODES, readProjected(opts).items, { now: new Date("2026-12-23T04:00:00Z") }), MIS);
+  assert.equal(s.state, "secure");
+  assert.equal(s.resolvedBy, "spaced_review");
 });
 
 test("③ 解释里带到「不知道」几个字不算：自评为高档时任务照常完成", (t) => {
@@ -574,6 +614,68 @@ test("⑤ 只追加：确认前后账本原有字节一致；误解解除后再�
   assert.equal(readLedger(opts).filter((e) => e.sourceType === "teacher_confirm").length, 2);
 });
 
+// 评审 P2-2：确认接口先验后写——这条确认解除不了误解时，不写任何证据（原先先写后验，会把去重键占掉，之后永远 409）。
+test("⑤ 先验后写：触发记录的时间比这次确认还晚时，不写任何证据，回 409 带 code；时间过了再确认才写得进、解除得了", (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  const opts = { dataDir, vaultDir };
+  // 账本里这条触发记录的时间在「未来」（时钟拨错，或导入的账本带着这样的时间戳）
+  appendEvidence([triggerEvent("2026-12-26T08:00:00Z")], opts);
+  const before = fs.readFileSync(ledgerFile(dataDir));
+  const early = { ...opts, now: new Date("2026-12-26T02:00:00Z") };
+  assert.throws(() => confirmMisconceptionFixed({ nodeId: MIS }, early), err(409, "misconception_confirm_ineffective"));
+  assert.ok(fs.readFileSync(ledgerFile(dataDir)).equals(before), "没有写任何证据");
+  assert.equal(readLedger(opts).filter((e) => e.sourceType === "teacher_confirm").length, 0);
+  assert.equal(getNodeDetailData(MIS, early).state.state, "misconception");
+  // 时间过了那条触发记录：确认解除得了——老师这条路没有被堵死
+  const r = confirmMisconceptionFixed({ nodeId: MIS }, { ...opts, now: new Date("2026-12-26T09:00:00Z") });
+  assert.equal(r.state.state, "secure");
+  assert.equal(r.state.resolvedBy, "teacher");
+  assert.equal(readLedger(opts).filter((e) => e.sourceType === "teacher_confirm").length, 1);
+});
+
+test("⑤ 确认能解除时才写、写了解除；确认时间正好等于触发时间也算在触发之后", (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  const opts = { dataDir, vaultDir };
+  appendEvidence([triggerEvent("2026-12-26T01:00:00.000Z")], opts);
+  const r = confirmMisconceptionFixed({ nodeId: MIS }, { ...opts, now: new Date("2026-12-26T01:00:00.000Z") });
+  assert.equal(r.evidence.sourceType, "teacher_confirm");
+  assert.equal(r.state.state, "secure");
+  assert.equal(r.state.resolvedBy, "teacher");
+  assert.equal(readLedger(opts).filter((e) => e.sourceType === "teacher_confirm").length, 1);
+});
+
+test("⑤ 老师确认之后学生又选错一次：那是一次新的触发——误解重新进入待修复，要再确认一次或走两次间隔纠正；按时间先后算，不按写入先后", (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  const opts = { dataDir, vaultDir };
+  const node = VAULT.byId.get(MIS);
+  const stateAt = (when) => getNodeDetailData(MIS, { ...opts, now: new Date(when) }).state;
+  appendEvidence([triggerEvent("2026-12-20T08:00:00Z")], opts);
+  const first = confirmMisconceptionFixed({ nodeId: MIS }, { ...opts, now: new Date("2026-12-21T02:00:00Z") }).evidence;
+  assert.equal(stateAt("2026-12-21T03:00:00Z").state, "secure");
+
+  // 确认之后又选错：新的触发记录晚于这次确认 → 重新进入待修复（上一次确认管不到它）
+  appendEvidence([triggerEvent("2026-12-24T08:00:00Z")], opts);
+  assert.equal(stateAt("2026-12-24T09:00:00Z").state, "misconception");
+  // 这时的「再确认」是另一次确认（去重键跟着新的触发走），不是重复提交
+  const second = confirmMisconceptionFixed({ nodeId: MIS }, { ...opts, now: new Date("2026-12-24T10:00:00Z") }).evidence;
+  assert.notEqual(second.dedupeKey, first.dedupeKey);
+  assert.equal(stateAt("2026-12-24T10:00:00Z").state, "secure");
+  // 触发记录的时间早于确认的（哪怕写入得更晚），算在确认之前，不会让误解「复活」
+  appendEvidence([triggerEvent("2026-12-22T08:00:00Z")], opts);
+  assert.equal(stateAt("2026-12-24T10:00:00Z").state, "secure");
+
+  // 再犯之后不找老师：隔够间隔的两次复习自评同样能解除
+  appendEvidence([triggerEvent("2026-12-26T08:00:00Z")], opts);
+  assert.equal(stateAt("2026-12-26T09:00:00Z").state, "misconception");
+  appendReviewEvidence({ node, response: "引力随距离的平方变小，不是线性的", selfRating: "explain", now: new Date("2026-12-27T02:00:00Z") }, opts);
+  assert.equal(stateAt("2026-12-27T03:00:00Z").state, "misconception");
+  appendReviewEvidence({ node, response: "距离翻倍，引力变成四分之一", selfRating: "explain", now: new Date("2026-12-28T02:00:00Z") }, opts);
+  const s = stateAt("2026-12-28T03:00:00Z");
+  assert.equal(s.state, "secure");
+  assert.equal(s.resolvedBy, "spaced_review");
+  assert.equal(readLedger(opts).filter((e) => e.sourceType === "teacher_confirm").length, 2);   // 老师只确认过两次
+});
+
 // ======================================================================
 // ⑥ 课堂自评证据（DECISIONS 2 后半，learn-15 的根因）：学生在课堂里点了「把这次作答记下来」才入账
 // ======================================================================
@@ -689,6 +791,21 @@ test("⑥ 在误解节点上自评「能讲清楚」记为一次纠正，间隔�
   const r3 = recordClassroomSelf({ notebookId: NB, nodeId: MIS, selfRating: "not_yet", turn: 3 }, opts);
   assert.equal(r3.evidence.outcome, "incorrect");
   assert.equal(r3.state.resolutionCount, 1);
+});
+
+test("⑥ 课堂自评写的那句话是「不知道」时同理：无论选哪一档都按最低档记，不算纠正；写了说法的照常算", (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  const opts = { dataDir, vaultDir, now: new Date("2026-12-26T02:00:00Z") };
+  writeNotebook(dataDir, NB);
+  appendEvidence([triggerEvent("2026-12-20T08:00:00Z")], opts);
+  const dk = recordClassroomSelf({ notebookId: NB, nodeId: MIS, selfRating: "explain", note: "不知道", turn: 1 }, opts);
+  assert.equal(dk.evidence.outcome, "incorrect");            // 不是 resolved
+  assert.equal(dk.evidence.sourceRef.selfRating, "explain"); // 学生选的档位照原样存着
+  assert.equal(dk.state.state, "misconception");
+  assert.equal(dk.state.resolutionCount, 0);
+  const ok = recordClassroomSelf({ notebookId: NB, nodeId: MIS, selfRating: "explain", note: "距离越远引力越小，但不是线性的", turn: 2 }, opts);
+  assert.equal(ok.evidence.outcome, "resolved");
+  assert.equal(ok.state.resolutionCount, 1);
 });
 
 test("⑥ 学习包校验放行课堂自评：导出的学习包能通过校验；来源类型清单两处一致", (t) => {
@@ -817,6 +934,37 @@ test("③ 接口：复习提交的响应说明任务有没有完成——「还�
     assert.equal(r.data.assignment.status, "completed");
     r = await req(base, "GET", `/api/graph/node/${NODE_A}`);
     assert.equal(r.data.evidence.filter((e) => e.sourceType === "review_self").length, 2);       // 两条都在账上
+  } finally { await stopServer(child); }
+});
+
+test("③ 接口：复习回答「不知道」而自选「能讲清楚」——证据结果是「未答对」，误解不因此多一次纠正", async (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  appendEvidence([triggerEvent("2026-12-20T08:00:00Z")], { dataDir });
+  const port = await freePort(), base = `http://127.0.0.1:${port}`;
+  const child = await startServer(port, dataDir, vaultDir);
+  try {
+    let r = await req(base, "POST", "/api/review/submit", { nodeId: MIS, response: "不知道", selfRating: "explain" });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.evidence.outcome, "incorrect");
+    assert.equal(r.data.evidence.sourceRef.selfRating, "explain");
+    assert.equal(r.data.taskCompleted, false);
+    r = await req(base, "GET", `/api/graph/node/${MIS}`);
+    assert.equal(r.data.state.state, "misconception");
+    assert.equal(r.data.state.resolutionCount, 0);
+  } finally { await stopServer(child); }
+});
+
+test("⑤ 接口：触发记录的时间比现在还晚时，确认接口回 409 带 code，账本里不多任何证据", async (t) => {
+  const { dataDir, vaultDir } = sandbox(t);
+  appendEvidence([triggerEvent(new Date(Date.now() + 86400000).toISOString())], { dataDir });
+  const port = await freePort(), base = `http://127.0.0.1:${port}`;
+  const child = await startServer(port, dataDir, vaultDir);
+  try {
+    const before = fs.readFileSync(ledgerFile(dataDir));
+    await expectApiError(base, "/api/misconceptions/confirm-fixed", { nodeId: MIS }, 409, "misconception_confirm_ineffective");
+    assert.ok(fs.readFileSync(ledgerFile(dataDir)).equals(before), "没有写任何证据");
+    const r = await req(base, "GET", `/api/graph/node/${MIS}`);
+    assert.equal(r.data.state.state, "misconception");
   } finally { await stopServer(child); }
 });
 

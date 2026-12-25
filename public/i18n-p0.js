@@ -2,7 +2,8 @@
 // 本模块的字典与纯函数不依赖 DOM，可在 node --test 中直接导入（见 test/p0-i18n.test.mjs）。
 // 用法：HTML 用 data-i18n / data-i18n-ph / data-i18n-aria / data-i18n-title；脚本用 t(key, ...args)。
 // 语言判定：URL ?lang=en|zh 优先；其次 localStorage["dyna.lang"]；否则由 resolveLangFromConfig() 读 /api/config 的 lang，默认 zh。
-// 注意：vault 节点标题、摘要、证据引用、笔记内容属于知识库内容，保持原文不翻译。
+// 注意：证据引用、笔记内容属于使用者自己写下的内容，原样显示、不翻译。知识库节点自带英文字段（title_en / summary_en /
+//       stage_en / rubric_en / body_en / linkRefs_en）：英文界面经 public/p0-ui.js 的 nodeInView 取英文，没有英文的卡（提案收录的新卡）退回中文。
 
 export const STR = {
   zh: {
@@ -170,7 +171,6 @@ export const STR = {
     "legend.edgeTargets": "目标",
     "map.reviewTitle": "今日复习",
     "map.reviewSubDefault": "老师布置优先，其次修复误解与到期复习。",
-    "map.reviewSubCount": (a, b) => `老师布置 ${a} 个，系统建议 ${b} 个。`,
     "map.reviewEmpty": "今天没有到期复习。完成一门引导课，或从地图里选一个节点开始复习。",
     "review.teacherAssigned": "老师布置",
     "review.systemSuggest": "系统建议",
@@ -354,7 +354,7 @@ export const STR = {
     "analysis.evidenceSubDefault": "点击节点查看。",
     "analysis.evidenceEmpty": "点击地图或“重点关注”中的节点，这里会出现证据原文。",
     "analysis.evidenceNone": "这个节点还没有可查看的证据。",
-    "analysis.pendingNote": "待确认建议需要学生在自己的设备上确认；教师端只读，不会改写学生的学习档案。",
+    "analysis.pendingNote": "待确认的建议要由学生在自己的设备上确认，老师这里不能替学生确认。",
     "analysis.misSummary": (n, res, resolved) => `触发/纠正记录 ${n} 条 · 已纠正 ${res} 次${resolved ? ` · 已解除（${resolved}）` : ""}`,
     "analysis.masterySummary": (score, conf, n, pending) => `掌握估计 ${score}% · 置信度 ${conf}% · 已确认证据 ${n} 条${pending ? ` · 待确认 ${pending} 条` : ""}`,
     "analysis.methodSummary": "跨学科方法：不单独计掌握度，看它连接到的概念证据。",
@@ -618,6 +618,28 @@ export const STR = {
     "report.exported": (date) => `导出于 ${date}`,
     "report.readyAnnounce": "学习报告已生成。",
     "assign.selfResult": (rating) => `学生自评：${rating}`,
+    // ---------- 打磨轮 · 复习「还没完成」说实话、课堂自评的显示、老师确认误解已纠正（test/polish-p0-followup.test.mjs） ----------
+    "review.recordedNotYet": (outcome) => `复习已记录：${outcome}。这个任务还没完成，隔天再试一次。`,
+    "source.classroom_self": "课堂自评",
+    "misfix.title": "确认这个误解已纠正？",
+    "misfix.explain": (title) => `确认后，会记下一条「老师确认」的证据，「${title}」这个误解随之解除。请等学生已经能自己把它和正确概念分开时再确认。`,
+    "misfix.noteLabel": "备注（可不写）",
+    "misfix.notePh": "例如：当面让学生讲了一次，讲清楚了。",
+    "misfix.btn": "确认已纠正",
+    "misfix.cancel": "先不确认",
+    "misfix.done": "已记下老师的确认，这个误解已解除。",
+    "misfix.fileOnly": "这份学习包是从文件导入的。要确认误解已纠正，请在学生使用的那台电脑上打开教师端操作。",
+    "err.code.teacher_only": "只有老师能确认纠正。",
+    "err.code.note_too_long": "备注太长了，请删短一些再确认。",
+    "err.code.unsafe_text": "备注里有不支持的内容，请只写文字。",
+    "err.code.misconception_not_found": "没有找到这个误解，请回到地图重新打开。",
+    "err.code.not_a_misconception": "这个知识点不是误解，不需要确认纠正。",
+    "err.code.misconception_not_active": "这个误解已经不在待修复状态，不用再确认。",
+    "err.code.misconception_already_confirmed": "这次触发已经确认过了，不用重复确认。",
+    // 学生写「不知道」却选了较高的档位：证据按最低档记，界面把「学生选的」与「实际记的」都写出来
+    "outcome.self.dontKnow": (chosen, recorded) => `自评：${chosen} · 回答是“不知道”，按「${recorded}」记`,
+    // 服务端「先验后写」没记下（这台电脑的时间比误解的触发记录还早）
+    "err.code.misconception_confirm_ineffective": "这次确认没有记下：这个误解最近一次被触发的时间比现在还晚，现在确认解除不了它。请确认这台电脑的日期和时间是正确的，然后再试一次。",
   },
 
   en: {
@@ -782,7 +804,6 @@ export const STR = {
     "legend.edgeTargets": "Target",
     "map.reviewTitle": "Today’s review",
     "map.reviewSubDefault": "Teacher assignments first, then misconception repair and due reviews.",
-    "map.reviewSubCount": (a, b) => `${a} teacher assignment${a === 1 ? "" : "s"}, ${b} system suggestion${b === 1 ? "" : "s"}.`,
     "map.reviewEmpty": "Nothing due today. Finish a guided lesson, or pick a node on the map to start a review.",
     "review.teacherAssigned": "Teacher assigned",
     "review.systemSuggest": "System suggestion",
@@ -966,7 +987,7 @@ export const STR = {
     "analysis.evidenceSubDefault": "Select a node to view.",
     "analysis.evidenceEmpty": "Click a node on the map or in “Priority focus” and the original evidence will appear here.",
     "analysis.evidenceNone": "This node has no viewable evidence yet.",
-    "analysis.pendingNote": "Pending suggestions must be confirmed by the student on their own device; the teacher side is read-only and never rewrites the student’s learning record.",
+    "analysis.pendingNote": "Pending suggestions must be confirmed by the student on their own device; a teacher can’t confirm them here.",
     "analysis.misSummary": (n, res, resolved) => `${n} trigger/correction record${n === 1 ? "" : "s"} · corrected ${res} time${res === 1 ? "" : "s"}${resolved ? ` · cleared (${resolved})` : ""}`,
     "analysis.masterySummary": (score, conf, n, pending) => `Mastery estimate ${score}% · confidence ${conf}% · ${n} confirmed evidence item${n === 1 ? "" : "s"}${pending ? ` · ${pending} pending` : ""}`,
     "analysis.methodSummary": "Cross-subject method: not scored in mastery by itself; see the concept evidence it links to.",
@@ -1234,6 +1255,28 @@ export const STR = {
     "report.exported": (date) => `exported ${date}`,
     "report.readyAnnounce": "The learning report is ready.",
     "assign.selfResult": (rating) => `Self-rated: ${rating}`,
+    // ---------- Polish round · honest “not done yet” after a review, classroom self-review shown by name, teacher confirms a fixed misconception (test/polish-p0-followup.test.mjs) ----------
+    "review.recordedNotYet": (outcome) => `Review recorded: ${outcome}. This task isn’t done yet — try it again another day.`,
+    "source.classroom_self": "Classroom self-review",
+    "misfix.title": "Confirm this misconception is fixed?",
+    "misfix.explain": (title) => `This records one piece of evidence marked as your confirmation, and “${title}” is cleared as a misconception. Confirm only once the student can already tell it apart from the correct idea.`,
+    "misfix.noteLabel": "Note (optional)",
+    "misfix.notePh": "For example: the student explained it to me once, and it was clear.",
+    "misfix.btn": "Confirm it’s fixed",
+    "misfix.cancel": "Not now",
+    "misfix.done": "Your confirmation is saved, and this misconception is cleared.",
+    "misfix.fileOnly": "This learning pack was imported from a file. To confirm that a misconception is fixed, open the teacher page on the computer the student uses.",
+    "err.code.teacher_only": "Only a teacher can confirm this.",
+    "err.code.note_too_long": "The note is too long. Shorten it, then confirm again.",
+    "err.code.unsafe_text": "The note contains something that isn’t supported. Please write plain text only.",
+    "err.code.misconception_not_found": "This misconception wasn’t found. Go back to the map and open it again.",
+    "err.code.not_a_misconception": "This knowledge point isn’t a misconception, so there is nothing to confirm.",
+    "err.code.misconception_not_active": "This misconception no longer needs repair, so there is nothing to confirm.",
+    "err.code.misconception_already_confirmed": "This occurrence has already been confirmed. There’s no need to confirm it again.",
+    // The student wrote “I don’t know” but chose a higher level: the evidence is recorded at the lowest level, so the interface names both
+    "outcome.self.dontKnow": (chosen, recorded) => `Self-review: ${chosen} · the answer said “I don’t know”, so it is recorded as “${recorded}”`,
+    // The server checks before writing and did not record this (this computer’s clock is earlier than the misconception’s latest trigger)
+    "err.code.misconception_confirm_ineffective": "This confirmation wasn’t recorded: the latest trigger of this misconception is dated later than now, so it can’t be cleared yet. Please check that this computer’s date and time are correct, then try again.",
   },
 };
 
