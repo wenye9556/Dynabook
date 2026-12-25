@@ -1,11 +1,11 @@
 import { renderGraph } from "./graph-view.js";
 import {
-  h, api, fmtDate, downloadJson, readFileJson, toast, randomId, errMsg, loadFailedBox,
+  h, api, fmtDate, downloadJson, readFileJson, toast, randomId, errMsg, codeMessage, loadFailedBox,
   STATE_LABELS, OUTCOME_LABELS, SUBJECT_LABELS, TYPE_LABELS, TASK_LABELS,
   stateChip, sourceText, outcomeText, stateText, initEink, scorePercent,
 } from "./p0-ui.js";
 import {
-  validateReportPackage, validateAssignmentPack, PACKAGE_MAX_BYTES, SCHEMA_ASSIGNMENT_PACK,
+  validateReportPackage, validateAssignmentPack, PACKAGE_MAX_BYTES, SCHEMA_ASSIGNMENT_PACK, summaryField, learnerDisplayName, completedSelfRating,
 } from "./p0-validate.js";
 import { t, resolveLangFromConfig, applyI18n, switchLang } from "./i18n-p0.js";
 
@@ -37,9 +37,9 @@ function showImport() {
 function showReport() {
   $("importView").classList.add("hidden");
   $("reportView").classList.remove("hidden");
-  $("reportLearner").textContent = report.learner.name;
-  $("reportMeta").textContent = t("report.meta", report.reportId, fmtDate(report.exportedAt, true));
-  $("reportHeadline").textContent = report.parentSummary?.headline || t("report.headlineFallback");
+  $("reportLearner").textContent = learnerDisplayName(report.learner.name);
+  $("reportMeta").textContent = t("report.exported", fmtDate(report.exportedAt, true));
+  $("reportHeadline").textContent = parentLists().headline;
   renderStats();
   renderParent();
   renderAssign();
@@ -299,16 +299,26 @@ function renderDraftList() {
 function renderReportAssignments() {
   const list = report.assignments || [];
   if (!list.length) {
-    $("reportAssignments").replaceChildren(h("div", { class: "empty" }, t("assign.draftEmpty")));
+    $("reportAssignments").replaceChildren(h("div", { class: "empty" }, t("report.assignEmpty")));
     return;
   }
   $("reportAssignments").replaceChildren(...list.map((a) => h("div", { class: "draft-item" },
     h("div", { class: "draft-item-top" },
       h("div", { class: "draft-title" }, a.title),
-      a.status === "completed" ? h("span", { class: "chip state-secure" }, h("span", { class: "chip-dot" }), t("assign.done")) : h("span", { class: "chip plain" }, t("assign.todo")),
+      taskResultChip(a),
     ),
     h("div", { class: "draft-meta" }, `${TASK_LABELS[a.taskType] || a.taskType} · ${a.conceptIds.map((id) => nodeOf(id)?.title || id).join(t("list.comma"))}${a.dueAt ? t("assign.dueSuffix", fmtDate(a.dueAt)) : ""}${a.completedAt ? t("assign.completedSuffix", fmtDate(a.completedAt, true)) : ""}`),
   )));
+}
+
+// 已完成的任务如实写学生当时给自己的评价（自评不是掌握结论，所以不用绿色「已掌握」的样子）；
+// 学习包里没有那次记录（修复前导出的旧包）时只写「已完成」。评价用词与学生端自评的三档一致。
+const SELF_RATING_KEY = { not_yet: "review.rating.not_yet", getting_there: "review.rating.getting_there", explain: "review.rating.explain" };
+
+function taskResultChip(a) {
+  if (a.status !== "completed") return h("span", { class: "chip plain" }, t("assign.todo"));
+  const rating = completedSelfRating(report.evidence, a.id);
+  return h("span", { class: "chip plain" }, rating ? t("assign.selfResult", t(SELF_RATING_KEY[rating])) : t("assign.done"));
 }
 
 function fillTemplate() {
@@ -433,7 +443,7 @@ function renderProposals() {
       h("div", { class: "proposal-head" },
         h("div", {},
           h("h3", { class: "proposal-title" }, payload.title || t("lib.untitled")),
-          h("p", { class: "proposal-sub" }, t("lib.proposalSub", SUBJECT_LABELS[payload.subject] || payload.subject || "—", p.sourceNoteId || "—", fmtDate(p.createdAt, true))),
+          h("p", { class: "proposal-sub" }, t("lib.proposalSub", SUBJECT_LABELS[payload.subject] || payload.subject || "—", fmtDate(p.createdAt, true))),
         ),
         h("span", { class: `chip ${pending ? "state-emerging" : p.status === "approved" ? "state-secure" : "state-unseen"}` }, h("span", { class: "chip-dot" }), statusText),
       ),
@@ -442,7 +452,6 @@ function renderProposals() {
       h("div", { class: "proposal-meta" },
         h("span", {}, t("lib.proposalMetaId", payload.id || "—")),
         h("span", {}, t("lib.proposalMetaSources", (payload.sources || []).join(t("list.sep")) || "—")),
-        h("span", {}, t("lib.proposalMetaBase", p.baseVaultVersion || "—")),
       ),
       actions.length ? h("div", { class: "proposal-actions" }, ...actions) : null,
       decision,
@@ -459,20 +468,23 @@ async function reviewProposal(p, action, btn) {
     toast(action === "approve" ? t("lib.toastApproved") : t("lib.toastRejected"), "ok", 3600);
     await loadProposals();
   } catch (e) {
-    toast(errMsg(e), "error", 4600);
+    // 服务端带码的可操作报错（提案过期、已审核过…）按码翻译成当前语言；没有码的照旧是通用句
+    toast(codeMessage(e) || errMsg(e), "error", 4600);
     if (btn) btn.disabled = false;
   }
 }
 
 // ---------------- 家长视图 ----------------
+// 家长摘要：界面是英文时取学习包里的英文那一份，旧包没有就回落中文（见 p0-validate 的 summaryField）
 function parentLists() {
-  const ps = report?.parentSummary || {};
+  const pick = (field) => summaryField(report?.parentSummary, field);
+  const list = (xs, emptyKey) => (xs.length ? xs : [t(emptyKey)]);
   return {
-    headline: ps.headline || t("parent.emptyHeadline"),
-    strengths: ps.strengths && ps.strengths.length ? ps.strengths : [t("parent.emptyStrengths")],
-    focus: ps.focus && ps.focus.length ? ps.focus : [t("parent.emptyFocus")],
-    starters: ps.starters && ps.starters.length ? ps.starters : [t("parent.emptyStarters")],
-    independence: ps.independence || t("parent.emptyIndependence"),
+    headline: pick("headline") || t("parent.emptyHeadline"),
+    strengths: list(pick("strengths"), "parent.emptyStrengths"),
+    focus: list(pick("focus"), "parent.emptyFocus"),
+    starters: list(pick("starters"), "parent.emptyStarters"),
+    independence: pick("independence") || t("parent.emptyIndependence"),
   };
 }
 
@@ -568,10 +580,29 @@ function renderSummary() {
 }
 
 // ---------------- 导入事件 ----------------
-async function acceptReport(pkg) {
-  const check = validateReportPackage(pkg);
-  if (!check.ok) throw new Error(t("teacher.invalid", check.errors.slice(0, 3).join(t("list.sep"))));
-  report = check.report;
+// 切换语言后学习包还在：切换语言 = 整页刷新（i18n-p0 的 switchLang）。点「English / 中文」时把已导入的学习包
+// 存进当前标签页，刷新后照旧校验一遍再恢复，老师不用重新找文件。只对紧跟着的那一次刷新有效（用掉即删）：
+// 平时打开教师页、演示入口自动载入，都照旧从导入页或本机学习包开始。
+const SESSION_KEY = "dyna.teacher.pack";
+
+function saveSession() {
+  // 存不下（超出上限）就当没导入过，刷新后照旧回到导入页
+  try { if (report) sessionStorage.setItem(SESSION_KEY, JSON.stringify(report)); } catch {}
+}
+
+function restoreSession() {
+  let saved = null;
+  try { saved = sessionStorage.getItem(SESSION_KEY); sessionStorage.removeItem(SESSION_KEY); } catch {}
+  if (!saved) return false;
+  let check = null;
+  try { check = validateReportPackage(JSON.parse(saved)); } catch {}
+  if (!check || !check.ok) return false;
+  adoptReport(check.report);
+  return true;
+}
+
+function adoptReport(pkg) {
+  report = pkg;
   selectedNodeId = null;
   assignSelected = new Set();
   draftAssignments = [];
@@ -579,6 +610,12 @@ async function acceptReport(pkg) {
   proposalCache = null;
   proposalsLoaded = false;
   showReport();
+}
+
+async function acceptReport(pkg) {
+  const check = validateReportPackage(pkg);
+  if (!check.ok) throw new Error(t("teacher.invalid", check.errors.slice(0, 3).join(t("list.sep"))));
+  adoptReport(check.report);
 }
 
 $("btnChooseReport").addEventListener("click", () => $("fileReport").click());
@@ -589,7 +626,7 @@ $("fileReport").addEventListener("change", async (e) => {
   try {
     const pkg = await readFileJson(file, PACKAGE_MAX_BYTES);
     await acceptReport(pkg);
-    toast(t("teacher.imported", report.learner.name), "ok");
+    toast(t("teacher.imported", learnerDisplayName(report.learner.name)), "ok");
   } catch (err) {
     toast(errMsg(err), "error", 4600);
   } finally {
@@ -614,7 +651,7 @@ $("btnFillTemplate").addEventListener("click", fillTemplate);
 $("btnAddAssignment").addEventListener("click", addAssignment);
 $("btnExportPack").addEventListener("click", exportPack);
 $("btnRefreshProposals").addEventListener("click", loadProposals);
-$("btnLang").addEventListener("click", () => switchLang());
+$("btnLang").addEventListener("click", () => { saveSession(); switchLang(); });
 $("btnEink").addEventListener("click", () => {
   const on = eink.toggle();
   $("btnEink").textContent = on ? t("eink.btnOn") : t("eink.btn");
@@ -648,6 +685,7 @@ async function init() {
   $("btnEink").setAttribute("aria-pressed", String(eink.on));
   initLanBanner();
   showImport();
+  restoreSession();
   // 演示 / 截图入口：teacher.html?demo=1 自动载入本机学习包（跨设备仍用文件导入）。
   if (new URLSearchParams(location.search).get("demo") === "1") $("btnLoadLocal").click();
 }

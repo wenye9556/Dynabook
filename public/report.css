@@ -120,13 +120,15 @@ body.eink .rp-swatch { background: var(--white) !important; border-color: var(--
   .rp-header h1, .rp-section > h2, .rp-parent-card h3, .rp-stat .num, .rp-error h2 { font-family: var(--font-serif); }
   .rp-header h1 { font-size: 20pt; }
   .rp-headline { font-size: 11pt; }
-  .rp-stats { gap: 4mm; margin-bottom: 5mm; }
+  /* 统计卡固定一行四列（A4 版心不到 900px，屏幕上的两列规则在这里也生效，会把首页撑高、把地图挤到下一页） */
+  .rp-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4mm; margin-bottom: 5mm; }
   .rp-stat { padding: 3mm 4mm; border-radius: 3mm; break-inside: avoid; }
   .rp-stat .num { font-size: 16pt; }
   .rp-section { padding: 0; margin-bottom: 6mm; border: 0; border-radius: 0; background: transparent; box-shadow: none; break-inside: auto; }
   .rp-section > h2 { font-size: 14pt; margin-bottom: 2mm; }
   .rp-graph { padding: 0; border: 1px solid var(--line-strong); break-inside: avoid; overflow: hidden; }
-  .rp-graph .gv-svg { min-width: 0; width: 100%; max-height: 165mm; }
+  /* 地图限高：连同图例一起落在第 1 页，并在页底留出余量（抬头多一行也不会把地图整块挤到下一页） */
+  .rp-graph .gv-svg { min-width: 0; width: 100%; max-height: 150mm; }
   .rp-legend { break-inside: avoid; }
   .rp-evidence, .rp-parent-card, .rp-assign, .rp-parent-headline { break-inside: avoid; page-break-inside: avoid; box-shadow: none; }
   .rp-evidence-list, .rp-assign-list { gap: 3mm; }

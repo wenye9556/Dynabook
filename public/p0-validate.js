@@ -1,7 +1,7 @@
 // 浏览器/Node 共用的导入包校验（纯 JS，无 Node 依赖）。
 // 报错文案走 i18n-p0 的 validate.*（中英各一份，跟随界面语言）：这些话会原样出现在教师端 / 地图页的提示里，
 // 所以只说「第几个、哪一项不对」，不出现字段名与协议词（红线 11）。校验逻辑本身不依赖语言。
-import { t } from "./i18n-p0.js";
+import { t, getLang } from "./i18n-p0.js";
 
 export const PACKAGE_MAX_BYTES = 2 * 1024 * 1024;
 export const SCHEMA_REPORT = "dynabook.learning-report.v1";
@@ -115,13 +115,19 @@ export function validateAssignmentPack(pkg, officialIds) {
 export function validateReportPackage(pkg) {
   const errors = [];
   if (!isObj(pkg)) return { ok: false, errors: [t("validate.notReport")], report: null };
+  // 先认文件形状，再谈版本：版本对不上、又没有学习包该有的东西（任务包、随手选的 JSON…），直接说「这不是学习包」，
+  // 免得老师去找「更新」；看着像学习包、只是版本不同的，照旧提示版本。
+  const looksLikeReport = isObj(pkg.learner) || isObj(pkg.graph) || isObj(pkg.mastery) || isObj(pkg.parentSummary)
+    || typeof pkg.reportId === "string" || Array.isArray(pkg.evidence) || Array.isArray(pkg.personalNotes);
+  if (pkg.schemaVersion !== SCHEMA_REPORT && !looksLikeReport) return { ok: false, errors: [t("validate.notReport")], report: null };
   if (pkg.schemaVersion !== SCHEMA_REPORT) errors.push(t("validate.reportVersion"));
   if (!validDate(pkg.exportedAt)) errors.push(t("validate.badExportedAt"));
   const reportId = safeText(pkg.reportId, 1, 80, t("validate.reportId"), errors);
   const learnerRaw = isObj(pkg.learner) ? pkg.learner : {};
   const learner = {
     id: safeText(learnerRaw.id, 1, 60, t("validate.learnerId"), errors),
-    name: safeText(learnerRaw.name, 1, 60, t("validate.learnerName"), errors),
+    // 名字可以没有（没写名字的学习包由界面显示「本地学习者」）
+    name: safeText(learnerRaw.name, 0, 60, t("validate.learnerName"), errors, { optional: true }),
   };
   const graphRaw = isObj(pkg.graph) ? pkg.graph : {};
   const nodesRaw = Array.isArray(graphRaw.nodes) ? graphRaw.nodes : [];
@@ -215,12 +221,19 @@ export function validateReportPackage(pkg) {
     else if (norm) assignments.push({ ...norm, status: a.status === "completed" ? "completed" : "assigned", completedAt: validDate(a.completedAt) ? a.completedAt : null });
   }
   const psRaw = isObj(pkg.parentSummary) ? pkg.parentSummary : {};
+  const strList = (v, max) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").map((x) => x.slice(0, max)).slice(0, 8) : []);
   const parentSummary = {
     headline: typeof psRaw.headline === "string" ? psRaw.headline.slice(0, 200) : "",
-    strengths: Array.isArray(psRaw.strengths) ? psRaw.strengths.filter((x) => typeof x === "string").map((x) => x.slice(0, 200)).slice(0, 8) : [],
-    focus: Array.isArray(psRaw.focus) ? psRaw.focus.filter((x) => typeof x === "string").map((x) => x.slice(0, 200)).slice(0, 8) : [],
-    starters: Array.isArray(psRaw.starters) ? psRaw.starters.filter((x) => typeof x === "string").map((x) => x.slice(0, 240)).slice(0, 8) : [],
+    strengths: strList(psRaw.strengths, 200),
+    focus: strList(psRaw.focus, 200),
+    starters: strList(psRaw.starters, 240),
     independence: typeof psRaw.independence === "string" ? psRaw.independence.slice(0, 300) : "",
+    // 英文那一份（*En）是可选的：有就按同样的类型与长度上限放行，没有就不补（旧学习包照样能导入）
+    ...(typeof psRaw.headlineEn === "string" ? { headlineEn: psRaw.headlineEn.slice(0, 200) } : {}),
+    ...(Array.isArray(psRaw.strengthsEn) ? { strengthsEn: strList(psRaw.strengthsEn, 200) } : {}),
+    ...(Array.isArray(psRaw.focusEn) ? { focusEn: strList(psRaw.focusEn, 200) } : {}),
+    ...(Array.isArray(psRaw.startersEn) ? { startersEn: strList(psRaw.startersEn, 240) } : {}),
+    ...(typeof psRaw.independenceEn === "string" ? { independenceEn: psRaw.independenceEn.slice(0, 300) } : {}),
   };
   if (errors.length) return { ok: false, errors, report: null };
   return {
@@ -230,4 +243,40 @@ export function validateReportPackage(pkg) {
       learner, graph: { nodes, edges }, mastery: { states }, evidence, assignments, personalNotes, parentSummary,
     },
   };
+}
+
+// ---------------- 学习包在界面上的两个显示口径（教师页 / 报告页共用，纯函数便于测试） ----------------
+const SUMMARY_LISTS = ["strengths", "focus", "starters"];
+
+// 家长摘要的某个字段：英文界面优先取学习包里的英文那一份（*En），旧包没有（或为空）就回落中文。
+export function summaryField(parentSummary, field, lang = getLang()) {
+  const ps = isObj(parentSummary) ? parentSummary : {};
+  const isList = SUMMARY_LISTS.includes(field);
+  const base = ps[field];
+  if (lang === "en") {
+    const en = ps[field + "En"];
+    if (isList ? Array.isArray(en) && en.length > 0 : typeof en === "string" && en.trim().length > 0) return en;
+  }
+  if (isList) return Array.isArray(base) ? base : [];
+  return typeof base === "string" ? base : "";
+}
+
+// 修复前的学习包里写死的旧缺省名：显示时同样换成当前界面的「本地学习者」
+const LEGACY_LOCAL_NAME = "本地学习者";
+
+// 学习者名：没有名字时显示当前界面的「本地学习者」；学生自己的名字原样显示。
+export function learnerDisplayName(name) {
+  const s = typeof name === "string" ? name.trim() : "";
+  return s && s !== LEGACY_LOCAL_NAME ? s : t("learner.local");
+}
+
+// 一个已完成任务对应的学生自评档位：学习包里不带自评的原值，按那次复习记录的结果反推
+// （还不稳 / 有点思路 / 能讲清楚）。学习包里没有那次记录（修复前导出的旧包）时返回 null——这时只能说「已完成」，不替学生猜结果。
+const SELF_RATING_BY_OUTCOME = { incorrect: "not_yet", partial: "getting_there", correct: "explain", resolved: "explain" };
+
+export function completedSelfRating(evidence, assignmentId) {
+  const rows = (Array.isArray(evidence) ? evidence : [])
+    .filter((e) => e && e.sourceType === "review_self" && e.sourceRef?.assignmentId === assignmentId && SELF_RATING_BY_OUTCOME[e.outcome])
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return rows.length ? SELF_RATING_BY_OUTCOME[rows[0].outcome] : null;
 }

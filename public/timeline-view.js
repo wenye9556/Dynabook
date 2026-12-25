@@ -44,15 +44,25 @@ export function groupByDay(events = []) {
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
+// 日期 → 天数（按日历算，不看时刻）：横轴按日期的真实间隔排点；认不出的日期返回 NaN
+function dayNumber(dateStr) {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(dateStr || ""));
+  if (m) return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000;
+  const t = new Date(dateStr).getTime();
+  return Number.isNaN(t) ? NaN : Math.floor((t - new Date(t).getTimezoneOffset() * 60000) / 86400000);
+}
+
 function trendPoints(history = [], fallbackTotal = 17) {
   const rows = [];
   for (const hEntry of Array.isArray(history) ? history : []) {
     if (!hEntry || typeof hEntry.date !== "string") continue;
     const c = hEntry.summary?.concepts;
-    if (!c) continue;
+    const day = dayNumber(hEntry.date);
+    if (!c || !Number.isFinite(day)) continue;
     const total = Number(c.total) > 0 ? Number(c.total) : fallbackTotal;
     rows.push({
       date: hEntry.date,
+      day,
       total,
       explored: Number(c.explored) || 0,
       mastered: Number(c.mastered) || 0,
@@ -66,7 +76,9 @@ function buildTrend(rows) {
   const padL = 40, padR = 24, padT = 18, padB = 36;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const yMax = Math.max(1, ...rows.map((r) => Math.max(r.total, r.explored, r.mastered)));
-  const xOf = (i) => (rows.length === 1 ? padL + plotW / 2 : padL + (i * plotW) / (rows.length - 1));
+  // 横轴按日期的先后与间隔排点（断了两周就看得出断了，不再按下标等距）；只有一个日期时点落在正中
+  const first = rows[0].day, span = rows[rows.length - 1].day - first;
+  const xOf = (r) => (span > 0 ? padL + (plotW * (r.day - first)) / span : padL + plotW / 2);
   const yOf = (v) => padT + plotH * (1 - Math.min(v, yMax) / yMax);
 
   const svg = s("svg", { class: "tl-chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t("tl.trendAria"), preserveAspectRatio: "xMidYMid meet" });
@@ -76,19 +88,28 @@ function buildTrend(rows) {
     svg.append(s("line", { class: "tl-grid", x1: padL, y1: y, x2: W - padR, y2: y }));
     svg.append(s("text", { class: "tl-axis", x: padL - 8, y: y + 4, "text-anchor": "end" }, v));
   }
-  // x 轴日期（首尾 + 中间稀疏）
-  const labelEvery = Math.max(1, Math.ceil(rows.length / 6));
-  rows.forEach((r, i) => {
-    if (i % labelEvery !== 0 && i !== rows.length - 1) return;
-    svg.append(s("text", { class: "tl-axis", x: xOf(i), y: H - 12, "text-anchor": "middle" }, r.date.slice(5)));
-  });
+  // x 轴日期标签：首尾都标，中间的只在离上一个标签够远时才标（点不再等距，不能按下标取）
+  const minGap = plotW / 6;
+  const ticks = [{ x: xOf(rows[0]), date: rows[0].date }];
+  for (const r of rows.slice(1, -1)) {
+    const x = xOf(r);
+    if (x - ticks[ticks.length - 1].x >= minGap) ticks.push({ x, date: r.date });
+  }
+  if (rows.length > 1) {
+    const end = { x: xOf(rows[rows.length - 1]), date: rows[rows.length - 1].date };
+    while (end.x - ticks[ticks.length - 1].x < minGap) ticks.pop();
+    ticks.push(end);
+  }
+  for (const tk of ticks) {
+    svg.append(s("text", { class: "tl-axis", x: tk.x, y: H - 12, "text-anchor": "middle" }, tk.date.slice(5)));
+  }
 
   const series = [
     { key: "explored", cls: "tl-line-explored", dotCls: "tl-dot-explored" },
     { key: "mastered", cls: "tl-line-mastered", dotCls: "tl-dot-mastered" },
   ];
   for (const sr of series) {
-    const pts = rows.map((r, i) => `${xOf(i)},${yOf(r[sr.key])}`).join(" ");
+    const pts = rows.map((r) => `${xOf(r)},${yOf(r[sr.key])}`).join(" ");
     if (rows.length > 1) {
       svg.append(s("polyline", { class: `tl-line ${sr.cls}`, points: pts, fill: "none" }));
     }
@@ -104,15 +125,15 @@ function buildTrend(rows) {
     node.addEventListener("pointerleave", () => { if (document.activeElement !== node) tip.textContent = t("tl.hint"); });
   };
 
-  rows.forEach((r, i) => {
+  rows.forEach((r) => {
     for (const sr of series) {
       const g = s("g", {
         class: `tl-point ${sr.dotCls}`, tabindex: "0", role: "button",
         "aria-label": t("tl.pointTip", r.date, r.explored, r.total, r.mastered),
         "data-date": r.date,
       });
-      g.append(s("circle", { class: "tl-point-hit", cx: xOf(i), cy: yOf(r[sr.key]), r: 15 }));
-      g.append(s("circle", { class: "tl-point-dot", cx: xOf(i), cy: yOf(r[sr.key]), r: 5 }));
+      g.append(s("circle", { class: "tl-point-hit", cx: xOf(r), cy: yOf(r[sr.key]), r: 15 }));
+      g.append(s("circle", { class: "tl-point-dot", cx: xOf(r), cy: yOf(r[sr.key]), r: 5 }));
       g.append(s("title", {}, t("tl.pointTip", r.date, r.explored, r.total, r.mastered)));
       attach(g, r);
       svg.append(g);

@@ -21,10 +21,12 @@
   </div>
 </header>
 
-<main class="page rp-main" id="reportRoot" aria-live="polite">
+<main class="page rp-main" id="reportRoot">
   <div class="rp-state empty" id="reportLoading"><p data-i18n="report.loading">正在生成学习报告…</p></div>
 </main>
 
+<!-- 读屏只在这个小的状态区里听一句结论；报告本体不整块播报 -->
+<p id="reportStatus" class="sr-only" role="status" aria-live="polite"></p>
 <div id="toast" class="p0-toast hidden" role="status" aria-live="polite"></div>
 <script type="module" src="report.js"></script>
 <!-- 应用壳：按 <body data-page="report"> 装左侧 / 底部导航（从属页，无高亮项） -->

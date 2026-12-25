@@ -1,7 +1,7 @@
 // 学习包只读报告页：打开自动 GET /api/export/report，校验后渲染；只读、可打印。
 // 所有内容只用 p0-ui 的 h()（textContent）渲染，禁止 innerHTML。
 import { h, api, fmtDate, downloadJson, initEink, sourceText, outcomeText, TASK_LABELS } from "./p0-ui.js";
-import { validateReportPackage } from "./p0-validate.js";
+import { validateReportPackage, summaryField, learnerDisplayName } from "./p0-validate.js";
 import { renderGraph } from "./graph-view.js";
 import { t, resolveLangFromConfig, applyI18n, switchLang } from "./i18n-p0.js";
 
@@ -11,15 +11,21 @@ const MAX_EVIDENCE = 12;
 let rawPkg = null;
 let report = null;
 
+// 读屏只在这一个小的状态区里听一句结论；报告本体不再整块播报（每次重画都会被整段念出来）
+function announce(text) { $("reportStatus").textContent = text; }
+
 function renderLoading() {
+  announce(t("report.loading"));
   $("reportRoot").replaceChildren(h("div", { class: "rp-state empty" }, t("report.loading")));
 }
 
+// 失败态只说原因和「重试」。「请先完成一次引导课」不放在这里：这一页的学习包是现取的，取不到多半是连不上服务，
+// 不是学生没学——那句话留给报告确实为空的时候（见 renderReport）。
 function renderError(message) {
+  announce(t("report.errorTitle"));
   $("reportRoot").replaceChildren(h("div", { class: "rp-state rp-error", role: "alert" },
     h("h2", {}, t("report.errorTitle")),
     h("p", {}, message),
-    h("p", { class: "rp-hint" }, t("report.emptyHint")),
     h("button", { class: "btn primary", type: "button", onclick: () => loadReport() }, t("report.retry")),
   ));
 }
@@ -124,19 +130,20 @@ function parentCard(titleKey, list, emptyKey, extraClass = "") {
   );
 }
 
+// 家长摘要：界面是英文时取学习包里的英文那一份，旧包没有就回落中文（见 p0-validate 的 summaryField）
 function parentSection(r) {
-  const ps = r.parentSummary || {};
+  const pick = (field) => summaryField(r.parentSummary, field);
   return h("section", { class: "rp-section" },
     h("h2", {}, t("report.parentTitle")),
     h("p", { class: "rp-sub" }, t("parent.note")),
-    h("p", { class: "rp-parent-headline" }, ps.headline || t("parent.emptyHeadline")),
+    h("p", { class: "rp-parent-headline" }, pick("headline") || t("parent.emptyHeadline")),
     h("div", { class: "rp-parent-grid" },
-      parentCard("parent.strengths", ps.strengths, "parent.emptyStrengths"),
-      parentCard("parent.focus", ps.focus, "parent.emptyFocus", "focus"),
-      parentCard("parent.starters", ps.starters, "parent.emptyStarters"),
+      parentCard("parent.strengths", pick("strengths"), "parent.emptyStrengths"),
+      parentCard("parent.focus", pick("focus"), "parent.emptyFocus", "focus"),
+      parentCard("parent.starters", pick("starters"), "parent.emptyStarters"),
       h("section", { class: "rp-parent-card" },
         h("h3", {}, t("parent.independence")),
-        h("p", {}, ps.independence || t("parent.emptyIndependence")),
+        h("p", {}, pick("independence") || t("parent.emptyIndependence")),
       ),
     ),
   );
@@ -169,12 +176,15 @@ function assignmentsSection(r) {
 function renderReport() {
   const r = report;
   const root = $("reportRoot");
+  // 真的还没有一条学习记录（纯浏览不算）时，才提示先去学生端学一次
+  const noEvidence = (r.evidence || []).filter((e) => e.sourceType !== "exposure").length === 0;
   const header = h("section", { class: "rp-header" },
     h("div", {},
       h("p", { class: "eyebrow" }, t("report.eyebrow")),
-      h("h1", {}, r.learner.name),
-      h("p", { class: "rp-meta" }, t("report.meta", r.reportId, fmtDate(r.exportedAt, true))),
-      h("p", { class: "rp-headline" }, r.parentSummary?.headline || t("report.headlineFallback")),
+      h("h1", {}, learnerDisplayName(r.learner.name)),
+      h("p", { class: "rp-meta" }, t("report.exported", fmtDate(r.exportedAt, true))),
+      h("p", { class: "rp-headline" }, summaryField(r.parentSummary, "headline") || t("report.headlineFallback")),
+      noEvidence ? h("p", { class: "rp-sub" }, t("report.emptyHint")) : null,
     ),
     actionButtons(),
   );
@@ -209,6 +219,7 @@ function renderReport() {
     actionButtons("rp-actions-bottom"),
     h("p", { class: "rp-footer-note" }, t("report.footerNote")),
   );
+  announce(t("report.readyAnnounce"));
 }
 
 async function loadReport() {
@@ -226,7 +237,8 @@ async function loadReport() {
     renderReport();
   } catch (e) {
     console.warn("[report]", e);
-    renderError(t("report.errorNetwork"));
+    // 连不上服务：那句话本身已经说明了下一步（先打开 Dynabook），与地图页、教师页一致；其余失败说「没能生成」
+    renderError(e?.offline ? e.message : t("report.errorNetwork"));
   }
 }
 
