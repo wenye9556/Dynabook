@@ -37,12 +37,12 @@ function runtime(makePen){
       const state=JSON.stringify(s);
       if(!state || state.length>16000) throw Error("Keep s JSON under 16KB");
       const frame=canvas.transferToImageBitmap();
-      postMessage({frame,state,t,eventType:data.event.type,evidence:testing?recording?.evidence(discovery):undefined},[frame]);
+      postMessage({seq:data.seq,frame,state,t,eventType:data.event.type,evidence:testing?recording?.evidence(discovery):undefined},[frame]);
     }catch(err){
       const line=Number(err.stack?.match(/<anonymous>:(\d+):/)?.[1])-3;
       const source=Number.isFinite(line)?draw?.toString().split("\n")[line+2]:"";
       const hint=String(err).includes("ellipse")?"Replace ellipse calls with ctx.save();ctx.translate(x,y);ctx.scale(rx,ry);ctx.arc(0,0,1,0,Math.PI*2);ctx.restore();":"";
-      postMessage({error:[String(err),hint,source].filter(Boolean).join("\n").slice(0,400)});
+      postMessage({seq:data?.seq,error:[String(err),hint,source].filter(Boolean).join("\n").slice(0,400)});
     }
   };
 }
@@ -60,6 +60,16 @@ function bridge(source){
   };
 }
 
+// 宿主收到沙箱那边的消息后怎么处理。纯函数，便于测试。
+//   "ready"  桥就绪（不带序号）；"fail"  Worker 自己挂了（不带序号的报错）；
+//   "accept" 是当前等着的那一次请求的回包；"drop"  其余一律丢弃——场景代码不等宿主请求、自己连发的帧，序号对不上或根本没有序号。
+export function judgeReply(pending,data){
+  if(!data||typeof data!=="object")return "drop";
+  if(data.ready)return "ready";
+  if(data.error!==undefined&&data.seq===undefined)return "fail";
+  return pending!==null&&data.seq===pending?"accept":"drop";
+}
+
 export function startStage(scene,onFrame,onError){
   const iframe=document.createElement("iframe");
   iframe.hidden=true;
@@ -67,6 +77,8 @@ export function startStage(scene,onFrame,onError){
   const {port1,port2}=new MessageChannel();
   let raf,timer,previous=0,dead=false,idle=false;
   let tracing=!!(scene.paper&&scene.replay),started=0;
+  // 每次发给沙箱的请求配一个序号；pending = 正在等回包的那一次请求的序号（没在等时为 null）
+  let seq=0,pending=null;
   const paced=scene.paper&&(scene.discovery||scene.resume)&&!scene.testing;
   const queue=[];
   function stop(){
@@ -92,19 +104,28 @@ export function startStage(scene,onFrame,onError){
     const progress=tracing?Math.min(1,(now-started)/3200):undefined;
     if(progress===1)tracing=false;
     watchdog();
-    port1.postMessage({event:queue.shift()||{type:"tick"},dt,progress});
+    pending=++seq;
+    port1.postMessage({seq,event:queue.shift()||{type:"tick"},dt,progress});
   }
   port1.onmessage=({data})=>{
     if(dead)return;
+    // 只认当前等着的那一次请求的回包：对不上序号的帧与报错直接丢弃，看门狗只被这一次请求的回包清掉（伪造的帧刷不掉它）
+    const verdict=judgeReply(pending,data);
+    if(verdict==="drop"){data?.frame?.close?.();return}   // 丢掉的帧随手关掉，位图不堆积
+    pending=null;
     clearTimeout(timer);
-    if(data?.error)return fail(data.error);
-    if(data?.ready && !previous){
-      started=previous=performance.now();
-      watchdog();
-      port1.postMessage({scene,event:{type:"tick"},dt:0,progress:tracing?0.01:undefined});
+    if(verdict==="fail")return fail(data.error);
+    if(verdict==="ready"){
+      if(!previous){
+        started=previous=performance.now();
+        watchdog();
+        pending=++seq;
+        port1.postMessage({seq,scene,event:{type:"tick"},dt:0,progress:tracing?0.01:undefined});
+      }
       return;
     }
-    const {frame,state}=data||{};
+    if(data.error)return fail(data.error);
+    const {frame,state}=data;
     if(!(frame instanceof ImageBitmap)||frame.width!==1000||frame.height!==620||
        typeof state!=="string"||state.length>16000)return fail("Invalid frame");
     try{onFrame(frame,JSON.parse(state),Number(data.t)||0,data.evidence,data.eventType)}catch(e){fail(e.message)}

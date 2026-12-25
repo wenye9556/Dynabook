@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -47,7 +47,7 @@ h2{font-size:23px}
  h2{font-size:20px}
  #sheet{border-radius:2px}
  #tools{margin:10px 0}
- #tools button,#pager button,#finish,#next,#submit,#retry{min-height:44px;min-width:44px}
+ #tools button,#pager button,#finish,#next,#submit,#retry,#stop{min-height:44px;min-width:44px}
  #tools{gap:6px}
  #ask{gap:6px;margin-bottom:6px}
  #ask button{min-height:44px;flex:none}
@@ -62,14 +62,15 @@ h2{font-size:23px}
 </head>
 <body data-page="immersive-discovery">
 <!-- 沉浸页：不装导航壳（规则见 shell.js 头注释），左上角只留返回书架 -->
-<header><a href="/">‹　Dynabook</a><span id="stamp">Sketchbook</span><small id="saved"></small><span id="pager"><button id="prev">‹</button><span id="count"></span><button id="forward">›</button></span></header>
+<header><a href="/">‹　Dynabook</a><span id="stamp"></span><small id="saved"></small><span id="pager"><button id="prev" aria-label="上一页">‹</button><span id="count"></span><button id="forward" aria-label="下一页">›</button></span></header>
 <h1 id="question"></h1>
 <div class="spread">
  <section>
- <div id="desk"><div id="sheet"><canvas id="drawing" width="1000" height="620"></canvas><canvas id="notes" width="1000" height="620"></canvas><div id="busy" hidden></div></div></div>
+<!-- 两块画布按「图片」描述给读屏（名称由脚本按语言与当前读数设置）：上面是实验画面，盖在上面的一层用来手写与拖动 -->
+ <div id="desk"><div id="sheet"><canvas id="drawing" width="1000" height="620" role="img"></canvas><canvas id="notes" width="1000" height="620" role="img"></canvas><div id="busy" hidden></div></div></div>
  <div id="tools" class="row"><button id="pen" aria-pressed="false"></button><button id="undo"></button><button id="reset"></button><button id="finish"></button></div>
  <form id="ask"><input id="query" maxlength="350" required><button id="submit"></button></form>
- <p id="stage" role="status"></p><button hidden id="retry"></button>
+ <p id="stage" role="status"></p><button hidden id="retry"></button><button hidden id="stop" type="button"></button>
  </section>
  <aside><small id="number"></small><h2 id="title"></h2><p id="prompt"></p><p id="observation"></p><p id="principle"></p><button id="next" hidden></button><p id="response"></p></aside>
 </div>

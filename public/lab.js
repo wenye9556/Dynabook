@@ -1,18 +1,36 @@
 import {mountCannon} from "./cannon.js";
 import {setShell} from "./shell.js";
+import {readPreferredLang, rememberLang} from "./i18n.js";
 export const $ = id=>document.getElementById(id);
-const en=(localStorage.getItem("lab.lang") || new URLSearchParams(location.search).get("lang"))==="en";
+// 本页的界面语言，与全站同一套优先级（public/i18n.js）：网址 ?lang > 本设备选过的语言（dyna.lang）。
+// 再往下是本页自己的两档，都在服务端配置之前：早年只在本页记过的选择（旧键 lab.lang——不再写，只当旧选择，
+// 排在网址与本设备之后，免得盖过更新的选择），以及服务端配置说英文后记在本标签页里的值（见文件末尾）。纯函数，便于测试。
+export function readLabLang(search, storage, session) {
+  const site = readPreferredLang(search, storage);
+  if (site) return { lang: site, fromUrl: typeof search === "string" && new URLSearchParams(search).get("lang") === site };
+  const pick = v => v === "en" || v === "zh" ? v : null;
+  let v = null;
+  try { v = pick(storage?.getItem?.("lab.lang")); } catch {}
+  if (!v) try { v = pick(session?.getItem?.("lab.cfgLang")); } catch {}
+  return v ? { lang: v, fromUrl: false } : null;
+}
+const picked = readLabLang(location.search, localStorage, sessionStorage);
+const en = picked?.lang === "en";
+// 网址里带着 ?lang 进来（分享链接、照卡片输入的地址）：记到本设备，之后点导航去的页面才跟得上（walk-03）
+if (picked?.fromUrl) rememberLang(en ? "en" : "zh");
 export const say=(zh,eng)=>en?eng:zh;
 export const eink=localStorage.getItem("dyna.eink")==="1" || location.search.includes("eink=1");
 document.body.classList.toggle("eink",eink);
 document.documentElement.classList.toggle("eink",eink);   // 页面短于视口时（如选课页），<html> 的底色也会露出来，墨水屏下要一并转白
 document.documentElement.lang=en?"en":"zh-CN";
 $("lang").textContent=say("English","中文");
-$("lang").onclick=()=>{localStorage.setItem("lab.lang",en?"zh":"en");location.reload()};
+// 切换语言：写全站共用的本设备键、摘掉网址里的 ?lang、刷新（与书架 / 地图 / 帮助同一做法）
+$("lang").onclick=()=>{rememberLang(en?"zh":"en");location.reload()};
+// 课名与书架上的课程行逐字一致（i18n.js 的 labGravity / labChem / labRome）
 const lessons=[
  ["gravity",say("牛顿大炮","Newton’s cannon"),say("炮弹能绕地球一圈吗？","Can a cannonball orbit Earth?")],
- ["chemistry",say("溶解","Solubility"),say("盐和油，谁溶进了水？","Why does salt dissolve but oil doesn’t?")],
- ["history",say("罗马共和国","Rome"),say("凯撒死后，共和国为何没能复兴？","Why didn’t Caesar’s death save the Republic?")]
+ ["chemistry",say("盐、油与水","Salt, oil & water"),say("盐和油，谁溶进了水？","Why does salt dissolve but oil doesn’t?")],
+ ["history",say("凯撒之后的罗马","Rome after Caesar"),say("凯撒死后，共和国为何没能复兴？","Why didn’t Caesar’s death save the Republic?")]
 ];
 // 选课卡上的「你会做什么」与科目小线稿。线稿（viewBox 120×80，纯描边）：大炮 = 山顶 + 三条路线；溶解 = 两只烧杯；
 // 罗马 = 一根立柱 + 一条年代轴。动作描述取自各课第一页学生真正要做的事。
@@ -91,3 +109,11 @@ if (location.hash==="#distance") import("./gravity.js").then(m=>m.mountGravity({
 else if (!inLesson) {/* 选课页不挂载课程 */}
 else if (!index) mountCannon({$,say,eink});
 else import("./seminar.js").then(m=>m.mount(key,{$,say,eink}));
+
+// 网址、本设备、本页旧选择都没有时才问服务端配置（与书架、地图一致）。服务端说英文：记在本标签页里再重开一次——
+// 不写本设备，免得把服务端配置钉死在这台设备上；重开后 readLabLang 读到本标签页里的值，不再问，也就不会循环。
+if (!picked) fetch("/api/config").then(r=>r.json()).then(c=>{
+  if (c.lang!=="en") return;
+  try { sessionStorage.setItem("lab.cfgLang", "en"); } catch { return; }
+  location.reload();
+}).catch(()=>{});

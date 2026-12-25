@@ -2,13 +2,20 @@ import {guides,courseFor} from "./guide-data.js";
 import {sketch} from "./guide-art.js";
 import {hasArt,artEnabled,mountArt} from "./rome/art-render.js";
 import {showGoneNote} from "./nb-gone.js";
+import {readPreferredLang, rememberLang} from "./i18n.js";
 
 // 墨水屏模式：本机设置（dyna.eink）或地址 ?eink=1 时挂到 body（样式见 guide.css 的 body.eink）
 if(localStorage.getItem("dyna.eink")==="1"||new URLSearchParams(location.search).get("eink")==="1")document.body.classList.add("eink");
+// 墨水屏，或系统开了「减少动态效果」：本页一律不播动画，直接呈现结果（红线 7）
+const still=document.body.classList.contains("eink")||matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const $=id=>document.getElementById(id);
 const id=new URLSearchParams(location.search).get("id");
 const endpoint="/api/notebooks/"+encodeURIComponent(id);
+// 界面语言与全站同一套优先级：网址 ?lang > 本设备选过的语言 > 服务端配置。网址与本设备都没选时才用得上服务端配置，
+// 所以先记下「要不要问」，与取笔记本并行去问，不拖慢首屏。
+const local=readPreferredLang(location.search,localStorage);
+const askConfig=local?null:fetch("/api/config").then(r=>r.json()).then(c=>c.lang==="en"?"en":c.lang==="zh"?"zh":null).catch(()=>null);
 let nb=null;
 // 地址里没带 id：不必去问服务（问了也是 404，还会在控制台留一条记录），直接按「笔记本不在了」处理
 try{nb=id?await fetch(endpoint).then(res=>res.json()):{error:"missing id"}}catch{}
@@ -17,26 +24,40 @@ if(!nb||nb.mode!=="guide"||!guides[nb.guide]){
   if(showGoneNote(nb))setTimeout(()=>location.replace("/"),1800);
   await new Promise(()=>{});   // 服务在、笔记本没了：页面即将跳转；连不上服务：停在提示页。后面的初始化都不再执行
 }
-const en=nb.lang==="en";
+// 界面语言：local > 服务端配置 > 这本笔记本创建时的语言。
+// 笔记本语言只管课文（课程内容、示意图上的标注）与发给模型的语言——那一侧不跟着界面变。
+const lang=local||await askConfig||nb.lang;
+// 网址里带着 ?lang 进来（分享链接）：记到本设备，之后打开的页面才跟得上（walk-03）
+if(local&&new URLSearchParams(location.search).get("lang")===local)rememberLang(local);
+const en=lang==="en";
 const tr=(zh,eng)=>en?eng:zh;
+const CJK=/[\u4e00-\u9fff]/;
+document.documentElement.lang=en?"en":"zh-CN";
+// 两处无障碍名称随界面语言走（guide.html 里的中文只是初始值）
+$("steps").setAttribute("aria-label",tr("学习进度","Lesson steps"));
+$("notes").setAttribute("aria-label",tr("本页手写","Your handwriting on this page"));
 const mode=new URLSearchParams(location.search).get("view");
 if(mode==="explore" || (!mode&&!nb.journey)){
   const {explore}=await (nb.guide==="gravity"?import("./fall.js"):import("./inquiry.js"));
-  explore({nb,endpoint,tr});
+  // 墨水屏 / 减少动态效果：手绘实验的动画循环在实验模块里（fall.js / inquiry.js），靠 requestAnimationFrame 逐帧推进进度。
+  // 这里把「下一帧」改成直接落在动画结束之后——循环只画一次终态就停（手绘实验页上只有这两个模块用到它）。
+  if(still)window.requestAnimationFrame=cb=>{queueMicrotask(()=>cb(performance.now()+1e6));return 0};
+  // 手绘实验页上的字全部跟着界面语言：实验模块按 nb.lang 决定换行方式与文档语言，给它一份 lang 换成界面语言的本子（其余不变，也不写回）
+  explore({nb:{...nb,lang},endpoint,tr});
 }else{
   const back=document.createElement("a");
   back.href="?id="+encodeURIComponent(id)+"&view=explore";
   back.textContent=tr("回到手绘实验","Sketch lab");
   $("book").after(back);
-if(en){
-  document.documentElement.lang="en";
-  for(const [id,label] of Object.entries({prev:"Back",pen:"✎ Write",play:"Replay",undo:"Undo",print:"Print notes"}))$(id).textContent=label;
-  document.querySelector("summary").textContent="Ask Dynabook";
-  $("reflection").placeholder="Write your explanation…";
-  $("query").placeholder="Your question";
-  document.querySelector("#chat button").textContent="Ask";
-}
+// 页面上固定的字跟着界面语言走（guide.html 里的中文只是初始值）
+for(const [id,label] of Object.entries({prev:tr("上一页","Back"),pen:"✎ "+tr("手写","Write"),play:tr("重看落笔","Replay"),undo:tr("撤一笔","Undo"),print:tr("打印小结","Print notes")}))$(id).textContent=label;
+document.querySelector("summary").textContent=tr("向笔记本提问","Ask Dynabook");
+$("reflection").placeholder=tr("用自己的话说说看…","Write your explanation…");
+$("query").placeholder=tr("写下此刻的问题","Your question");
+document.querySelector("#chat button").textContent=tr("提问","Ask");
 const guide=courseFor(nb.guide,nb.lang),end=guide.steps.length;
+// 界面语言与课文语言不一样时（切换过界面语言，或这本子是按另一种语言建的）：给课文所在的几块标上语言，读屏按课文的语言读
+if((nb.lang==="en")!==en)for(const k of ["steps","question","title","prompt","controls","observation","ask","answers","feedback","review"])$(k).lang=nb.lang==="en"?"en":"zh-CN";
 const journey=nb.journey||{page:0,record:[],chat:[],answer:"",done:false};
 const j=journey;
 const pageNames=[...guide.steps.map(s=>s.title),tr("回顾","Review")];
@@ -56,10 +77,10 @@ function save(){
     if(!response.ok)throw Error("保存失败");
     $("saved").textContent=tr("已保存","Saved");
   });
-  queue=task.catch(()=>$("saved").textContent="保存失败，请重试");
+  queue=task.catch(()=>$("saved").textContent=tr("保存失败，请重试","Couldn’t save. Try again."));
   return task;
 }
-async function leave(){try{await save();location.href="/"}catch{$("notice").textContent="保存失败，请检查连接后重试。"}}
+async function leave(){try{await save();location.href="/"}catch{$("notice").textContent=tr("保存失败，请检查连接后重试。","Couldn’t save. Check that Dynabook is running, then try again.")}}
 $("home").onclick=e=>{e.preventDefault();leave()};
 function go(i){
   if(busy||i<0||i>end||i>0&&!j.record[i-1]?.passed)return;
@@ -82,6 +103,7 @@ function answer(i){
 }
 function draw(animate){
   clearInterval(timer);
+  if(still)animate=false;   // 墨水屏 / 减少动态效果：不播落笔动画，直接呈现画好的样子（红线 7）
   const step=guide.steps[j.page],r=record();
   // 历史课图片步骤：有矢量数据且未用 ?romeart=0 回退时走矢量（落笔动画），否则保持旧 PNG 逻辑
   const key=step.images?.[r.selection];
@@ -90,20 +112,21 @@ function draw(animate){
   $("drawing").hidden=!!step.images;
   $("image").hidden=!step.images||vector;
   $("art").hidden=!vector;
-  $("play").hidden=!!step.images&&!vector;
-  // 历史课的分镜是教学示意（图内台词为拟写），不是原始史料：图下标注如实说明（内容审计 2026-12-23）
-  const artNote=tr(" · 教学示意（台词为拟写）"," · illustration (words imagined)");
+  $("play").hidden=still||!!step.images&&!vector;
+  // 历史课的插图是教学示意（图内台词为拟写），不是原始史料：图下如实说明（内容审计 2026-12-23）。
+  // 这一栏只说学生需要知道的——这是哪一张、它是教学示意、台词是拟写的；不写制作过程的内部叫法
+  const artNote=tr(" · 教学示意（台词为拟写）"," · teaching illustration (words imagined)");
   if(step.images&&vector){
     artHandle=mountArt($("art"),key,{animate});
-    $("source").textContent=tr("罗马共和国微课　/　","Rome   /   ")+key+(tr(" · 手绘分镜"," · hand-drawn scenes"))+artNote;
+    $("source").textContent=tr("历史插图 ","History illustration ")+key+artNote;
   }else if(step.images){
     $("image").src="rome/"+key+".png";
     $("image").alt=step.observations?.[r.selection]||step.title;
-    $("source").textContent=tr("罗马共和国微课　/　","Rome   /   ")+key+artNote;
+    $("source").textContent=tr("历史插图 ","History illustration ")+key+artNote;
   }else{
     $("source").textContent=guide.source;
-    const paint=sketch($("drawing"),step.visual,j.page,r.selection,en);
-    if(!animate||matchMedia("(prefers-reduced-motion: reduce)").matches)paint(1);
+    const paint=sketch($("drawing"),step.visual,j.page,r.selection,nb.lang==="en");
+    if(!animate||still)paint(1);
     else{
       const start=performance.now();
       paint(.02);timer=setInterval(()=>{
@@ -225,8 +248,12 @@ async function ask(question,finish=false){
   try{
     await save();
     const result=await fetch("/api/ai/guide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,question,step:j.page,finish})});
-    const reply=await result.json();
-    if(!result.ok)throw Object.assign(Error(reply.error||tr("暂时无法回答","Couldn’t answer right now.")),{user:true});
+    const reply=await result.json().catch(()=>({}));
+    if(!result.ok){
+      // 服务端那句是给这次请求的说明，能用就用；英文界面下它若还是中文（服务端只备了中文的一句），换成本页的英文说法
+      const own=typeof reply.error==="string"&&reply.error.length<=200&&!(en&&CJK.test(reply.error));
+      throw Object.assign(Error(own?reply.error:result.status===503?tr("AI 同桌这次没有回答上来，可以再试一次。笔记和本地小结都已经保留。","The AI deskmate didn’t answer this time. You can try again. Your notes and summary are kept."):tr("暂时无法回答","Couldn’t answer right now.")),{user:true});
+    }
     j.chat.push({...reply,question,step:j.page,finish});
     if(!finish)$("query").value="";
     await save();

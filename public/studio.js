@@ -1,13 +1,26 @@
 import {startStage} from "./stage.js";
+import {readPreferredLang} from "./i18n.js";
 const $=id=>document.getElementById(id);
 const DEV=new URLSearchParams(location.search).get("dev")==="1";
-let EN=false;
+// 界面语言与全站同一套优先级（public/i18n.js）：网址 ?lang > 本设备选过的语言；两处都没有时以服务端配置为准（见文件末尾）。
+// 这里先按前两处套一次，英文用户不会先闪一屏中文。
+let EN=readPreferredLang(location.search,localStorage)==="en";
 const T=(zh,en)=>EN?en:zh;
 const world=$("world"),overlay=$("overlay"),ctx=world.getContext("2d"),pen=overlay.getContext("2d");
 const storage="dynabook-studio-1";
 const initial=()=>({scene:null,history:[],events:[],ink:[],round:0});
+// 读出存在这台设备上的进度。结构不对（旧版本留下的、被改过的）就当没存过，不让它把后面的初始化带崩。纯函数，便于测试。
+export function readProgress(raw){
+  const shape=v=>!!v&&typeof v==="object"&&Array.isArray(v.history)&&v.history.every(h=>!!h&&typeof h==="object")&&Array.isArray(v.events)&&Array.isArray(v.ink)&&Number.isInteger(v.round);
+  let saved;
+  try{saved=JSON.parse(raw)}catch{return null}
+  if(!shape(saved?.book))return null;
+  return {book:saved.book,past:Array.isArray(saved.past)?saved.past.filter(shape):[]};
+}
 let book=initial(),past=[],stage,controller,paused=false,writing=true,active=null,broken="";
-try{({book,past}=JSON.parse(localStorage.getItem(storage))||{book,past})}catch{}
+let saved=null;
+try{saved=readProgress(localStorage.getItem(storage))}catch{}
+if(saved){book=saved.book;past=saved.past}
 function save(){
   try{localStorage.setItem(storage,JSON.stringify({book,past}))}
   catch{$("alert").textContent=T("这台设备的存储空间不足，当前进度没有保存。","Not enough space on this device; the current progress was not saved.")}
@@ -97,8 +110,15 @@ function resume(replay=false){
     rawLog("运行错误 · "+err);
   });
 }
+// 「创作记录」里之前几轮的标题：随界面语言换（配置返回后语言若变了，这里重画一遍）
+function renderHistory(){
+  $("log").replaceChildren();
+  $("rawLog")?.replaceChildren();
+  for(const h of book.history){log(T("回顾：","Earlier: ")+h.title);rawLog(h.request+" → "+h.title)}
+}
 function restore(next){
   stage?.stop();
+  if(!next||!Array.isArray(next.history))next=initial();   // 传进来的不是一份进度（旧版本存下的过去版本）就从新的一页开始
   book=next;
   broken="";
   paused=false;
@@ -106,9 +126,7 @@ function restore(next){
   $("alert").textContent="";
   $("status").textContent=T("准备就绪","Ready");
   $("question").value="";
-  $("log").replaceChildren();
-  $("rawLog")?.replaceChildren();
-  for(const h of book.history){log(T("回顾：","Earlier: ")+h.title);rawLog(h.request+" → "+h.title)}
+  renderHistory();
   setMode(!book.scene);
   display();
   resume();
@@ -205,7 +223,8 @@ async function studioReply(response){
 }
 async function explore(){
   if(controller||active!==null)return;
-  const request=$("question").value.trim()||(book.ink.length?"读懂我的手写，按我的意思继续":book.scene?"根据刚才的操作，解释一个值得追问的新现象":"");
+  // 输入框空着时替学生补一句请求（随界面语言）：有手写 → 照着手写继续；已有场景 → 解释一个值得追问的新现象
+  const request=$("question").value.trim()||(book.ink.length?T("读懂我的手写，按我的意思继续","Read my handwriting and continue"):book.scene?T("根据刚才的操作，解释一个值得追问的新现象","Based on what I just did, explain something worth asking about next"):"");
   if(!request){$("question").focus();return}
   controller=new AbortController();
   const {signal}=controller;
@@ -354,9 +373,11 @@ function applyLang(){
   $("status").textContent=T("准备就绪","Ready");
   display();
 }
+applyLang();   // 先按网址 / 本设备选过的语言套一次
 fetch("/api/config").then(r=>r.json()).then(c=>{
-  EN=c.lang==="en";
+  // 本地没选过语言时才以服务端配置为准（网址 > 本设备 > 服务端配置，与书架 / 地图同一套）
+  const next=(readPreferredLang(location.search,localStorage)||c.lang)==="en";
+  if(next!==EN){EN=next;renderHistory();applyLang()}   // 「创作记录」里已有的几行跟着换
   $("model").textContent=c.mock?T("演示回放","Demo replay"):T("现场创作","Live studio");   // 不显示厂商 / 模型名
   if(!c.mock&&!c.flashAvailable)$("alert").textContent=T("自由实验室现在还不能用：请让这台电脑的主人到「设置」里选「自定义接口」，把接口地址、模型和 Key 填好，再重新打开 Dynabook。想先看看效果，可以从书架进入演示模式。","The open studio can't run yet: ask the owner of this computer to choose “Custom endpoint” in Settings and fill in the address, model and key, then reopen Dynabook. To see it first, enter the demo from the shelf.");
-  applyLang();
 }).catch(()=>{});
