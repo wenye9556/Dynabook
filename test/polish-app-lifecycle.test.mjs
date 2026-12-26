@@ -153,7 +153,21 @@ async function clickAt(page, rect, what) {
   await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rect.x, y: rect.y, button: "left", buttons: 0, clickCount: 1 });
 }
 const clickSel = (page, sel) => page.ev(rectExpr(`document.querySelector(${JSON.stringify(sel)})`)).then((r) => clickAt(page, r, sel));
-const clickBook = (page, title) => page.ev(rectExpr(`[...document.querySelectorAll('#books .book:not(.book-new)')].find((b) => b.querySelector('h4')?.textContent === ${JSON.stringify(title)})`)).then((r) => clickAt(page, r, "笔记本「" + title + "」"));
+// 点书架上的一本书。回书架之后书架会重新取一次列表、把卡片整个换掉：等这张卡连续两次是同一个了再点
+//（否则会点在刚被换掉的旧卡片上，重新打开原来那本）。与 polish-app-input.test.mjs 里的同一做法。
+async function clickBook(page, title) {
+  const find = `[...document.querySelectorAll('#books .book:not(.book-new)')].find((x) => x.querySelector('h4')?.textContent === ${JSON.stringify(title)})`;
+  let prev = null;
+  for (let k = 0; k < 200; k++) {
+    const m = await page.ev(`(() => { const b = ${find}; if (!b) return null; return b.dataset.probeMark || (b.dataset.probeMark = "m" + Math.random()); })()`);
+    if (m && m === prev) break;
+    prev = m; await sleep(80);
+  }
+  // 先滚到视野里再量位置
+  await page.ev(`(() => { const b = ${find}; b.scrollIntoView({ block: "center" }); return true; })()`);
+  await sleep(120);
+  await page.ev(rectExpr(`[...document.querySelectorAll('#books .book:not(.book-new)')].find((b) => b.dataset.probeMark === ${JSON.stringify(prev)})`)).then((r) => clickAt(page, r, "笔记本「" + title + "」"));
+}
 // 真实鼠标在纸上写一笔（逻辑坐标 → 页面坐标），返回前抬笔
 async function mouseStroke(page, a, b, n = 14) {
   const p = await page.ev(`(() => { const r = document.querySelector('#paper').getBoundingClientRect(); const f = (lx, ly) => ({ x: r.left + lx / 1200 * r.width, y: r.top + ly / 1600 * r.height }); return [f(${a[0]}, ${a[1]}), f(${b[0]}, ${b[1]})]; })()`);
