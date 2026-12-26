@@ -20,13 +20,13 @@
 | 路径 | 职责 |
 |---|---|
 | `public/` | 前端全部：9 个多页面 HTML（index / lab / guide / studio / discovery / map / teacher / report / help）+ 原生 ES Module + CSS（颜色字面值只在 `tokens.css`）；应用壳 `shell.js` / `shell.css`、手写 Service Worker `sw.js`、图标。无构建步骤，源码即发布物 |
-| `routes/` | 服务端路由模块（M3-1 拆出）：`data.mjs`（配置 / 演示端点 / 档案 / 备份）、`notebooks.mjs`、`p0.mjs`（地图 / 证据 / 复习 / 任务包 / 报告 / 笔记 / 提案）、`ai.mjs`（七个模型调用点 + 反思）、`static.mjs` |
-| `lib/` | 服务端模块：P0 后端（`vault` / `mastery` / `evidence` / `guide-sync` / `notes` / `assignments` / `report` / `service` / `config` / `backup` / `mastery-history` / `demo-seed`）+ 服务端公共模块（`http.mjs` HTTP 工具、`store.mjs` 存储与配置、`ai-client.mjs` 模型客户端与手写识别、`mock.mjs` 演示回放、`lan.mjs` 局域网口令门） |
+| `routes/` | 服务端路由模块（M3-1 拆出）：`data.mjs`（配置 / 演示端点 / 档案 / 备份）、`notebooks.mjs`（笔记本增删改查、保存版本号与回收站）、`p0.mjs`（地图 / 证据 / 复习 / 任务包 / 报告 / 笔记 / 提案 / 学情诊断 / 老师确认误解已纠正 / 课堂自评）、`ai.mjs`（七个模型调用点 + 反思）、`static.mjs` |
+| `lib/` | 服务端模块：P0 后端（`vault` / `guide-map` / `mastery` / `evidence` / `guide-sync` / `notes` / `assignments` / `report` / `service` / `config` / `backup` / `mastery-history` / `demo-seed` / `trash` 回收站）+ 服务端公共模块（`http.mjs` HTTP 工具、`store.mjs` 存储与配置、`ai-client.mjs` 模型客户端与手写识别、`mock.mjs` 演示回放、`lan.mjs` 局域网口令门、`agent-diagnose.mjs` 学情诊断状态机、`review-curve.mjs` 复习间隔旁路对比） |
 | `prompts.mjs` | 笔记本老师的系统提示词、反思、上下文模板、错误文案、插画师、漫游、互动课提示词。**提示词正文与输出协议冻结**：不得改写既有提示词；只允许两类改动——① 在文件末尾追加新的常量并带版本注释（如 T3 的诊断提示词、T4 的版本号）；② `ERR` 报错文案表的措辞（它会原样进状态栏 / toast，所以用学习者语言，红线 11），改它要同步依赖原文的测试断言并在执行记录里说明 |
 | `vault/` | Obsidian 兼容知识库：27 个节点（17 concept / 4 method / 6 misconception）+ `_meta/guide-map.json` + `_staging/proposals.json`；永不删除 |
-| `data/` | 运行时数据（gitignore）：`config.json`（Key 只存这里）、`profile.json`、`notebooks/`、`learners/local/evidence.jsonl`（只追加）；永不删除 |
-| `test/` | `node --test` 测试（52 个文件，以 `ls test/` 为准；用例数以 `npm run check` 的输出为准，只增不减）+ `scripts/lint-vault.mjs`；真起服务的测试一律临时数据目录 + vault 副本 + 随机端口 |
-| `scripts/` | `lint-vault.mjs`、`seed-demo.mjs`、`qa-shots.mjs`（无头 Edge + CDP 截图巡检，默认 15 页）、`check-full.mjs`、`eval-golden.mjs`（20 题评测）、`ink-svg.mjs`、`art-src/`（历史课插图生成源） |
+| `data/` | 运行时数据（gitignore）：`config.json`（Key 只存这里）、`profile.json`、`notebooks/`、`trash/`（回收站，删掉的笔记本保留 30 天，不进备份）、`learners/local/evidence.jsonl`（只追加）；永不删除 |
+| `test/` | `node --test` 测试（60 个文件，以 `ls test/` 为准；用例数以 `npm run check` 的输出为准，只增不减）+ `scripts/lint-vault.mjs`；真起服务的测试一律临时数据目录 + vault 副本 + 随机端口 |
+| `scripts/` | `lint-vault.mjs`、`seed-demo.mjs`、`qa-shots.mjs`（无头 Edge + CDP 截图巡检，默认 15 页）、`check-full.mjs`、`eval-golden.mjs`（20 题评测）、`demo-rehearse.mjs`（演示机制彩排）、`review-curve-compare.mjs`（复习间隔只读对比）、`ink-svg.mjs`、`art-src/`（历史课插图生成源） |
 | `docs/` | 产品规格（宪法）、架构、验证矩阵、路线图、各轮改造计划（`改造计划-5.md` 为当前任务书，`改造计划-4.md` 及更早各轮保留作历史；每份末尾是执行记录与验收）、检查者交接文档（`验收交接.md`）、内容审计、打磨清单、清理清单、改进建议、功能导览（小白版）、`qa/`（39 张截图基线 + `report.json` + `polish/` 走查证据） |
 
 ## 3. 常用命令
@@ -63,6 +63,7 @@ node scripts/demo-rehearse.mjs   # 演示机制彩排（临时目录 + mock，�
 ## 5. 改前必读
 
 - 任何改动先读 [docs/产品规格.md](docs/产品规格.md)（第 3 节三支柱、第 5 节非目标、第 6 节六维质量总纲、第 9 节术语表）；与规格冲突先改规格再动代码。
+- 动掌握度规则（`lib/mastery.mjs`、`lib/evidence.mjs`）之前，先读 [docs/架构.md](docs/架构.md) 第 5 节的现行口径：误解的两次纠正至少间隔 20 小时且在不同本地日期，老师确认一次即解除；「可迁移」要计分证据落在至少 2 个日期或有至少 2 种非自述来源；复习写「不知道」或自评「还不稳」不算完成任务。逐项证据见 [docs/验证矩阵.md](docs/验证矩阵.md) D20–D23。第 4 节红线 3 写的是下限，不随口径细化而放松。
 - 对应功能的候选与做法查 [docs/改进建议.md](docs/改进建议.md)（P0/P1/P2 编号与放行条件），现状地图查 [docs/架构.md](docs/架构.md)，逐项验收状态查 [docs/验证矩阵.md](docs/验证矩阵.md)，里程碑与放行条件查 [docs/路线图.md](docs/路线图.md)。
 - 涉及面向学生的事实性陈述：必须过 [docs/内容审计.md](docs/内容审计.md) 第 6 节「六把尺」（先有来源再有结论、物理可复算、化学有教材、历史分清三类、回归锁跟着修复走），并跑 `node --test test/content-physics-chem.test.mjs test/content-history.test.mjs`。
 - 历史课插图改文字：改 `scripts/art-src/<id>.mjs` 再运行它重新生成，不手改 `public/rome/art-*.mjs`。

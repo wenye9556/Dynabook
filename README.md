@@ -8,7 +8,7 @@
 
 - 知识库是 Obsidian 兼容的本地 Markdown vault（`vault/`，27 个节点：4 个跨科方法 + 17 个概念 + 6 个误解），支持 `[[双向链接]]`、反链与类型化关系（先修/易混/跨学科/目标）。详见 [docs/p0-demo.md](docs/p0-demo.md)。
 - 学生端：`/map.html`（学习地图、学情诊断、节点证据抽屉、今日复习、个人笔记、导出学习包、导入老师任务包）；教师/家长端：`/teacher.html`（导入学习包、学习分析、布置复习、Librarian 提案审核、家长只读视图）。
-- 证据账本 `data/learners/local/evidence.jsonl` 只追加；掌握度只统计 confirmed 证据，开放解释只生成待确认建议；自评/教师确认不能单独达到“基本掌握”；误解需 2 次间隔纠正或老师确认。
+- 证据账本 `data/learners/local/evidence.jsonl` 只追加；掌握度只统计 confirmed 证据，开放解释只生成待确认建议；自评/教师确认不能单独达到“基本掌握”；误解要两次纠正才解除——两次至少间隔 20 小时且不在同一天（按本机日历算），或者老师确认一次；「可迁移」还要求计分证据落在至少两天或有两种以上不是学生自述的来源（细则见 [docs/架构.md](docs/架构.md) 第 5 节）。
 - 单用户本地优先；教师与学生各自设备时通过 JSON 学习包/任务包异步流转，不做账号/云同步。Librarian 提案审核是同一本机 vault 上的角色演示；`--lan` 下家长/教师只读仅为前端视图，不是服务端权限边界。
 
 ```bash
@@ -73,7 +73,7 @@ npm run lint:vault    # 校验 vault 与 guide-map（有警告也算不过）
   - **Key 是可选的升级。** 想让 AI 真的回应你，到书架「设置」里选择模型服务商、填 API Key（只保存在本机 `data/config.json`）。保存后自动退出演示，切到真实模型。
   - 默认用 **MiniMax M4**，走 MiniMax 的 Anthropic 兼容接口 `https://api.minimax.io/anthropic`。国内账号如果需要别的接口地址，可以在设置里改。
   - 也可以切换到 Anthropic Claude（`claude-opus-5-5`）。
-  - 还可以选 **「自定义接口」**：任何同时兼容 Anthropic 与 OpenAI 两种协议的中转站（new-api / one-api 一类）。在设置里填接口地址（`https://…`，结尾带不带 `/v1` 都行）、模型名和 Key，三项必填。填全之后，自由实验室、快速图文和引导课追问也能用它（原先这几项只认环境变量 `DEEPSEEK_API_KEY`）。接口地址的根地址以 `/anthropic` 结尾（只提供 Anthropic 兼容端点的中转站）时，这几项改走同一地址、同一把 Key 的 Anthropic 协议，同样可用。
+  - 还可以选 **「自定义接口」**：任何同时兼容 Anthropic 与 OpenAI 两种协议的中转站（new-api / one-api 一类）。在设置里填接口地址（`https://…`，结尾带不带 `/v1` 都行）、模型名和 Key，三项必填。填全之后，自由实验室、快速图文和引导课追问也能用它（原先这几项只认环境变量 `DEEPSEEK_API_KEY`）。接口地址的根地址以 `/anthropic` 结尾（只提供 Anthropic 兼容端点的中转站）时，这几项改走同一地址、同一把 Key 的 Anthropic 协议，同样可用。已存过 Key 之后再把接口地址换到另一个主机，必须重新填一次 Key 才能保存——已存的 Key 不会被悄悄发往新地址（同一主机的不同写法不算换地址）。
   - 环境变量 `MINIMAX_API_KEY` / `ANTHROPIC_API_KEY` / `DYNA_API_KEY` 的优先级高于设置里填的 Key。
 - 退出演示：书架横幅或「设置」里的「退出演示」。演示数据会保留——三本引导课还在书架上，示例证据可以在「学习地图」里查看。
 - `node server.mjs --mock` 是另一种演示，给开发和截图用：从启动参数锁死，界面里没有「退出演示」，填了 Key 也不生效；要用真实模型，去掉 `--mock` 重启。书架里一键进入的演示不受这个限制，随时能退出。
@@ -97,6 +97,7 @@ npm run lint:vault    # 校验 vault 与 guide-map（有警告也算不过）
 ## 中文 / English
 - 书架右上角的「English / 中文」按钮可以切换界面语言（设置里也能改）。
 - 新建的笔记本使用当时的界面语言：笔记本老师会用这种语言教学。已有的笔记本保持原来的语言。
+- 引导课的课文、示意图上的标注、课内按钮与追问的回答跟界面语言；作答记录仍按笔记本自己的语言保存，证据链不受界面语言影响。
 - 界面语言的来源全站一致：网址带 `?lang=` 时以它为准并记到这台设备，其次是这台设备选过的语言，再次是服务端配置。互动课、自由实验室、引导课、自由探索、「笔记本不在了」提示页和帮助页都按这个顺序。
 - 英文用圆润的卡通手写体（Segoe Print，Windows 自带），中文用楷体。每个字都有轻微的倾斜和起伏，看起来更像手写。
 
@@ -169,8 +170,8 @@ iPad 或手写墨水屏可以通过上面的局域网模式连接电脑，浏览
 
 - **视觉统一**：颜色字面值只存在于 `public/tokens.css`，其余样式表一律 `var(--…)`；历史课 19 张教学位图重绘为 `public/rome/art-s.mjs`（S01–S09）与 `art-dh.mjs`（D01–D05、H01/H02/H03/H05/H06），由 `public/rome/art-render.js` 渲染（SVG 落笔动画 + Canvas 绘制），`?romeart=0` 回退旧位图。
 - **三端适配**（电脑 ≥1280 / 平板 769–1279 竖屏优先 / 手机 ≤768）：书架卡片栅格；主画板平板为右侧悬浮工具栏 + 可呼出侧栏抽屉、手机为底部固定工具栏 + 上滑面板，支持双指捏合缩放与拖动（1–3x，两指落下即丢弃未完成笔画）、Ctrl+滚轮缩放、双击复位；三门互动课与引导课改为窄屏单列、控件 ≥44px；学习地图手机改卡片流、平板支持单学科列与缩放；教师/家长端手机默认摘要视图；自由实验室与漫游画布满宽。
-- **功能补全**：书架缩略图/排序/「最近删除」7 天内可恢复；学习地图「学习轨迹」时间线（证据按日聚合 + 掌握度趋势线，数据来自 `GET /api/mastery/history`）；可打印报告页 `report.html`；map/teacher 中英双语；设置里「备份数据 / 恢复数据」（`GET /api/data/export`、`POST /api/data/import`，含笔记本、证据账本、笔记、任务、学习者档案与掌握度趋势的每日快照，不含任何 Key）；恢复分两步：先整包校验，全部通过才落盘，任何一条不合法都不留半截结果；帮助页 `help.html`（10 段演示视频按需加载；隐私说明按代码写实——每次回应发什么、发给谁、哪些时候完全不发）；教师端 LAN 角色提示横幅；PWA manifest 与图标。
-- **后端新增**：`lib/mastery-history.mjs`（掌握度每日快照，同日覆盖）、`lib/backup.mjs`（备份导出/合并导入）、`/api/config` 增加 `lan`、`/api/notebooks` 透传 `thumbnail`、静态 `/videos/*` 支持 Range。AI Key / 服务商 / 提示词协议 / 证据账本规则未改动。
+- **功能补全**：书架缩略图/排序/「最近删除」7 天内可恢复（书架界面用的是这台浏览器里的副本；2026-12-25 起删除接口另把笔记本整本挪进服务端回收站 `data/trash/`，保留 30 天，书架界面改接回收站以执行记录为准）；学习地图「学习轨迹」时间线（证据按日聚合 + 掌握度趋势线，数据来自 `GET /api/mastery/history`）；可打印报告页 `report.html`；map/teacher 中英双语；设置里「备份数据 / 恢复数据」（`GET /api/data/export`、`POST /api/data/import`，含笔记本、证据账本、笔记、任务、学习者档案与掌握度趋势的每日快照，不含任何 Key）；恢复分两步：先整包校验，全部通过才落盘，任何一条不合法都不留半截结果；帮助页 `help.html`（10 段演示视频按需加载；隐私说明按代码写实——每次回应发什么、发给谁、哪些时候完全不发）；教师端 LAN 角色提示横幅；PWA manifest 与图标。
+- **后端新增**：`lib/mastery-history.mjs`（掌握度每日快照，同日覆盖）、`lib/backup.mjs`（备份导出/合并导入）、`/api/config` 增加 `lan`、`/api/notebooks` 透传 `thumbnail`、静态 `/videos/*` 支持 Range。AI Key / 服务商 / 提示词协议 / 证据账本规则未改动（这是第一轮收尾时的状态；打磨分支 2026-12-25 起按主人拍板收紧了掌握度规则，账本只追加等红线未动，见本文开头与 [docs/架构.md](docs/架构.md) 第 5 节）。
 
 ## 第二轮：应用壳 / 演示模式 / PWA（改造计划-2）
 
@@ -193,16 +194,16 @@ iPad 或手写墨水屏可以通过上面的局域网模式连接电脑，浏览
 
 ## 测试
 完整的交互测试步骤见 [测试指南.md](测试指南.md)。地址加 `?dev=1` 可以用脚本模拟手写（`dyna.write / sketch / lasso / ask`）。
-- `npm test`：`node --test`，52 个测试文件，约 376 项（按各文件 `test(` 出现次数估的近似值，以 `npm run check` 输出为准）。第二轮新增 `test/shell.test.mjs`、`test/pwa.test.mjs`、`test/mock-coverage.test.mjs`、`test/p0-demo-seed.test.mjs`、`test/red-lines.test.mjs`，以及内容审计的两个回归文件 `test/content-physics-chem.test.mjs`、`test/content-history.test.mjs`。
+- `npm test`：`node --test`，60 个测试文件，约 545 项（2026-12-26 按 `ls test/` 与各文件 `test(` 出现次数估的近似值，含还在途的 2 个文件；以 `npm run check` 输出为准）。第二轮新增 `test/shell.test.mjs`、`test/pwa.test.mjs`、`test/mock-coverage.test.mjs`、`test/p0-demo-seed.test.mjs`、`test/red-lines.test.mjs`，以及内容审计的两个回归文件 `test/content-physics-chem.test.mjs`、`test/content-history.test.mjs`。
 - `npm run lint:vault`：知识库与引导课映射校验。
 - `npm run check`：上面两条一条命令跑完（测试 + vault lint），发版前检查的唯一入口；vault lint 有警告也算不过。
 - `npm run check:full`：在 `check` 之后再自建「临时数据目录 + vault 副本 + `--mock`」服务（随机端口），种一份演示数据，跑三端截图与 console 巡检（不碰真实 `data/` 与 `vault/`），产出 `tmp/qa-check/report.json`；有 console 错误时退出码为 2；截图脚本没跑完、没产出新报告或张数与清单不符（15 页 × 3 尺寸）时退出码为 1，不拿输出目录里的旧报告报成功。当前基线：15 个页面 × 3 尺寸 = 45 张，0 console 错误（含载入本机学习包的教师端 `teacher.html?demo=1` 与自由探索页 `discovery.html`；截图脚本遇到服务里没有自由探索笔记本时会跳过这一页，`check:full` 因张数不符判失败——它自己会先建一本，正常不会发生）。加 `-- --out docs/qa --allow-docs` 把截图写进 `docs/qa/`，用来刷新基线（`--out` 指向 `docs/` 之下必须带 `--allow-docs`；临时 vault 副本只带知识内容，不带待审提案）（说明见 [docs/qa/README.md](docs/qa/README.md)）。
 - 单独跑截图脚本：先启动服务（可加 `--mock`），再运行 `node scripts/qa-shots.mjs --base http://127.0.0.1:<端口> --out tmp/qa-shots`（本机 Edge 无头 + CDP，零依赖；页面用 `map.html` 这种不带前导 `/` 的写法，或在 Git Bash 下加 `MSYS_NO_PATHCONV=1`）。`--base` 与 `--out` 必须显式给出、没有默认值（免得截到正在运行的真实实例、覆盖入库基线）；`--out` 在 `docs/` 之下要加 `--allow-docs`；参数不对只打印用法并以 1 退出。只对临时实例用它。产物：截图 + `report.json`（每页 console/异常）。
 
 ## 结构
-- `server.mjs`：本地服务入口（101 行）——启动、监听出错时的人话提示、LAN 配对与口令门、回环连接的 Host 校验与写操作的来源校验、静态分发、把 `/api/*` 交给路由模块；`routes/`：`data.mjs`（配置 / 演示端点 / 档案 / 备份）、`notebooks.mjs`、`p0.mjs`（含学情诊断 `POST /api/agent/diagnose`）、`ai.mjs`（七个模型调用点、反思与只读回放 `POST /api/demo/replay`）、`static.mjs`。
+- `server.mjs`：本地服务入口（101 行）——启动、监听出错时的人话提示、LAN 配对与口令门、回环连接的 Host 校验与写操作的来源校验、静态分发、把 `/api/*` 交给路由模块；`routes/`：`data.mjs`（配置 / 演示端点 / 档案 / 备份）、`notebooks.mjs`（笔记本增删改查、保存版本号、删除进回收站）、`p0.mjs`（含学情诊断 `POST /api/agent/diagnose`、老师确认误解已纠正 `POST /api/misconceptions/confirm-fixed`、课堂自评 `POST /api/evidence/classroom`）、`ai.mjs`（七个模型调用点、反思与只读回放 `POST /api/demo/replay`）、`static.mjs`。
 - `prompts.mjs`：笔记本老师的系统提示词和 JSON Lines 指令协议；反思提示词也在这里。
-- `lib/`：P0 后端（vault/mastery/evidence/guide-sync/notes/assignments/report/service/config + `mastery-history.mjs`、`backup.mjs`、`demo-seed.mjs` 演示数据种子）+ 服务端模块（`http.mjs` HTTP 工具、`store.mjs` 存储与配置、`ai-client.mjs` 模型客户端与手写识别、`mock.mjs` 演示回放、`lan.mjs` 局域网口令门、`agent-diagnose.mjs` 学情诊断状态机、`review-curve.mjs` 复习间隔旁路对比、`guide-map.mjs` guide-map 读取与校验）。
+- `lib/`：P0 后端（vault/mastery/evidence/guide-sync/notes/assignments/report/service/config + `mastery-history.mjs`、`backup.mjs`、`demo-seed.mjs` 演示数据种子）+ 服务端模块（`http.mjs` HTTP 工具、`store.mjs` 存储与配置、`ai-client.mjs` 模型客户端与手写识别、`mock.mjs` 演示回放、`lan.mjs` 局域网口令门、`agent-diagnose.mjs` 学情诊断状态机、`review-curve.mjs` 复习间隔旁路对比、`guide-map.mjs` guide-map 读取与校验、`trash.mjs` 回收站）。
 - `public/tokens.css`：全站设计 tokens（唯一颜色字面值来源）。
 - `public/app.js`：画板（压感笔迹、橡皮、圈问、撤销、缩放平移）、AI 指令执行器、书架（缩略图/排序/回收站）、设置（含备份恢复）、首启引导与演示模式的界面。
 - `public/shell.js` + `shell.css`：应用壳（导航、演示徽标、Service Worker 注册与安装引导）。
