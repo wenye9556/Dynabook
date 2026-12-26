@@ -41,7 +41,7 @@ button, a, select, label { touch-action: manipulation; }
   display: flex; flex-direction: column; gap: 6px; transition: transform .15s;
 }
 .book:hover { transform: translateY(-4px); }
-.book h4 { margin: 0; font-family: var(--font-hand); font-size: 22px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book h4 { margin: 0; font-family: var(--font-hand); font-size: 22px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }   /* 标题最多折两行，不再一行截断；再长的靠卡片的悬停提示看全名（walk-31） */
 .book p { margin: 0; font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .book .meta { margin-top: auto; font-size: 12px; color: var(--muted); }
 .book .del { position: absolute; top: 4px; right: 4px; z-index: 2; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); background: var(--paper-2); color: var(--book-del); font-size: 18px; line-height: 1; }
@@ -92,6 +92,7 @@ label.check input { width: auto; margin-top: 3px; }
 /* 墨水屏：纯白纸、去阴影和过渡（刷新慢，渐变会留残影） */
 body.eink { --paper: var(--white); }
 body.eink * { box-shadow: none !important; transition: none !important; animation: none !important; }
+body.eink *::before, body.eink *::after { transition: none !important; animation: none !important; }   /* 上面的 * 选不到伪元素：状态栏忙碌圆点的闪烁原先漏在这里（front1-08） */
 #paper { background: var(--paper); box-shadow: var(--shadow-paper); touch-action: none; cursor: crosshair; display: block; transform-origin: 0 0; }
 .side { width: 260px; border-left: 1px solid var(--line); background: var(--panel-bg); display: flex; flex-direction: column; padding: 12px 14px; gap: 14px; overflow: auto; }
 .side h3 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: normal; letter-spacing: 1px; }
@@ -113,9 +114,18 @@ body.eink * { box-shadow: none !important; transition: none !important; animatio
 #replayWarn > span { flex: 1 1 320px; min-width: 0; line-height: 1.6; }
 #replayWarn .btn { flex: none; min-height: 40px; white-space: nowrap; }
 @keyframes pulse { 50% { opacity: .2; } }
+body.eink .status.busy::before { animation: none; }   /* 墨水屏下忙碌圆点是一颗不动的点（靠形状和文字表达「在忙」，不靠闪烁） */
 
 /* 三端新增控件在电脑端的默认状态：抽屉 / 悬浮按钮 / 侧栏切换都隐藏 */
 .side-fab, .side-close, .hand-btn { display: none; }
+/* 主画面提示条（front1-04）：平板 / 手机上把抽屉里的状态栏和按钮镜像到主画面（窄屏的媒体查询里才显示；电脑端状态栏常驻）。
+   文字不拦笔：学习者可以从它上面落笔写到纸面；按钮照常可点，触控高度 ≥44px */
+.stage-notice { display: none; position: fixed; z-index: 42; align-items: center; gap: 6px; max-width: calc(100vw - 20px); padding: 4px; border-radius: 18px; background: var(--panel-trans); border: 1px solid var(--line-strong); box-shadow: var(--shadow-sm); }
+.stage-notice.err { border-color: var(--danger-line); }
+.stage-notice .btn { flex: none; min-height: 44px; padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+.stage-notice .sn-more { min-width: 44px; padding: 6px 10px; border-radius: 50%; }
+.stage-notice.err .sn-more { background: var(--danger); color: var(--white); border-color: var(--danger); font-weight: bold; }   /* 出错时左端是一枚「!」：形状 + 文字，不只靠颜色 */
+.stage-notice .sn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.4; color: var(--ink-body); pointer-events: none; }
 .stage-ctl { display: none; position: fixed; left: 12px; bottom: 14px; z-index: 38; gap: 2px; padding: 3px; border-radius: 14px; background: var(--panel-trans); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
 .stage-ctl .tb { min-width: 36px; min-height: 36px; padding: 4px 8px; font-size: 14px; }
 .side-mask { position: fixed; inset: 0; z-index: 55; background: var(--overlay); }
@@ -142,6 +152,9 @@ dialog::backdrop { background: var(--backdrop); }
 .dlg-data-row { display: flex; gap: 8px; flex-wrap: wrap; }
 #dataState:empty { display: none; }
 #dataState { color: var(--ink-body); }
+/* 设置框里「设置没有保存：……」那一句：空的不占位；存不上时在「保存」按钮正上方，一眼看得到（文字本身就是说明，颜色只是加粗语气） */
+#settingsState:empty { display: none; }
+#settingsState { margin: 0; font-size: 14px; line-height: 1.6; font-weight: bold; color: var(--danger); }
 
 /* 最近删除 */
 .trash-list { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; border-top: 1px solid var(--line); }
@@ -182,6 +195,9 @@ dialog::backdrop { background: var(--backdrop); }
   .side-fab { display: inline-flex; position: fixed; top: 12px; right: 12px; z-index: 40; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px solid var(--line-strong); background: var(--fab-bg); color: var(--fab-ink); font-size: 14px; box-shadow: var(--shadow-sm); }
   .side-fab .ic { display: inline; }
   .side-open .side-fab { opacity: 0; pointer-events: none; }
+  /* 主画面提示条：平板放在左上角（右上角是悬浮按钮）；抽屉打开时让位 */
+  .stage-notice:not(.hidden) { display: inline-flex; top: 10px; left: 10px; }
+  .side-open .stage-notice { display: none; }
 
   .stage-ctl { display: inline-flex; left: 12px; bottom: 14px; }
   .stage-ctl .tb { min-width: 44px; min-height: 44px; padding: 4px 8px; font-size: 16px; }
@@ -264,6 +280,8 @@ dialog::backdrop { background: var(--backdrop); }
   .stage { padding: 10px 12px 14px; }
   .side-fab { top: auto; bottom: calc(66px + env(safe-area-inset-bottom)); right: 10px; }
   .stage-ctl { left: 10px; bottom: calc(66px + env(safe-area-inset-bottom)); }
+  /* 手机竖屏整页纸面在上半屏、下半屏空着：提示条放在纸面下方、缩放与「地图 / 笔记」那一行的上面 */
+  .stage-notice:not(.hidden) { top: auto; left: 10px; right: 10px; bottom: calc(148px + env(safe-area-inset-bottom)); }
 
   .side { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 78dvh; padding: 22px 16px calc(16px + env(safe-area-inset-bottom)); border-left: none; border-top: 1px solid var(--line-strong); border-radius: 18px 18px 0 0; transform: translateY(105%); box-shadow: var(--sheet-shadow); }
   .side::before { content: ""; position: absolute; top: 8px; left: 50%; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--line-strong); }
@@ -287,7 +305,7 @@ dialog::backdrop { background: var(--backdrop); }
 }
 
 /* 墨水屏：抽屉 / 悬浮控件纯白高对比、无渐变残影（过渡已在 body.eink * 里关掉） */
-body.eink .toolbar, body.eink .side, body.eink .side-fab, body.eink .stage-ctl { background: var(--white); border-color: var(--ink); opacity: 1; }
+body.eink .toolbar, body.eink .side, body.eink .side-fab, body.eink .stage-ctl, body.eink .stage-notice { background: var(--white); border-color: var(--ink); opacity: 1; }
 body.eink .side-mask:not(.hidden) { background: var(--eink-backdrop); }
 body.eink.pen-down .toolbar { opacity: .9; }
 body.eink .side-fab { color: var(--ink); }
@@ -322,7 +340,7 @@ body.eink .book-cover .cv-name { color: var(--black); }
 .ob-num { font-size: 13px; color: var(--muted); letter-spacing: .5px; }
 .ob-skip { margin-left: auto; min-height: 44px; padding: 0 8px; border: none; background: none; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; border-radius: 6px; }
 .ob-skip:hover { color: var(--ink); }
-.ob-card h2 { margin: 0; font: 30px/1.3 var(--font-hand); padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ob-card h2 { margin: 0; font: 30px/1.3 var(--font-hand); padding-bottom: 14px; border-bottom: 1px solid var(--line); text-wrap: balance; }   /* 两行长度相近，不把「笔记本」这样的词拆到两行（walk-32） */
 .ob-body { display: flex; flex-direction: column; gap: 14px; animation: ob-in .22s ease; }
 .ob-body p { margin: 0; font-size: 15px; line-height: 1.75; color: var(--ink-body); }
 .ob-note { padding: 10px 14px; border-left: 3px solid var(--amber); background: var(--paper-3); }
@@ -352,6 +370,7 @@ body.eink .book-cover .cv-name { color: var(--black); }
 @media (max-width: 768px) {
   .ob-card { width: 100%; max-width: 100%; min-height: 100%; padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); gap: 12px; }
   .ob-card h2 { font-size: 26px; }
+  .ob-body { flex: 1; justify-content: center; }   /* 正文在标题和按钮之间的高度里居中：下半屏不再空着（walk-32） */
   .ob-points li { grid-template-columns: 24px 1fr; gap: 10px; }
   .ob-actions { position: sticky; bottom: 0; margin-top: auto; padding: 10px 0 calc(4px + env(safe-area-inset-bottom)); background: var(--paper-2); }
   .ob-actions .btn { flex: 1 1 auto; }
@@ -363,5 +382,8 @@ body.eink .book-cover .cv-name { color: var(--black); }
   :root[lang="zh-CN"] .toolbar .demo-tag:not(.hidden) { width: auto; padding: 2px 8px; white-space: nowrap; }
   .toolbar .demo-tag:not(.hidden) { order: 1; padding: 2px 8px; }
 }
-/* 动效：系统要求减少动效时不做淡入（body.eink 下的全局规则已经关掉了全部动画） */
-@media (prefers-reduced-motion: reduce) { .ob-body { animation: none; } }
+/* 动效：系统要求减少动效时，过渡与装饰性动画一律关掉——包括伪元素上的（状态栏的忙碌圆点）和抽屉 / 工具栏 / 书卡 / 对话框里的过渡；
+   首启引导的淡入也在这里。纸面上的落笔动画由 app.js 在这两种模式下直接呈现终态（front1-18） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

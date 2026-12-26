@@ -131,6 +131,8 @@
     <button id="btnZoomIn" class="tb" data-i18n-title="zoomInTitle" aria-label="zoom in">＋</button>
   </div>
   <button id="btnSide" class="side-fab" type="button" aria-controls="side" aria-expanded="false"><span class="ic" aria-hidden="true">☰</span> <span data-i18n="sideFab"></span></button>
+  <!-- 平板 / 手机：状态栏和「停止」「看演示回放」都在收起的抽屉里。出错 / 可停止 / 可重试时，这条小条把它们镜像到主画面上（front1-04）；电脑端状态栏常驻，不显示 -->
+  <div id="stageNotice" class="stage-notice hidden" role="status"></div>
 </section>
 
 <!-- 新建笔记本 / New notebook -->
@@ -207,6 +209,8 @@
       </select>
     </label>
     <p id="keyState" class="muted"></p>
+    <!-- 如实的隐私说明（front1-09）：笔记本和记录存在这台电脑上；请 AI 同桌帮忙时才会发送，发给这里选定的服务商 -->
+    <p class="muted" data-i18n="privacyNote"></p>
     <label><span><span id="keyLabel">API Key</span><span data-i18n="keySuffix"></span></span><input id="apiKey" type="password" autocomplete="off" data-i18n-ph="keyPh"></label>
     <label><span id="modelLabel" data-i18n="model"></span><input id="modelName"></label>
     <label id="baseURLWrap"><span data-i18n="mmRegion"></span>
@@ -248,6 +252,8 @@
       </div>
       <p id="dataState" class="muted" role="status" aria-live="polite"></p>
     </section>
+    <!-- 设置没存上时，那句人话写在这里（框不关，对着改输入再点「保存」） -->
+    <p id="settingsState" role="status" aria-live="polite"></p>
     <div class="dlg-actions">
       <button value="cancel" class="btn" data-i18n="cancel"></button>
       <button value="save" class="btn primary" data-i18n="save"></button>

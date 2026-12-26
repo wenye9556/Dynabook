@@ -342,7 +342,10 @@ test("课堂页 AI 回合生命周期（隔离 --mock 实例 + 无头 Edge）", 
       cost("离开前保存");
     });
 
-    await t.test("front1-21 保存失败：给人话、能重试；没存上时不让离开这本笔记本", async () => {
+    // 评审 A3（tmp/polish/review-batch4.md）同步这条断言（主控授权）：以前是「没存上就不让离开」，会把人困在笔记本里。
+    // 现在是：第一次没存上不放行；连续没存上（或明摆着连不上）之后出现明确的出口「仍然回书架」，点了才放行。
+    // 原有的断言逐条保留，只补上出口的两条；出口在平板上的样子、点了之后放行，见 test/polish-app-input.test.mjs「评审 A3」
+    await t.test("front1-21 保存失败：给人话、能重试；没存上时不让离开这本笔记本（连续没存上后才出现出口，点了才放行）", async () => {
       await openApp();
       await clickBook(page, CLEAN);
       assert.ok(await page.waitFor(NB, 15000));
@@ -356,6 +359,9 @@ test("课堂页 AI 回合生命周期（隔离 --mock 实例 + 无头 Edge）", 
       await sleep(600);
       assert.equal(await page.ev(NB), true, "没存上：先留在这本笔记本里");
       assert.equal((await page.ev(SAMPLE)).toast, STR.zh.saveFailedStay);
+      // 到这时已经连续两次没存上（落笔那一次 + 刚才点「书架」这一次）：除了「再试一次」，多出一个明确的出口；没点它就还留在笔记本里
+      assert.deepEqual(await page.ev(`[...document.querySelectorAll('#status .btn')].map((b) => b.textContent)`), [STR.zh.retry, STR.zh.leaveAnyway], "连续没存上：出现出口「仍然回书架」，排在「再试一次」之后");
+      assert.ok((await page.ev("window.dyna.status()")).includes(STR.zh.saveFailedExit), `出口的提示写明后果：${await page.ev("window.dyna.status()")}`);
       await page.intercept(null);
       await clickSel(page, "#status .btn");                     // 再试一次
       await sleep(1500);
