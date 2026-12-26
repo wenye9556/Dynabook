@@ -44,8 +44,12 @@ button, a, select, label { touch-action: manipulation; }
 .book h4 { margin: 0; font-family: var(--font-hand); font-size: 22px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }   /* 标题最多折两行，不再一行截断；再长的靠卡片的悬停提示看全名（walk-31） */
 .book p { margin: 0; font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .book .meta { margin-top: auto; font-size: 12px; color: var(--muted); }
-.book .del { position: absolute; top: 4px; right: 4px; z-index: 2; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); background: var(--paper-2); color: var(--book-del); font-size: 18px; line-height: 1; }
+.book .del { position: absolute; top: 4px; right: 4px; z-index: 2; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); background: var(--paper-2); color: var(--book-del); font-size: 18px; line-height: 1; padding: 0; appearance: none; }
 .book .del:hover { color: var(--danger); border-color: var(--danger-line); }
+/* 书卡 = 两个真按钮（walk-12）：卡片主体「打开」+ 右上角「删除」。以前删除叉是一颗按钮里嵌的 span（role=button），键盘够不着、读屏也不播报。
+   外观不变：主体铺满卡片，删除叉照样贴在右上角；键盘焦点有一圈清楚的焦点环 */
+.book-open { flex: 1 1 auto; min-width: 0; min-height: 0; gap: inherit; display: flex; flex-direction: column; padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; appearance: none; }
+.book-open:focus-visible, .book .del:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .book-thumb { flex: none; width: 100%; height: 112px; border-radius: 3px; border: 1px solid var(--line); background: var(--paper); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .book-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--paper); }
 .book-thumb.empty { border-style: dashed; background: repeating-linear-gradient(to bottom, var(--thumb-bg) 0 13px, var(--thumb-line) 13px 14px); }
@@ -74,6 +78,7 @@ button, a, select, label { touch-action: manipulation; }
 #notebook { display: flex; flex-direction: column; }
 .toolbar { display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--panel-bg); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tb { padding: 5px 11px; border: 1px solid transparent; background: transparent; border-radius: 6px; font-size: 14px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.tb-edge { display: none; }   /* 工具栏溢出提示（front1-20 / walk-13）：只在平板 / 手机且还有没露出来的按钮时显示，样式在下面两个窄屏媒体查询里 */
 .tb .ic { display: none; }
 .tb:hover:not(.primary) { border-color: var(--tb-hover-line); background: var(--white); }
 .tb.active { background: var(--white); border-color: var(--ink); }
@@ -110,6 +115,9 @@ body.eink *::before, body.eink *::after { transition: none !important; animation
 .side-actions { display: flex; gap: 6px; margin-top: 6px; }
 .side-actions .btn { min-height: 30px; padding: 3px 10px; font-size: 12px; }
 .status .btn { margin-left: 8px; min-height: 26px; padding: 2px 8px; font-size: 12px; }
+/* 把这次作答记下来：侧栏里的入口（电脑端常驻侧栏；平板 / 手机在抽屉里），不占纸面 */
+.side-record { display: flex; }
+.side-record .btn { flex: 1; justify-content: flex-start; min-height: 30px; padding: 3px 10px; font-size: 12px; color: var(--ink-body); }
 #replayWarn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 12px 0; }
 #replayWarn > span { flex: 1 1 320px; min-width: 0; line-height: 1.6; }
 #replayWarn .btn { flex: none; min-height: 40px; white-space: nowrap; }
@@ -131,6 +139,10 @@ body.eink .status.busy::before { animation: none; }   /* 墨水屏下忙碌圆�
 .side-mask { position: fixed; inset: 0; z-index: 55; background: var(--overlay); }
 @media (min-width: 1280px) { body.zoomed .stage-ctl { display: inline-flex; } }
 @media (pointer: coarse) {
+  /* 触屏（front1-10 / walk-11）：电脑宽度下的触屏笔电也按 ≥44px 的触控目标走——工具栏按钮、「再试一次」、书架按钮、对话框里的按钮与输入、删除叉。
+     鼠标桌面（pointer: fine）不进这个块：工具栏与书架的既有视觉不变。平板 / 手机断点里原本就有同样的 44px 规则 */
+  .tb, .btn, .dlg input:not([type="checkbox"]):not([type="radio"]), .dlg select, .dlg textarea, .sort-wrap select, .shelf-more > summary { min-width: 44px; min-height: 44px; }
+  .status .btn, .side-actions .btn, .side-record .btn { min-height: 44px; }
   .book .del { width: 44px; height: 44px; font-size: 20px; }
 }
 
@@ -155,13 +167,35 @@ dialog::backdrop { background: var(--backdrop); }
 /* 设置框里「设置没有保存：……」那一句：空的不占位；存不上时在「保存」按钮正上方，一眼看得到（文字本身就是说明，颜色只是加粗语气） */
 #settingsState:empty { display: none; }
 #settingsState { margin: 0; font-size: 14px; line-height: 1.6; font-weight: bold; color: var(--danger); }
+/* 把这次作答记下来：三档自评是三枚可点的药丸（整枚都是点击区，触屏上 ≥44px）；选中靠边框加粗 + 白底表达，不只靠颜色。
+   没有任何过渡与动画（墨水屏与「减少动态效果」下一样）；没记上的那句人话写在状态行 */
+#recDoing:empty { display: none; }
+.rec-ratings { margin: 0; padding: 0; border: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-ratings legend { padding: 0; margin-bottom: 6px; font-size: 14px; color: var(--ink-body); }
+.dlg .rec-radio { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; border: 1px solid var(--input-line); border-radius: 22px; cursor: pointer; background: var(--paper); }
+.dlg .rec-radio input { width: 18px; height: 18px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: initial; background: transparent; accent-color: var(--accent); flex: none; }
+.dlg .rec-radio:has(input:checked) { border-color: var(--ink); border-width: 2px; padding: 5px 13px; background: var(--white); font-weight: bold; }
+.dlg .rec-radio:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+#recState:empty { display: none; }
+#recState { margin: 0; font-size: 14px; line-height: 1.6; color: var(--danger); }
+#recNode optgroup { font-style: normal; font-weight: bold; }
 
 /* 最近删除 */
 .trash-list { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; border-top: 1px solid var(--line); }
-.trash-item { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--trash-row-line); }
+.trash-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 2px; border-bottom: 1px solid var(--trash-row-line); }
 .trash-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .trash-info strong { font-size: 15px; overflow-wrap: anywhere; }
 .trash-item .btn { flex: none; }
+/* 回收站改以服务端为准：每条有「恢复」「彻底删除」两颗按钮（窄屏时整组折到下一行）；以前留在浏览器里的旧副本只带「恢复」并贴一个标签 */
+.trash-btns { flex: none; display: flex; gap: 6px; }
+.trash-item .btn-purge { color: var(--danger); }
+.trash-tag { align-self: flex-start; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
+.trash-local-note { padding: 12px 2px 0; font-size: 13px; line-height: 1.6; }
+.trash-local-note:not(:first-child) { border-top: 1px dashed var(--line-strong); margin-top: 4px; }
+/* 框里的状态行：列表没取到 / 恢复没成（出错色，并带「再试一次」）/ 已恢复、已彻底删除。空的不占位 */
+#trashState:empty { display: none; }
+#trashState { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-body); }
+#trashState.err { color: var(--danger); font-weight: bold; }
 
 .toast { position: fixed; left: calc(50% + var(--shell-w, 0px) / 2); bottom: 28px; transform: translateX(-50%); background: var(--toast-bg); color: var(--white); padding: 12px 18px; border-radius: 8px; max-width: min(640px, calc(100vw - 32px)); text-wrap: balance; font-size: 14px; line-height: 1.6; box-shadow: var(--shadow-toast); z-index: 70; white-space: pre-line; }   /* 横向居中于导航壳右侧的内容区（--shell-w 见 shell.css；沉浸态为 0）；text-wrap: balance 让两行长度相近，不留一个字的孤行 */
 
@@ -183,6 +217,10 @@ dialog::backdrop { background: var(--backdrop); }
   .toolbar .page-no { min-width: 44px; min-height: 22px; padding: 0; font-size: 12px; }
   .hand-btn { display: inline-flex; }
   body.pen-down .toolbar { opacity: .35; pointer-events: none; }
+  /* 溢出提示（front1-20）：竖条上下可滚，下面还有按钮没露出来时，条底贴一枚「⌄」+ 向上的渐隐；滚到底由 app.js 摘掉 data-more-end。
+     它不拦截点击（下面那颗半露的按钮照样能点），没有过渡与动画；墨水屏下不留渐变（见下方 body.eink .tb-edge） */
+  .toolbar[data-more-end] .tb-edge { display: flex; position: sticky; bottom: -6px; z-index: 3; flex: none; align-self: center; width: 40px; height: 44px; margin: -22px 0 -6px; align-items: flex-end; justify-content: center; border-radius: 50%; color: var(--ink); font: bold 18px/1 var(--font-sans); background: linear-gradient(to top, var(--panel-trans), transparent); pointer-events: none; }
+  .tb-edge::before { content: "⌄"; }
 
   .side { position: fixed; top: 0; right: 0; bottom: 0; width: min(340px, 86vw); padding: 56px 16px 16px; border-left: 1px solid var(--line-strong); background: var(--panel-bg); box-shadow: var(--shadow-drawer); transform: translateX(105%); transition: transform .22s ease; z-index: 60; overflow: auto; }
   .side.open { transform: none; }
@@ -245,7 +283,7 @@ dialog::backdrop { background: var(--backdrop); }
   .book-thumb { height: 96px; }
   .book-cover svg { inline-size: 46px; block-size: 46px; }
   .book-cover .cv-name { font-size: 18px; }
-  .book .del { width: 40px; height: 40px; font-size: 20px; }
+  .book .del { width: 44px; height: 44px; font-size: 20px; }   /* 手机上也是 44×44（walk-11：原先是 40×40） */
   .book-new span { font-size: 40px; }
   #btnRoam strong { font-size: 21px; }
   #btnRoam em { font-size: 12px; }
@@ -275,6 +313,9 @@ dialog::backdrop { background: var(--backdrop); }
   #autoReplyWrap { order: 14; }
   #flashWrap { order: 15; }
   #btnHand { order: 16; }
+  /* 溢出提示（walk-13）：底条左右可滚，右边还有按钮没露出来时，末端贴一枚「›」+ 向左的渐隐（滚到头由 app.js 摘掉） */
+  .toolbar[data-more-end] .tb-edge { position: sticky; right: 0; bottom: auto; order: 99; width: 44px; margin: 0 0 0 -20px; align-items: center; background: linear-gradient(to right, var(--panel-bg), transparent); }
+  .tb-edge::before { content: "›"; }
 
   #notebook { padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
   .stage { padding: 10px 12px 14px; }
@@ -306,6 +347,7 @@ dialog::backdrop { background: var(--backdrop); }
 
 /* 墨水屏：抽屉 / 悬浮控件纯白高对比、无渐变残影（过渡已在 body.eink * 里关掉） */
 body.eink .toolbar, body.eink .side, body.eink .side-fab, body.eink .stage-ctl, body.eink .stage-notice { background: var(--white); border-color: var(--ink); opacity: 1; }
+body.eink .tb-edge { background: var(--white); }   /* 墨水屏：溢出提示只留箭头，不留渐变（渐变会留残影） */
 body.eink .side-mask:not(.hidden) { background: var(--eink-backdrop); }
 body.eink.pen-down .toolbar { opacity: .9; }
 body.eink .side-fab { color: var(--ink); }
@@ -339,6 +381,10 @@ body.eink .book-cover .cv-name { color: var(--black); }
 .ob-brand { font: 20px var(--font-hand); }
 .ob-num { font-size: 13px; color: var(--muted); letter-spacing: .5px; }
 .ob-skip { margin-left: auto; min-height: 44px; padding: 0 8px; border: none; background: none; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; border-radius: 6px; }
+/* 首启引导右上角的语言切换：与「跳过引导」并排靠右，触控高度 ≥44px，没有过渡 */
+.ob-lang { margin-left: auto; flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--btn-line); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 14px; }
+.ob-lang:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ob-top .ob-skip { margin-left: 8px; }
 .ob-skip:hover { color: var(--ink); }
 .ob-card h2 { margin: 0; font: 30px/1.3 var(--font-hand); padding-bottom: 14px; border-bottom: 1px solid var(--line); text-wrap: balance; }   /* 两行长度相近，不把「笔记本」这样的词拆到两行（walk-32） */
 .ob-body { display: flex; flex-direction: column; gap: 14px; animation: ob-in .22s ease; }

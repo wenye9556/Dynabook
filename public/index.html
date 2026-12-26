@@ -97,6 +97,8 @@
     <span class="sep"></span>
     <button id="btnClose" class="tb" data-i18n-title="closeNbTitle"><span class="ic" aria-hidden="true">⏹</span><span class="lbl" data-i18n="closeNb"></span></button>
     <button id="btnHand" class="tb hand-btn" data-i18n-title="handTitle" data-i18n-aria="handTitle" aria-label="把工具栏切换到另一侧"><span class="ic" aria-hidden="true">⇄</span></button>
+    <!-- 平板竖条 / 手机底条里还有没露出来的按钮时，末端贴一枚箭头提示（app.js 按滚动位置开关；电脑端工具栏换行、不显示） -->
+    <span class="tb-edge" aria-hidden="true"></span>
   </div>
   <div class="nb-body">
     <div id="stage" class="stage"><canvas id="paper" aria-label="notebook page"></canvas></div>
@@ -121,6 +123,8 @@
         <h3 data-i18n="seeHead"></h3>
         <ul id="seeView" class="see"></ul>
       </div>
+      <!-- 把这次作答记下来：学生亲手点了才记（对话框见下方 dlgRecord）。放在侧栏里，不占纸面 -->
+      <div class="side-record"><button id="btnRecord" class="btn" type="button" data-i18n="recBtn"></button></div>
       <div id="status" class="status"></div>
       <div class="side-actions"><button id="btnReplay" class="btn hidden" type="button" data-i18n="replayBtn"></button><button id="btnStop" class="btn hidden" type="button" data-i18n="stop"></button></div>
     </aside>
@@ -177,14 +181,43 @@
   </form>
 </dialog>
 
-<!-- 最近删除 / Recently deleted -->
+<!-- 把这次作答记下来：选知识点、选自评、可写一句备注 → 记一条课堂自评。学生点了「记下来」才发请求（见 app.js） -->
+<dialog id="dlgRecord" aria-labelledby="recTitle" aria-describedby="recLead">
+  <form class="dlg" novalidate>
+    <h2 id="recTitle" data-i18n="recTitle"></h2>
+    <p id="recLead" class="muted" data-i18n="recLead"></p>
+    <p id="recDoing" class="muted hidden"></p>
+    <label><span data-i18n="recNode"></span>
+      <select id="recNode" disabled><option data-i18n="recLoading"></option></select>
+    </label>
+    <fieldset class="rec-ratings">
+      <legend data-i18n="recRating"></legend>
+      <label class="rec-radio"><input type="radio" name="recRating" value="not_yet"> <span data-i18n="recNotYet"></span></label>
+      <label class="rec-radio"><input type="radio" name="recRating" value="getting_there"> <span data-i18n="recGetting"></span></label>
+      <label class="rec-radio"><input type="radio" name="recRating" value="explain"> <span data-i18n="recExplain"></span></label>
+    </fieldset>
+    <label><span data-i18n="recNote"></span><textarea id="recNote" rows="2" maxlength="500" data-i18n-ph="recNotePh"></textarea></label>
+    <!-- 没记上时，那句人话写在这里（框不关，对着改再点「记下来」）；知识点列表取不到时给「再试一次」 -->
+    <p id="recState" role="status" aria-live="polite"></p>
+    <div class="dlg-actions">
+      <button id="recRetry" type="button" class="btn hidden" data-i18n="retry"></button>
+      <button id="recCancel" type="button" class="btn" data-i18n="cancel"></button>
+      <button id="recSubmit" type="button" class="btn primary" data-i18n="recSubmit" disabled></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 最近删除 / Recently deleted：以 Dynabook 这边的回收站为准（保留 30 天、不限本数） -->
 <dialog id="dlgTrash">
   <div class="dlg wide">
     <h2 data-i18n="trash"></h2>
     <p class="muted" data-i18n="trashDesc"></p>
+    <!-- 列表取不到 / 恢复没成 / 已恢复……那句人话写在这里（提示条在对话框后面看不清） -->
+    <p id="trashState" class="muted" role="status" aria-live="polite"></p>
     <ul id="trashList" class="trash-list"></ul>
     <p id="trashEmpty" class="muted hidden" data-i18n="trashEmpty"></p>
     <div class="dlg-actions">
+      <button id="btnTrashRetry" type="button" class="btn hidden" data-i18n="retry"></button>
       <button id="btnTrashClear" type="button" class="btn" data-i18n="clearTrash"></button>
       <button id="btnTrashClose" type="button" class="btn primary" data-i18n="close"></button>
     </div>
@@ -224,12 +257,14 @@
     <!-- 自定义接口：地址、模型、Key 三项必填（模型与 Key 用上面两个输入框） -->
     <label id="customURLWrap" class="hidden"><span data-i18n="customURL"></span><input id="customBaseURL" type="url" placeholder="https://…" autocomplete="off" spellcheck="false"></label>
     <p id="customNote" class="muted hidden" data-i18n="customNote"></p>
-    <label><span data-i18n="speed"></span>
+    <!-- 回应速度只在服务商另有快模型时才起作用（front1-14 / walk-21）：没有快模型的服务商不给选，改显示一句如实的说明（app.js 按服务商切换） -->
+    <label id="speedWrap"><span data-i18n="speed"></span>
       <select id="speed">
         <option value="fast" data-i18n="speedFast"></option>
         <option value="deep" data-i18n="speedDeep"></option>
       </select>
     </label>
+    <p id="speedNote" class="muted hidden" data-i18n="speedNote"></p>
     <label class="check"><input type="checkbox" id="eink"> <span data-i18n="eink"></span></label>
     <label><span data-i18n="effort"></span>
       <select id="effort">
@@ -267,6 +302,8 @@
     <div class="ob-top">
       <span class="ob-brand">Dynabook</span>
       <span id="obNum" class="ob-num"></span>
+      <!-- 引导是模态的，原先里面没法换语言：右上角加一个切换（与书架上那一颗同一个键、同一套逻辑） -->
+      <button id="obLang" type="button" class="ob-lang" data-i18n="langToggle"></button>
       <button id="obSkip" type="button" class="ob-skip" data-i18n="obSkip"></button>
     </div>
     <h2 id="obTitle"></h2>

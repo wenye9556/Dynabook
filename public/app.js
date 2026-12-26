@@ -310,7 +310,20 @@ function resize() {
   zoom = clampZoom(zoom);
   if (zoom === 1) panX = panY = 0; else clampPan();
   applyZoom();
+  requestAnimationFrame(syncToolbarOverflow);   // 纸面尺寸定了，工具栏有没有溢出也定了（翻开笔记本、转屏、改窗口大小都会走到这里）
 }
+
+// ---------------- 工具栏溢出提示（front1-20 / walk-13）----------------
+// 平板的竖条（上下可滚）与手机的底条（左右可滚）都藏着滚动条：还有按钮没露出来时，末端贴一枚箭头提示（.tb-edge，样式在 style.css），
+// 滚到头就收起。电脑端工具栏自动换行、不溢出，提示整个不显示。滚动、窗口尺寸变化（见 resize）、工具栏里按钮的显隐都会重算
+const toolbar = $("#toolbar");
+function syncToolbarOverflow() {
+  const vertical = getComputedStyle(toolbar).flexDirection.startsWith("column");
+  const more = vertical ? toolbar.scrollTop + toolbar.clientHeight < toolbar.scrollHeight - 1 : toolbar.scrollLeft + toolbar.clientWidth < toolbar.scrollWidth - 1;
+  toolbar.toggleAttribute("data-more-end", more);
+}
+toolbar.addEventListener("scroll", syncToolbarOverflow, { passive: true });
+new MutationObserver(syncToolbarOverflow).observe(toolbar, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 
 // ---------------- 三端（data-device） ----------------
 const deviceOf = () => { const w = window.innerWidth; return w <= 768 ? "phone" : w < 1280 ? "tablet" : "desktop"; };
@@ -2160,85 +2173,308 @@ function flushOnLeave(final) {
 window.addEventListener("pagehide", () => flushOnLeave(true));
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushOnLeave(false); });
 
+// ---------------- 把这次作答记下来（DECISIONS 2 的界面一半，learn-15）----------------
+// 只有学生亲手点了入口、选好知识点和自评、再点「记下来」，才会向课堂自评接口发一次请求（入账规则见 lib/evidence.mjs 的 appendClassroomSelf）。
+// 课堂回合本身——包括演示回放——不写任何证据（红线 4）；载入、保存、回书架这些既有路径都不碰这一段。
+// 记的是一条「课堂自评」：自述分量，不能单独达到「基本掌握」——提示里如实说，并指向地图。
+// 知识点只能选知识库里已有的（接口按知识点编号入账）。笔记本自己的学习路径是模型写的几句短话，与知识库没有固定的对应关系，
+// 所以只在「进行中」那一步恰好能对上唯一一个知识点时替学生先选好；对不上或有歧义就留空让他自己选——账本只追加，记错了改不回来，不替他猜。
+const REC_NOTE_MAX = 500;
+const REC_RATING = { not_yet: "recNotYet", getting_there: "recGetting", explain: "recExplain" };
+const REC_ERR = { notebook_id_invalid: "recErrNotebook", notebook_not_found: "recErrNotebook", node_not_found: "recErrNode", self_rating_invalid: "recErrRating", note_too_long: "recErrNoteLong", unsafe_text: "recErrNoteUnsafe" };
+const REC_SUBJECT = { chemistry: "coverChemistry", cross: "recSubCross", history: "coverHistory", physics: "coverPhysics" };
+const REC_KIND = { method: "recKindMethod", misconception: "recKindMis" };
+const REC_TYPE_ORDER = { concept: 0, method: 1, misconception: 2 };
+let nbOpenedAt = 0;        // 这本笔记本这次打开的时刻（记在 openNotebook 里）
+let recSeq = 0;            // 每次打开对话框领一个号：关框之后才回来的旧响应一律丢弃
+let recSaving = false;
+const recNorm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
+// 学习路径里「进行中」的一步能对上唯一一个知识点时，返回那个知识点：知识点的标题或别名（至少 4 个字，免得「模型」「机制」这类短词乱对）
+// 完整出现在这一步的名字里。对不上、或对上不止一个，返回 null
+function pickRecNode(planNodes, nodes) {
+  const step = (planNodes || []).find((n) => n?.status === "doing");
+  if (!step?.name) return null;
+  const name = recNorm(step.name);
+  const hit = (nodes || []).filter((n) => [n.title, ...(Array.isArray(n.aliases) ? n.aliases : [])].some((s) => { const v = recNorm(s); return v.length >= 4 && name.includes(v); }));
+  return hit.length === 1 ? hit[0].id : null;
+}
+// 「这次作答」的回合号：这次打开后发生过回合，就用当前回合号；否则用纸上最近一回合留下的号（元素上的 turn 随本子保存，
+// 所以重新打开后仍认得「还是那一次作答」，服务端按重复处理，不会把同一次作答记两遍）；纸上从来没有回合，就按这次打开算一个
+function recTurn() {
+  let last = 0;
+  for (const pg of nb.pages || []) for (const it of pg.items || []) if (it?.who === "ai" && Number(it.turn) > last) last = Number(it.turn);
+  const cur = Math.max(curTurn >= nbOpenedAt ? curTurn : 0, last);
+  return cur > 0 ? String(cur) : `open-${nbOpenedAt}`;
+}
+const recRating = () => $("#dlgRecord").querySelector("input[name=recRating]:checked")?.value || "";
+const recState = (msg, err = false) => { const el = $("#recState"); el.textContent = msg || ""; el.classList.toggle("err", err); };
+function syncRecSubmit() {
+  $("#recSubmit").disabled = recSaving || $("#recNode").disabled || !$("#recNode").value || !recRating();
+}
+async function openRecord() {
+  if (!nb || $("#dlgRecord").open || $("#notebook").classList.contains("hidden")) return;
+  const seq = ++recSeq;
+  for (const r of $("#dlgRecord").querySelectorAll("input[name=recRating]")) r.checked = false;   // 自评不替学生选
+  $("#recNote").value = "";
+  recState("");
+  $("#recRetry").classList.add("hidden");
+  $("#recDoing").classList.add("hidden");
+  const sel = $("#recNode");
+  sel.replaceChildren(new Option(t("recLoading"), ""));
+  sel.disabled = true;
+  syncRecSubmit();
+  $("#dlgRecord").showModal();
+  await loadRecNodes(seq);
+}
+// 知识点列表：只读自学习地图接口。取不到时说清并给「再试一次」，这期间不能提交
+async function loadRecNodes(seq) {
+  let data = null, err = "";
+  try { data = await api("/api/graph"); }
+  catch (e) { err = shown(e); }
+  if (seq !== recSeq) return;   // 对话框关了又开过：这是上一次的响应
+  if (!data) {
+    recState(err, true);
+    $("#recNode").replaceChildren(new Option(t("recNodePick"), ""));
+    $("#recRetry").classList.remove("hidden");
+    syncRecSubmit();
+    return;
+  }
+  renderRecNodes((Array.isArray(data.nodes) ? data.nodes : []).filter((n) => n && typeof n.id === "string" && n.id));
+}
+function renderRecNodes(nodes) {
+  const en = getLang() === "en", sel = $("#recNode");
+  const titleOf = (n) => (en && n.title_en) || n.title || n.id;
+  sel.replaceChildren();
+  const groups = new Map();   // 按学科分组，叫法与地图页一致；组内概念在前、方法居中、常见误解在后
+  for (const n of nodes) {
+    const key = REC_SUBJECT[n.subject] ? n.subject : "cross";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(n);
+  }
+  for (const [key, list] of groups) {
+    const g = document.createElement("optgroup");
+    g.label = t(REC_SUBJECT[key]);
+    for (const n of [...list].sort((a, b) => (REC_TYPE_ORDER[a.type] ?? 0) - (REC_TYPE_ORDER[b.type] ?? 0) || titleOf(a).localeCompare(titleOf(b), en ? "en" : "zh-CN"))) {
+      g.append(new Option(titleOf(n) + (REC_KIND[n.type] ? ` · ${t(REC_KIND[n.type])}` : ""), n.id));
+    }
+    sel.append(g);
+  }
+  const pick = pickRecNode(nb?.plan?.nodes, nodes);
+  if (!pick) sel.prepend(new Option(t("recNodePick"), ""));
+  sel.value = pick || "";
+  sel.disabled = false;
+  const step = (nb?.plan?.nodes || []).find((n) => n?.status === "doing");
+  $("#recDoing").classList.toggle("hidden", !step?.name);
+  if (step?.name) $("#recDoing").textContent = t("recDoing", step.name);
+  syncRecSubmit();
+}
+// 调课堂自评接口：失败按错误码翻成 i18n.js 里的人话（没有对应码的回落通用句），服务端原话只进控制台；连不上服务与 api() 同一句
+async function postRecord(body) {
+  let res;
+  try { res = await fetch("/api/evidence/classroom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch { throw userError(t("offlineHint")); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { console.warn("[record] 没有记下来", res.status, data?.code || "", data?.error || ""); throw userError(t(REC_ERR[data?.code] || "recErrGeneric")); }
+  return data;
+}
+async function submitRecord() {
+  if (recSaving || !nb || !$("#dlgRecord").open) return;
+  const sel = $("#recNode"), nodeId = sel.value, rating = recRating();
+  if (sel.disabled) return;
+  if (!nodeId) return recState(t("recErrPick"), true);
+  if (!REC_RATING[rating]) return recState(t("recErrRating"), true);
+  const name = sel.selectedOptions[0]?.textContent || nodeId, book = nb;
+  recSaving = true;
+  syncRecSubmit();
+  $("#recSubmit").textContent = t("recWorking");
+  recState("");
+  try {
+    const r = await postRecord({ notebookId: book.id, nodeId, selfRating: rating, note: $("#recNote").value.trim().slice(0, REC_NOTE_MAX), turn: recTurn() });
+    $("#dlgRecord").close(r.duplicate ? "duplicate" : "recorded");
+    if (r.duplicate) toast(t("recDup"), 6000);
+    else {
+      const msg = t("recDone", name, t(REC_RATING[rating]));
+      toast(msg, 9000);
+      // 状态栏挂一个「去地图看」。它要离开这本笔记本，所以与回书架走同一道门：先存盘，没存上就先别走（saveBeforeLeave 会说清）。
+      // 回合进行中、或正显示保存失败的提示时不抢状态栏
+      if (nb === book && !busy && !saveFailShown) setStatus(msg, "", { label: t("seeMap"), run: () => saveBeforeLeave().then((ok) => { if (ok) location.href = "map.html?lang=" + getLang(); }) });
+    }
+  } catch (e) { recState(shown(e), true); }
+  finally { recSaving = false; $("#recSubmit").textContent = t("recSubmit"); syncRecSubmit(); }
+}
+$("#btnRecord").onclick = () => openRecord();
+$("#recCancel").onclick = () => $("#dlgRecord").close("cancel");
+$("#recSubmit").onclick = () => submitRecord();
+$("#dlgRecord form").addEventListener("submit", (e) => e.preventDefault());   // 只有「记下来」那一颗按钮会提交
+$("#recNode").addEventListener("change", syncRecSubmit);
+for (const r of $("#dlgRecord").querySelectorAll("input[name=recRating]")) r.addEventListener("change", syncRecSubmit);
+$("#recRetry").onclick = () => {
+  const seq = ++recSeq;
+  $("#recRetry").classList.add("hidden");
+  recState("");
+  $("#recNode").replaceChildren(new Option(t("recLoading"), ""));
+  $("#recNode").disabled = true;
+  syncRecSubmit();
+  loadRecNodes(seq);
+};
+
 // ---------------- 书架 ----------------
-// 最近删除：删除前把完整笔记本存进 localStorage，保留 7 天、最多 10 本；恢复走 /api/data/import（按原 id）
-const TRASH_KEY = "dyna.trash", TRASH_DAYS = 7, TRASH_MAX = 10, DAY_MS = 86400000;
-function readTrash() {
+// 最近删除：以 Dynabook 这边的回收站为准（DECISIONS 4；接口见 routes/notebooks.mjs，文件布局与保留期见 lib/trash.mjs）——
+// 删除 = 整本挪进回收站，保留 30 天、不限本数。这里只做列表 / 恢复 / 彻底删除，都走服务端接口，证据账本一律不碰。
+// 以前副本存在浏览器本地存储（dyna.trash）：大笔记本存不下就被永久删除、旧的被悄悄挤掉，确认框却写「7 天内可恢复」（walk-05）。
+// 现在不再往那里写；以前留下的旧副本只在这台浏览器里、删除后 7 天内有效——仍然列出来、仍然可以恢复，恢复一本就从本地删掉一本。
+const TRASH_KEY = "dyna.trash", TRASH_LOCAL_DAYS = 7, TRASH_KEEP_DAYS = 30, DAY_MS = 86400000;
+const trashLocale = () => (getLang() === "en" ? "en-US" : "zh-CN");
+const daysLeft = (at, days) => Math.max(1, Math.ceil((at + days * DAY_MS - Date.now()) / DAY_MS));
+function readTrash() {   // 只读：以前留在本地存储的旧副本（顺带清掉过了 7 天的）
   let arr = [];
   try { arr = JSON.parse(localStorage.getItem(TRASH_KEY) || "[]"); } catch { arr = []; }
   if (!Array.isArray(arr)) arr = [];
   const now = Date.now();
-  const kept = arr.filter((x) => x && typeof x.id === "string" && x.nb && typeof x.deletedAt === "number" && now - x.deletedAt < TRASH_DAYS * DAY_MS).slice(0, TRASH_MAX);
-  if (kept.length !== arr.length) { try { localStorage.setItem(TRASH_KEY, JSON.stringify(kept)); } catch {} }
+  const kept = arr.filter((x) => x && typeof x.id === "string" && x.nb && typeof x.deletedAt === "number" && now - x.deletedAt < TRASH_LOCAL_DAYS * DAY_MS);
+  if (kept.length !== arr.length) dropLocalTrash(kept);
   return kept;
 }
-function writeTrash(arr) {
-  arr = arr.slice(0, TRASH_MAX);
-  for (let n = arr.length; n >= 0; n--) {      // 本地空间不够时优先丢掉最旧的，绝不抛错
-    try { localStorage.setItem(TRASH_KEY, JSON.stringify(arr.slice(0, n))); return arr.slice(0, n); } catch {}
+function dropLocalTrash(keep = []) { try { localStorage.setItem(TRASH_KEY, JSON.stringify(keep)); } catch {} }
+let trashList = null;      // 服务端回收站的列表；null = 还没取到（正在取，或取不到，见 trashErr）
+let trashErr = null;       // 列表没取到的原因（已经翻成界面语言）
+let trashSeq = 0;
+// 取回收站列表。失败不抛：连不上服务回 offlineHint，其它回「列表没有取到」——书架上的条数角标与对话框各有各的说法
+async function fetchTrash() {
+  let res;
+  try { res = await fetch("/api/trash"); }
+  catch { return { list: null, err: t("offlineHint") }; }
+  if (!res.ok) { console.warn("[trash] 列表没有取到", res.status); return { list: null, err: t("trashListFailed") }; }
+  const list = await res.json().catch(() => null);
+  if (!Array.isArray(list)) return { list: null, err: t("trashListFailed") };
+  return { list: list.filter((x) => x && typeof x.id === "string" && x.id), err: null };
+}
+const setTrashCount = (n) => { $("#trashCount").textContent = n ? ` (${n})` : ""; };
+async function updateTrashCount() {
+  const { list } = await fetchTrash();
+  if (!list) return;   // 没取到：角标不动，不惊动学习者（打开对话框时会说清）
+  setTrashCount(list.length + readTrash().length);
+}
+// 回收站接口与删除笔记本：失败时按状态码 / 错误码翻成 i18n.js 里的人话（界面语言）。不用服务端那句——它按配置语言给，可能与界面语言不同；
+// 认不出的回落通用句。连不上服务与 api() 同一句
+async function trashApi(path, opts, fail) {
+  let res;
+  try { res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts, body: opts.body && JSON.stringify(opts.body) }); }
+  catch { throw userError(t("offlineHint")); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = fail(res.status, data);
+    if (!msg) return { ok: false, missing: true };   // fail 回空串 = 不算出错（比如这一条已经不在回收站里了）
+    console.warn("[trash]", path, res.status, data?.code || "", data?.error || "");
+    throw userError(msg);
   }
-  return [];
+  return data;
 }
-function updateTrashCount() {
-  const n = readTrash().length;
-  $("#trashCount").textContent = n ? ` (${n})` : "";
+// 重新取回收站列表并画出来。after：取到之后留在框里的那句话（刚恢复 / 彻底删除完的结果）
+async function loadTrash(after = null) {
+  const seq = ++trashSeq;
+  const { list, err } = await fetchTrash();
+  if (seq !== trashSeq) return;
+  trashList = list; trashErr = list ? null : err;
+  paintTrash(list ? after : null);
+  if (list) setTrashCount(list.length + readTrash().length);
 }
-function renderTrash() {
-  const arr = readTrash(), ul = $("#trashList");
+// 把回收站画出来：服务端的条目在前（「恢复」「彻底删除」），以前留在浏览器里的旧副本在后（只带「恢复」，贴着标签）。
+// 还没取到列表时不显示「没有可恢复的笔记本」；没取到时给出原因和「再试一次」。msg：留在框里的那句话
+function paintTrash(msg = null) {
+  const ul = $("#trashList"), locale = trashLocale();
   ul.replaceChildren();
-  $("#trashEmpty").classList.toggle("hidden", arr.length > 0);
-  $("#btnTrashClear").disabled = !arr.length;
-  const locale = getLang() === "en" ? "en-US" : "zh-CN";
-  for (const it of arr) {
+  const state = $("#trashState");
+  state.textContent = msg?.msg || trashErr || "";
+  state.classList.toggle("err", Boolean(msg?.err || (!msg && trashErr)));
+  const btn = (label, cls, run) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = label; b.onclick = () => run(b); return b; };
+  const row = ({ title, deletedAt, days, tag = "", buttons }) => {
     const li = document.createElement("li");
-    li.className = "trash-item";
+    li.className = tag ? "trash-item local" : "trash-item";
     const info = document.createElement("div");
     info.className = "trash-info";
-    const title = document.createElement("strong");
-    title.textContent = it.title || it.nb.title || "";
+    const strong = document.createElement("strong");
+    strong.textContent = title;
     const meta = document.createElement("span");
     meta.className = "muted";
-    meta.textContent = t("deletedMeta", new Date(it.deletedAt).toLocaleString(locale), Math.max(1, Math.ceil((it.deletedAt + TRASH_DAYS * DAY_MS - Date.now()) / DAY_MS)));
-    info.append(title, meta);
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "btn"; btn.textContent = t("restore");
-    btn.onclick = () => restoreFromTrash(it.id, btn);
-    li.append(info, btn);
+    meta.textContent = t("deletedMeta", new Date(deletedAt).toLocaleString(locale), daysLeft(deletedAt, days));
+    info.append(strong, meta);
+    if (tag) { const s = document.createElement("span"); s.className = "trash-tag"; s.textContent = tag; info.append(s); }
+    const box = document.createElement("span");
+    box.className = "trash-btns";
+    for (const b of buttons) box.append(b);
+    li.append(info, box);
     ul.append(li);
+  };
+  for (const it of trashList || []) row({ title: it.title || "", deletedAt: Date.parse(it.deletedAt) || Date.now(), days: TRASH_KEEP_DAYS, buttons: [btn(t("restore"), "btn-restore", (b) => restoreTrash(it, b)), btn(t("purge"), "btn-purge", (b) => purgeTrash(it, b))] });
+  const local = readTrash();
+  if (local.length) {
+    const note = document.createElement("li");
+    note.className = "trash-local-note muted";
+    note.textContent = t("trashLocalNote");
+    ul.append(note);
+    for (const it of local) row({ title: it.title || it.nb.title || "", deletedAt: it.deletedAt, days: TRASH_LOCAL_DAYS, tag: t("trashLocalTag"), buttons: [btn(t("restore"), "btn-restore", (b) => restoreLocalTrash(it, b))] });
   }
+  $("#trashEmpty").classList.toggle("hidden", !(trashList && !local.length && !trashList.length));
+  $("#btnTrashClear").disabled = !(trashList?.length || local.length);
+  $("#btnTrashRetry").classList.toggle("hidden", !trashErr);
 }
-async function restoreFromTrash(id, btn) {
-  const item = readTrash().find((x) => x.id === id);
-  if (!item) return;
+// 恢复（服务端回收站）：笔记本按原来的编号回到书架。书架上已经有同一本时服务端不覆盖（409 restore_conflict），说清怎么办；
+// 这一条已经不在回收站里（404）也说清。两种情况列表都会重取一遍
+async function restoreTrash(it, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await trashApi(`/api/trash/${encodeURIComponent(it.id)}/restore`, { method: "POST" }, (status, data) => (status === 409 || data?.code === "restore_conflict" ? t("restoreConflict") : status === 404 ? t("trashGone") : t("trashRestoreFailed")));
+    await loadTrash({ msg: t("restored", it.title || "") });
+  } catch (e) { await loadTrash({ msg: shown(e), err: true }); }
+  loadShelf();   // 书架上可能多了一本
+}
+// 彻底删除：先问一次（写明无法恢复），确认后才删。删不成（500）留着这一条并说明
+async function purgeTrash(it, btn) {
+  if (!confirm(t("confirmPurge", it.title || ""))) return;
+  if (btn) btn.disabled = true;
+  try {
+    await trashApi(`/api/trash/${encodeURIComponent(it.id)}`, { method: "DELETE" }, (status) => (status === 404 ? t("trashGone") : t("purgeFailed")));
+    await loadTrash({ msg: t("purged", it.title || "") });
+  } catch (e) { await loadTrash({ msg: shown(e), err: true }); }
+}
+// 恢复以前留在浏览器里的旧副本：走数据导入（按原编号）。书架上已经有同一本时导入接口自己会跳过、不覆盖，旧副本也留着
+async function restoreLocalTrash(item, btn) {
   if (btn) btn.disabled = true;
   try {
     const r = await api("/api/data/import", { method: "POST", body: { schema: "dynabook-backup", version: 1, notebooks: [item.nb] } });
-    if (!r.notebooks?.imported) { toast(t("restoreSkipped"), 5000); if (btn) btn.disabled = false; return; }
-    writeTrash(readTrash().filter((x) => x.id !== id));
-    toast(t("restored", item.title || item.nb.title || ""));
-    renderTrash();
+    if (!r.notebooks?.imported) return paintTrash({ msg: t("restoreSkipped"), err: true });
+    dropLocalTrash(readTrash().filter((x) => x.id !== item.id));
+    paintTrash({ msg: t("restored", item.title || item.nb.title || "") });
+    setTrashCount((trashList || []).length + readTrash().length);
     loadShelf();
-  } catch (e) { console.warn("[restore]", e); toast(t("restoreFailed"), 5000); if (btn) btn.disabled = false; }
+  } catch (e) { console.warn("[restore]", e); paintTrash({ msg: t("trashRestoreFailed"), err: true }); }
 }
-async function deleteNotebook(b) {
-  if (!confirm(t("confirmDelete", b.title))) return;
+async function deleteNotebook(b, title = b.title) {
+  if (!confirm(t("confirmDelete", title))) return;
   try {
-    const full = await api(`/api/notebooks/${b.id}`);     // 删除前先取完整内容留恢复副本
-    const item = { id: full.id || b.id, title: full.title || b.title, purpose: full.purpose || b.purpose || "", updatedAt: full.updatedAt || b.updatedAt || "", deletedAt: Date.now(), nb: full };
-    const kept = writeTrash([item, ...readTrash().filter((x) => x.id !== item.id)]);
-    if (!kept.some((x) => x.id === item.id)) toast(t("trashFull"), 6000);
-    await api(`/api/notebooks/${b.id}`, { method: "DELETE" });
-  } catch (e) { toast(shown(e), 5000); }
+    // 整本由服务端挪进回收站（保留 30 天、不限本数）；这里不再往浏览器本地存储留副本
+    await trashApi(`/api/notebooks/${b.id}`, { method: "DELETE" }, (status) => (status === 500 ? t("deleteFailed") : t("failGeneric")));
+    toast(t("deletedToTrash", title), 6000);
+  } catch (e) { toast(shown(e), 6000); }
   loadShelf();
 }
 $("#sortSel").onchange = () => { localStorage.setItem("dyna.shelfSort", $("#sortSel").value); loadShelf(); };
-$("#btnTrash").onclick = () => { renderTrash(); $("#dlgTrash").showModal(); };
+$("#btnTrash").onclick = () => { trashList = null; trashErr = null; trashSeq++; paintTrash(); $("#dlgTrash").showModal(); loadTrash().catch((e) => console.warn("[trash]", e)); };
 $("#btnTrashClose").onclick = () => $("#dlgTrash").close();
-$("#btnTrashClear").onclick = () => {
-  if (!readTrash().length) return;
+$("#btnTrashRetry").onclick = () => { trashErr = null; paintTrash(); loadTrash().catch((e) => console.warn("[trash]", e)); };
+$("#btnTrashClear").onclick = async () => {
+  const items = trashList || [], local = readTrash();
+  if (!items.length && !local.length) return;
   if (!confirm(t("confirmClearTrash"))) return;
-  try { localStorage.removeItem(TRASH_KEY); } catch {}
-  renderTrash(); updateTrashCount(); toast(t("trashCleared"));
+  $("#btnTrashClear").disabled = true;
+  let failed = 0;
+  for (const it of items) {   // 一条一条删（没有「清空」接口）；已经不在了的（404）算删掉
+    try { await trashApi(`/api/trash/${encodeURIComponent(it.id)}`, { method: "DELETE" }, (status) => (status === 404 ? "" : t("purgeFailed"))); }
+    catch (e) { failed++; console.warn("[trash] 彻底删除没有成功", e); }
+  }
+  dropLocalTrash([]);
+  await loadTrash(failed ? { msg: t("trashPartial"), err: true } : { msg: t("trashCleared") });
 };
 // 书架「整理」菜单（<details>）：电脑 / 平板常开、内容内联；手机收成弹出菜单——点外部或 Esc 关闭，选中一项后收起。
 // 折叠偏好与导航壳无关，壳由 shell.js 监听 <body data-page> 自行装卸（见 openNotebook / backToShelf）。
@@ -2271,7 +2507,6 @@ async function loadShelf() {
   $("#keyWarn").classList.toggle("hidden", offline || cfg.hasKey || cfg.mock);
   $("#offlineWarn").classList.toggle("hidden", !offline);
   maybeOnboard();   // 首启引导（见下方「演示模式 / 首启引导」）
-  updateTrashCount();
   // 列表取不到（瞬断 / 服务刚好断了）：不能显示成「没有笔记本」——留一行人话和「再试一次」，已有的书卡先不动（front1-12）。
   // 整个服务连不上时上面那句离线提示已经说明白了，不再叠一句
   const list = await api("/api/notebooks").catch(() => null);
@@ -2289,10 +2524,13 @@ async function loadShelf() {
   const books = $("#books");
   books.querySelectorAll(".book:not(.book-new)").forEach((b) => b.remove());
   for (const b of sorted) {
-    const el = document.createElement("button");
+    // 引导课本的卡片标题按界面语言取课名（与引导课页眉同出 courseFor）：以前用建本时存的标题，界面语言与本子语言不同时点进去对不上。
+    // 普通笔记本仍用它自己的标题
+    const title = (b.mode === "guide" && b.guide && courseFor(b.guide, getLang() === "en" ? "en" : "zh")?.title) || b.title;
+    const el = document.createElement("div");   // 卡片外壳：里面是「打开」「删除」两颗真按钮（walk-12：以前删除叉是按钮里嵌的 span，键盘够不着）
     el.className = "book";
     const done = b.plan?.nodes?.filter((n) => n.status === "done").length || 0, total = b.plan?.nodes?.length || 0;
-    el.innerHTML = `<span class="book-thumb" aria-hidden="true"></span><h4></h4><p></p><div class="meta"></div><span class="del">×</span>`;
+    el.innerHTML = `<button class="book-open" type="button"><span class="book-thumb" aria-hidden="true"></span><h4></h4><p></p><div class="meta"></div></button><button class="del" type="button"></button>`;
     const th = el.querySelector(".book-thumb");
     if (typeof b.thumbnail === "string" && /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(b.thumbnail)) {
       const img = document.createElement("img");
@@ -2305,17 +2543,17 @@ async function loadShelf() {
       const ph = document.createElement("span"); ph.textContent = t("blankNotebook"); th.appendChild(ph);
     }
     const del = el.querySelector(".del");
-    del.title = t("del"); del.setAttribute("role", "button"); del.setAttribute("aria-label", t("del"));
-    if (b.title) el.title = b.title;   // 卡片上的标题可能折不下：悬停能看到全名（walk-31）
-    el.querySelector("h4").textContent = b.title;
+    del.textContent = "×";
+    del.title = t("del"); del.setAttribute("aria-label", t("del"));
+    del.onclick = () => deleteNotebook(b, title);
+    if (title) el.title = title;   // 卡片上的标题可能折不下：悬停能看到全名（walk-31）
+    el.querySelector("h4").textContent = title;
     el.querySelector("p").textContent = b.purpose;
     el.querySelector(".meta").textContent = t("meta", b.pages, done, total, new Date(b.updatedAt).toLocaleDateString(getLang() === "en" ? "en-US" : "zh-CN"));
-    el.onclick = (e) => {
-      if (e.target.classList.contains("del")) { deleteNotebook(b); return; }
-      openNotebook(b.id);
-    };
+    el.querySelector(".book-open").onclick = () => openNotebook(b.id);
     books.appendChild(el);
   }
+  updateTrashCount();   // 「最近删除」上的条数：书卡画完之后再去取——不让这个请求排在列表前面，书架回来时卡片刷新得越快越好
 }
 
 async function openNotebook(id) {
@@ -2325,6 +2563,7 @@ async function openNotebook(id) {
   cancelTurn(liveTurn, { leave: true, silent: true });   // 保险：换到另一本之前，上一本进行中的回合与后台插画一律作废（front1-01）
   nb = book;
   nbGone = false; failStreak = 0; finalSent = false; saveRev = Number(book.rev) || 0;   // 存盘状态跟着换本：版本号接着这本已有的往后数
+  nbOpenedAt = Date.now();   // 这次打开的时刻：「把这次作答记下来」据此认出「这次打开后还没有新回合」（见下方 recTurn）
   if(nb.mode==="discovery"){location.href="discovery.html?id="+encodeURIComponent(id);return}
   if(nb.mode==="guide"){location.href="guide.html?id="+encodeURIComponent(id);return}
   $("#btnStop").classList.add("hidden");
@@ -2547,6 +2786,10 @@ function fillProviderFields(id) {
   $("#customURLWrap").classList.toggle("hidden", !custom);
   $("#customNote").classList.toggle("hidden", !custom);
   $("#customBaseURL").value = P.baseURL;
+  // 「回应速度」只在服务商另有快模型时才起作用（front1-14 / walk-21）：没有快模型的服务商不给选，换成一句如实的说明，不承诺具体秒数
+  const fast = Boolean(P.fastModel);
+  $("#speedWrap").classList.toggle("hidden", !fast);
+  $("#speedNote").classList.toggle("hidden", fast);
 }
 const MM_URLS = { intl: "https://api.minimax.io/anthropic", cn: "https://api.minimaxi.com/anthropic" };
 $("#mmRegion").onchange = () => {
@@ -2603,10 +2846,11 @@ function renderDemoRow() {
 const ONBOARD_KEY = "dyna.onboarded";
 let obStep = 0;
 function maybeOnboard() {
+  // 引导开着的时候书架又重取了一遍（典型：刚在卡片右上角换了语言）：按现在的界面语言把卡片重画，停在原来那一屏，不留半截（红线 6）
+  if ($("#dlgOnboard").open) return renderOnboard(obStep);
   const qs = new URLSearchParams(location.search), forced = qs.get("onboard") === "1";
   if (!forced && (!cfg.firstRun || cfg.hasKey || localStorage.getItem(ONBOARD_KEY) === "1")) return;
   if (forced) { qs.delete("onboard"); window.history.replaceState(null, "", location.pathname + qs + location.hash); }   // 只弹这一次，之后的 loadShelf 不再弹（模块里的 history 是撤销记录，所以要写 window.history）
-  if ($("#dlgOnboard").open) return;
   renderOnboard(0);
   $("#dlgOnboard").showModal();
   $("#obNext").focus();
@@ -2668,9 +2912,16 @@ $("#dlgSettings").addEventListener("submit", async (e) => {
   }
   e.preventDefault();   // 不让表单自己关框：存上了在下面关
   if (settingsSaving) return;
-  settingsSaving = true;
   const provider = $("#provider").value;
   const baseURL = (provider === "custom" ? $("#customBaseURL") : $("#baseURL")).value.trim();
+  // 接口地址只认 https（front1-22）：以前填了 http 的地址会被服务端悄悄丢掉、回落到默认地址，界面却提示「设置已保存」。
+  // 这里存之前就拦下，说清原因；框不关，对着改再点「保存」
+  if (provider !== "anthropic" && baseURL && !/^https:\/\/\S+$/.test(baseURL)) {
+    $("#settingsState").textContent = t("errBaseURLNotHttps");
+    toast(t("errBaseURLNotHttps"), 6000);
+    return;
+  }
+  settingsSaving = true;
   $("#settingsState").textContent = "";
   rememberLang($("#langSel").value);   // 语言下拉选的值同样记到本设备（没存上也记：界面语言照着刚选的切，不留半截，front1-11）
   const saved = await api("/api/config", { method: "POST", body: {
@@ -2722,6 +2973,9 @@ $("#btnLang").onclick = async () => {
   catch (e) { await loadShelf(); return toast(shown(e), 6000); }   // 连不上服务：界面语言照着本设备的选择切过去，并说明没存到服务端（front1-11）
   loadShelf();
 };
+// 首启引导是模态的，原先进了引导就换不了语言：卡片右上角也给一个，直接用书架上那一颗的做法（同一个键、同一套逻辑）。
+// 它最后会让书架重取一遍——maybeOnboard 见引导开着，就按新的界面语言把卡片重画、停在原来那一屏（红线 6）
+$("#obLang").onclick = () => $("#btnLang").onclick();
 $("#btnListRetry").onclick = () => loadShelf();
 $("#btnReplaySettings").onclick = () => openSettings();   // 没配 Key 的横幅里的「去设置」
 

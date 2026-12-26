@@ -369,7 +369,7 @@ function applyLang(){
   $("recordSummary").textContent=T("创作记录","Creation notes");
   $("sourceSummary").textContent=T("当前场景源码","Scene source code");
   $("reviewLabel").textContent=T("画完后自己再看一眼画面","Review the drawing once before using it");
-  $("studioFoot").textContent=T("每轮最多尝试三次，直到画面能用。会用到当前画面、手写和最近的对话；记录只保存在这台电脑上。","Up to three tries per round until the scene works. It uses the current drawing, your handwriting and recent turns; records stay on this computer.");
+  $("studioFoot").textContent=T("每轮最多尝试三次，直到画面能用。它走单独的「快速」通道：没配时不发送任何内容，自由实验室也用不了；配了会把当前场景、你提的问题和截图发给你选定的服务商。","Up to three tries per round until the scene works. It uses the separate “quick” channel: if that is not set up, nothing is sent and the open studio is unavailable; once it is, what is on the scene, a picture of it and your question are sent to the provider you have chosen.");
   $("status").textContent=T("准备就绪","Ready");
   display();
 }
