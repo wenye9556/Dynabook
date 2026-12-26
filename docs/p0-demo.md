@@ -133,7 +133,7 @@ test/
   - `secure`：score ≥ 0.70 且 confidence ≥ 0.45，且至少一条 `guide_step` 的 `correct/corrected` 证据
   - `transfer`：score ≥ 0.88 且 confidence ≥ 0.65，且至少一条 `guide_step` 的 `correct/independent` 证据，且计分证据落在至少 2 个本地日期、或有至少 2 种不是学生自述的来源（2026-12-25 起；同一天反复自评堆不出来）
   - **只有 `review_self` / `classroom_self` / `teacher_confirm` / `reflection` 证据（没有任何 `guide_step` 的 `correct/corrected`）时，最高为 `emerging`，不能单独达到“基本掌握”。**
-- 误解解除：`triggered` 后，需 2 次「算数的」confirmed `resolved`（`review_self`，或误解节点上的 `classroom_self`）——第一次总算数，之后每条要与上一次算数的相隔 **≥ 20 小时且不在同一个本地日期**（`lib/mastery.mjs` 的 `countSpacedResolutions`，按服务端所在机器的日历；2026-12-25 起，原先只看是不是两个 UTC 日期），或 1 次 `teacher_confirm` 的 `resolved`（老师确认一次即可，不需要间隔）；记录 `resolvedBy`（`spaced_review` / `teacher`）。只有 1 次时仍为激活态并显示 `resolutionCount: 1`。误解节点的 `evidenceCount` 统计触发/纠正记录；概念节点的 `evidenceCount` 只统计计分证据。
+- 误解解除：`triggered` 后，需 2 次「算数的」confirmed `resolved`（`review_self`，或误解节点上的 `classroom_self`）——第一次总算数，之后每条要与上一次算数的相隔 **≥ 20 小时且不在同一个本地日期**（`lib/mastery.mjs` 的 `countSpacedResolutions`，按服务端所在机器的日历；2026-12-25 起，原先只看是不是两个 UTC 日期），或 1 次 `teacher_confirm` 的 `resolved`（老师确认一次即可，不需要间隔；2026-12-26 起先验后写——在只读账本上重放，确认能解除才入账，否则 409 `misconception_confirm_ineffective`、不写任何证据）；复习或课堂自评写的那句话是整句「不知道」时，无论自评哪一档都按 `incorrect` 入账、不算一次纠正；记录 `resolvedBy`（`spaced_review` / `teacher`）。只有 1 次时仍为激活态并显示 `resolutionCount: 1`。误解节点的 `evidenceCount` 统计触发/纠正记录；概念节点的 `evidenceCount` 只统计计分证据。
 - 复习排序：老师未完成任务优先；其后 `misconception`（到期/激活）→ 到期复习（按 dueAt）→ `insufficient/emerging` → 其他。简化间隔：misconception 0 天、insufficient 1 天、emerging 2 天、secure 7 天、transfer 14 天。
 
 ## 5. 个人笔记、Librarian、任务与学习包
@@ -153,8 +153,8 @@ test/
 | POST | `/api/evidence/sync` | 手动同步全部 guide notebook |
 | GET | `/api/review/queue` | 今日复习队列（老师任务+系统建议） |
 | POST | `/api/review/submit` | 提交复习自评，追加 review_self 证据；自评不是「还不稳」且回答不是整句「不知道」时才算完成任务。响应带 `taskCompleted`（这次有没有完成任务）与 `notYet`；不算完成的那次证据照常入账、任务留在今日复习 |
-| POST | `/api/misconceptions/confirm-fixed` | 老师确认某个误解已纠正：`{nodeId, by?, note?}`（`by` 默认 `teacher`，只有老师能确认）。先补同步引导课作答，再追加一条 `teacher_confirm` 的 `resolved` 证据，误解随即解除；已解除的再确认 409、不是误解节点或备注不合规 400，报错带 `code`。只追加（2026-12-25 起；教师端按钮在做） |
-| POST | `/api/evidence/classroom` | 课堂自评入账：`{notebookId, nodeId, selfRating, note?, turn?}`。只有学生在课堂里点了「把这次作答记下来」才会发；入账为已确认的自述证据 `classroom_self`（分量与复习自评相同，不能单独达到「基本掌握」）；同一笔记本同一回合只记一条；在误解节点上自评「能讲清楚」记为一次纠正（2026-12-25 起；课堂页入口在做） |
+| POST | `/api/misconceptions/confirm-fixed` | 老师确认某个误解已纠正：`{nodeId, by?, note?}`（`by` 默认 `teacher`，只有老师能确认）。先补同步引导课作答，再追加一条 `teacher_confirm` 的 `resolved` 证据，误解随即解除；已解除的再确认 409、不是误解节点或备注不合规 400，报错带 `code`（400 `teacher_only` / `note_too_long` / `unsafe_text` / `not_a_misconception`，404 `misconception_not_found`，409 `misconception_not_active` / `misconception_already_confirmed` / `misconception_confirm_ineffective`）。先验后写：这次确认解除不了误解时回 `misconception_confirm_ineffective`、不写证据（2026-12-26）。只追加（2026-12-25 起；教师端「确认已纠正」按钮 2026-12-26 起，仅本机学习包 + 教师视图） |
+| POST | `/api/evidence/classroom` | 课堂自评入账：`{notebookId, nodeId, selfRating, note?, turn?}`。只有学生在课堂里点了「把这次作答记下来」才会发；入账为已确认的自述证据 `classroom_self`（分量与复习自评相同，不能单独达到「基本掌握」）；同一笔记本同一回合只记一条；在误解节点上自评「能讲清楚」记为一次纠正，写整句「不知道」时无论自评哪一档都按 `incorrect` 入账、不算纠正。报错带 `code`：400 `notebook_id_invalid` / `self_rating_invalid` / `note_too_long` / `unsafe_text`，404 `notebook_not_found` / `node_not_found`（只认知识库里真实存在的知识点）（2026-12-25 起；课堂页入口 2026-12-26 起：侧栏「把这次作答记下来」，选知识点与自评后提交） |
 | POST | `/api/assignments/import` | 导入任务包（≤2MB） |
 | GET | `/api/export/report` | 导出学习包 |
 | GET/POST/PUT/DELETE | `/api/personal-notes...` | 个人笔记 CRUD |
@@ -171,7 +171,7 @@ test/
 | POST | `/api/demo/enter` | 进入演示：已配置任何 Key 返回 409；否则写 `data/demo.json` `{active:true}` 并种演示数据。此后七个模型调用点全部走回放，不调模型 |
 | POST | `/api/demo/exit` | 退出演示：只写 `data/demo.json` `{active:false}`，不删任何数据。返回 `{ok, demoActive, mock}` |
 
-2026-12-25 起新增的回收站接口（`routes/notebooks.mjs`，逻辑在 `lib/trash.mjs`）：`DELETE /api/notebooks/:id` 不再直接删文件，而是把笔记本整本挪进 `data/trash/`（保留 30 天，访问时清理过期条目）；`GET /api/trash` 列表、`POST /api/trash/:id/restore` 恢复（书架上已有同 id 的回 409）、`DELETE /api/trash/:id` 彻底删除。证据、掌握度快照、档案一律不动，回收站不进备份。另外两处：`PUT /api/notebooks/:id` 可带整数 `rev`（比已存的旧回 409 `stale_save`，不带则行为不变）；`POST /api/config` 换到别的主机又没带新 Key 时回 400 `baseurl_needs_key`，配置一字不动。
+2026-12-25 起新增的回收站接口（`routes/notebooks.mjs`，逻辑在 `lib/trash.mjs`）：`DELETE /api/notebooks/:id` 不再直接删文件，而是把笔记本整本挪进 `data/trash/`（保留 30 天，访问时清理过期条目）；`GET /api/trash` 列表、`POST /api/trash/:id/restore` 恢复（书架上已有同 id 的回 409）、`DELETE /api/trash/:id` 彻底删除。证据、掌握度快照、档案一律不动，回收站不进备份。另外两处：`PUT /api/notebooks/:id` 可带整数 `rev`（比已存的旧回 409 `stale_save`，不带则行为不变）；`POST /api/config` 换到别的主机又没带新 Key 时回 400 `baseurl_needs_key`，配置一字不动。书架「最近删除」2026-12-26 起直接读写这份回收站（保留 30 天、不限本数；恢复 / 彻底删除 / 清空都要二次确认）；页面每次保存都带 `rev`，遇到 409 `stale_save` 取回服务端的版本号后用最新内容再存。
 
 其他只读页面：`map.html` 内的“学习轨迹”时间线（证据按日聚合 + 掌握度趋势）、`report.html`（可打印学习报告，数据来自 `/api/export/report`）、`help.html`（使用帮助与演示视频，视频仅在点击后加载）。
 
