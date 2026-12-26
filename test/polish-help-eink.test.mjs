@@ -114,12 +114,22 @@ test("front1-15：三处与现状不符已改正，计分规则按掌握度的�
   assert.doesNotMatch(d, /你自己写的解释先算/, "讲反了：复习里写的解释落账就是已确认");
   assert.match(d, /确认/); assert.match(d, /分量较轻|分量比较轻/); assert.match(d, /基本掌握/); assert.match(d, /不同.{0,3}(日子|日期|天)/);
   assert.match(dEn, /confirm/); assert.match(dEn, /less weight/); assert.match(dEn, /Basically secure/); assert(dEn, /two different days/);
-  // ③ 平板：用过笔之后双指缩放不再响应
+  // ③ 平板：用过一次笔之后手掌不画线（防误触），双指仍可缩放
   assert.doesNotMatch(STR.zh.devTabletD, /双指可以缩放和拖动；/);
-  assert.match(STR.zh.devTabletD, /用过一次笔之后/); assert.match(STR.zh.devTabletD, /双指缩放也不再响应/);
+  assert.match(STR.zh.devTabletD, /用过一次笔之后/);
+  // 【断言同步 · 主控授权】上一行后半句原为 assert.match(STR.zh.devTabletD, /双指缩放也不再响应/)——它钉的是修复前的旧行为。
+  // 依据：审计 front1-06 的修复（用过手写笔之后双指捏合缩放恢复可用，手掌 / 单指误触的防护保留），课堂页第二批落地同一行为
+  //（front1-05：放大后快速点两下，笔和手指不再被当成双击，鼠标双击照常复位）。帮助页改说新行为；上半句「用过一次笔之后」不动。
+  assert.match(STR.zh.devTabletD, /手掌[^，。；]*不会画出线/, "用过笔之后手掌碰到屏幕不画线（防误触保留）");
+  assert.match(STR.zh.devTabletD, /双指[^，。；]*(仍|也|照样)[^，。；]*缩放/, "用过笔之后双指仍可缩放");
+  assert.doesNotMatch(STR.zh.devTabletD, /不再响应|不再缩放/, "旧说法「用过笔之后双指不再缩放」不再出现");
   assert.doesNotMatch(STR.en.devTabletD, /Pinch to zoom and drag;/);
   assert.match(STR.en.devTabletD, /after the pen has touched the screen once/);
+  assert.match(STR.en.devTabletD, /can still pinch/i, "英文同步：用过笔之后仍可双指缩放");
+  assert.doesNotMatch(STR.en.devTabletD, /no longer (responds|zooms)/i, "英文的旧说法不再出现");
   assert.match(STR.zh.a3, /用过笔之后/, "常见问题里的「双指放大」同步说清");
+  assert.doesNotMatch(STR.zh.a3, /不再缩放|不再响应/, "常见问题里也不再说用过笔之后双指不能缩放");
+  assert.doesNotMatch(STR.en.a3, /no longer zooms/i, "英文常见问题同步");
   // 墨水屏：纸面底色没变，不再说「纸张纯白」；说清开关记在这台设备上、怎么退出
   for (const [k, v] of Object.entries(STR.zh)) assert.doesNotMatch(v, /纸张纯白/, `${k}：纸面底色其实不变`);
   for (const [k, v] of Object.entries(STR.en)) assert.doesNotMatch(v, /white paper/, `${k}: the paper's own tint stays`);
@@ -127,8 +137,17 @@ test("front1-15：三处与现状不符已改正，计分规则按掌握度的�
   assert.match(STR.en.devLanD, /remembered on this device/); assert.match(STR.en.devLanD, /to leave it/);
 });
 
-test("帮助页不出现「老师确认」类承诺（产品里目前没有这条路）", () => {
+// 【断言同步 · 已授权】原断言：「帮助页不出现「老师确认」类承诺（产品里目前没有这条路）」——它写于教师端还没有这条路的时候，
+// 要求全页不出现「老师确认」类说法。现在这条路已经提交：24299e0 的接口、61e03c3 的教师端「确认已纠正」按钮
+//（仅本机学习包 + 教师视图），依据 tmp/polish/DECISIONS.md 第 2 节「老师确认这条路——两个都做」。帮助页应当如实说明这条路。
+// 同步后：学生一栏必须说得出（中英都是），并且不夸大——不说成自动解除；其余文案照旧不许另起「老师确认」的说法。
+test("帮助页如实说明「老师确认」这条路（tmp/polish/DECISIONS.md 第 2 节）：老师可在教师端确认误解已纠正，中英都说，且不说成自动解除", () => {
+  assert.match(STR.zh.mapStudentD, /老师[^。]*教师端[^。]*确认已纠正/, "中文：老师可以在教师端确认误解已纠正");
+  assert.match(STR.en.mapStudentD, /teacher[^.]*Confirm it’s fixed/i, "英文同步");
+  assert.doesNotMatch(STR.zh.mapStudentD, /自动解除|自动确认/, "老师确认是要人点一下的，不说成自动的");
+  assert.doesNotMatch(STR.en.mapStudentD, /automatically/i, "英文不说成自动的");
   for (const [k, v] of [...Object.entries(STR.zh), ...Object.entries(STR.en)]) {
+    if (k === "mapStudentD") continue;   // 这条路只在「学生：学习地图」里说
     assert.doesNotMatch(v, /老师确认|教师确认|由老师|teacher confi|confirmed by (?:the )?teacher/i, `${k}`);
   }
 });

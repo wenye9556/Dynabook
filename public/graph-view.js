@@ -33,9 +33,55 @@ function txt(tag, attrs, text) {
   return node;
 }
 
-function truncate(text, max) {
+// 字宽（单位：一个中文字 = 100，即 15px）。中日文与全角标点每个字算 100；拉丁字母、数字、空格与半角标点取页面字体栈里
+// 微软雅黑 600 字重的实测字宽，向上取整到整数（在页面上逐字符量得：大写 57–108、小写 30–99、空格 30、省略号 97）。
+// 实测「拉丁字符一律算半个字」会把带大写字母的英文低估约 15%，标题压到「!」角标上；别的平台的字体通常更窄，
+// 估得偏宽只会多截一点，不会撑出去。没量过的符号按 80 估。
+const WIDE_CHAR = /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+const LATIN_WIDTH = Object.assign(Object.create(null), {
+  A: 76, B: 69, C: 66, D: 80, E: 58, F: 57, G: 78, H: 83, I: 35, J: 46, K: 70, L: 56, M: 104, N: 86,
+  O: 83, P: 67, Q: 83, R: 71, S: 61, T: 65, U: 79, V: 73, W: 109, X: 71, Y: 66, Z: 66,
+  a: 59, b: 68, c: 53, d: 68, e: 59, f: 42, g: 68, h: 66, i: 31, j: 33, k: 61, l: 31, m: 99, n: 66, o: 67,
+  p: 68, q: 68, r: 43, s: 50, t: 43, u: 66, v: 59, w: 86, x: 60, y: 59, z: 53,
+  0: 63, 1: 63, 2: 63, 3: 63, 4: 63, 5: 63, 6: 63, 7: 63, 8: 63, 9: 63,
+  " ": 31, ",": 30, ".": 30, ":": 30, ";": 30, "!": 36, "?": 49, "(": 40, ")": 40, "-": 45, "/": 48, "'": 32,
+  "=": 77, "≠": 77, "+": 77, "·": 45, "…": 97, "–": 55, "—": 109, "‘": 101, "’": 94, "“": 101, "”": 101,
+});
+const charWidth = (ch) => (WIDE_CHAR.test(ch) ? 100 : LATIN_WIDTH[ch] ?? 80);
+// 一段文字的字宽（单位同上）
+export function textWidth(text) {
+  let w = 0;
+  for (const ch of String(text ?? "")) w += charWidth(ch);
+  return w;
+}
+// 「误解：」「Misconception: 」是卡片上误解的非颜色标记（红线 7）。
+const TITLE_PREFIX = /^(误解：|Misconception: )/;
+
+// 按字宽截到 max 个字宽以内。原先按字符数截：英文误解标题 "Misconception: …" 的前缀正好 14 个字符，在卡片上被截成只剩前缀。
+// 现在截断后的宽度不超过 max 个中文字——概念 / 误解卡宽度是写死的（252 / 420），不会被撑出去；纯中文的截断结果与原先逐字相同。
+// 拉丁文在词边界断开（后退不超过已保留部分的四成），省略号前不留空格、不挂在单独的连接符上；
+// 前缀原样保留，也不会被截成只剩前缀：前缀之后的第一个词一定留着（放得进预算的话），前缀自己的那个空格不算词边界。
+export function truncate(text, max) {
   const s = String(text ?? "");
-  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+  const chars = Array.from(s);
+  const widths = chars.map(charWidth);
+  const budget = Math.round(max * 100);
+  if (widths.reduce((a, b) => a + b, 0) <= budget) return s;
+  const room = budget - 100;   // 给「…」留一个字宽（与原先「max − 1 个字符 + …」同一口径）
+  let keep = chars.length, w = 0;
+  for (let i = 0; i < chars.length; i++) {
+    if (w + widths[i] > room) { keep = i; break; }
+    w += widths[i];
+  }
+  const bodyStart = (TITLE_PREFIX.exec(s) || [""])[0].length;
+  const sp = s.lastIndexOf(" ", keep - 1);
+  // 词边界留得下的正文太短（只剩「The」这种没有信息量的词）时，改为按宽度截，多露出一点内容
+  const atWord = sp >= bodyStart && sp >= Math.ceil(keep * 0.6) && s.slice(bodyStart, sp).trim().length >= 6;
+  let head = s.slice(0, atWord ? sp : keep).replace(/\s+$/, "");
+  // 结尾不挂在单独的连接符上（「… = dissolved」里的等号）：再去掉它
+  const bare = head.replace(/(?:^|\s)[=≠+·:,–—-]\s*$/, "");
+  if (bare.length > bodyStart) head = bare;
+  return head + "…";
 }
 
 function sortByOrder(nodes, order) {
@@ -501,9 +547,10 @@ export function renderGraph(container, data, options = {}) {
     if (activeId === n.id) cls.push("active");
     if (dim) cls.push("gv-dim");
     const stLabel = st === "method" ? t("gv.methodState") : st === "personal" ? t("gv.personalState") : stateName(n.id, st);
+    const view = nodeInView(n);   // 卡片上的标题与摘要按界面语言取：英文界面取卡片上的英文，没有英文的卡与个人笔记退回中文
     const nodeAttrs = {
       class: cls.join(" "),
-      "aria-label": t("gv.nodeAria", typeLabel(n.type), n.title, stLabel),
+      "aria-label": t("gv.nodeAria", typeLabel(n.type), view.title, stLabel),
       "data-node-id": n.id,
     };
     if (!readOnly) {
@@ -514,9 +561,10 @@ export function renderGraph(container, data, options = {}) {
     const { x, y, w, h } = p;
     g.append(el("rect", { class: "gv-card", x, y, width: w, height: h, rx: p.kind === "method" ? 25 : 11 }));
     if (p.kind === "method") {
-      g.append(txt("text", { x: x + w / 2, y: y + h / 2 + 1, "text-anchor": "middle", "dominant-baseline": "central", class: "gv-title gv-title-method" }, truncate(n.title, single ? 18 : 12)));
+      // 方法卡的预算：全部学科视图里胶囊宽 246px，放得下 14 个字宽（原先按字符数给 12，中文标题最长 6 个字，显示不变）
+      g.append(txt("text", { x: x + w / 2, y: y + h / 2 + 1, "text-anchor": "middle", "dominant-baseline": "central", class: "gv-title gv-title-method" }, truncate(view.title, single ? 18 : 14)));
     } else if (p.kind === "note") {
-      g.append(txt("text", { x: x + 20, y: y + 25, class: "gv-title gv-title-note" }, truncate(n.title, single ? 30 : 20)));
+      g.append(txt("text", { x: x + 20, y: y + 25, class: "gv-title gv-title-note" }, truncate(view.title, single ? 30 : 20)));
       g.append(txt("text", { x: x + 20, y: y + 45, class: "gv-state-text" }, t("gv.noteMine")));
       g.append(el("circle", { cx: x + w - 20, cy: y + 20, r: 5, class: "gv-note-dot" }));
     } else {
@@ -532,7 +580,7 @@ export function renderGraph(container, data, options = {}) {
         sub = `${stateLabel}${t("gv.evidenceSuffix", states[n.id].evidenceCount)}`;
       }
       const titleY = y + (h - 58) / 2 + 23;
-      g.append(txt("text", { x: x + 16, y: titleY, class: "gv-title" }, truncate(n.title, single ? 26 : 14)));
+      g.append(txt("text", { x: x + 16, y: titleY, class: "gv-title" }, truncate(view.title, single ? 26 : 14)));
       g.append(txt("text", { x: x + 16, y: titleY + 21, class: "gv-state-text" }, truncate(sub, single ? 38 : 26)));
       if (p.kind === "misconception" && st === "misconception") {
         const badge = el("g", { class: "gv-badge" });
@@ -541,7 +589,7 @@ export function renderGraph(container, data, options = {}) {
         g.append(badge);
       }
     }
-    if (n.summary) g.append(txt("title", {}, `${n.title}\n${n.summary}`));
+    if (n.summary) g.append(txt("title", {}, `${view.title}\n${view.summary}`));
     if (!readOnly) {
       g.addEventListener("click", () => onSelect(n.id));
       g.addEventListener("keydown", (ev) => {
@@ -744,13 +792,14 @@ function renderFreeGraph(container, data, options = {}) {
     const cls = ["gv-fnode", `gv-fnode-${n.type}`, `gv-fstate-${st}`];
     if (n.type === "misconception") cls.push("gv-fmis");
     if (activeId === n.id) cls.push("active");
-    const attrs = { class: cls.join(" "), "data-node-id": n.id, "aria-label": t("gv.nodeAria", typeLabel(n.type), n.title, stLabel), transform: `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})` };
+    const view = nodeInView(n);   // 标签按界面语言取（同教学视图的卡片）
+    const attrs = { class: cls.join(" "), "data-node-id": n.id, "aria-label": t("gv.nodeAria", typeLabel(n.type), view.title, stLabel), transform: `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})` };
     if (!readOnly) { attrs.tabindex = "0"; attrs.role = "button"; }
     const g = el("g", attrs);
     g.append(el("circle", { class: "gv-fcircle", r: p.r }));
-    const label = txt("text", { class: "gv-flabel", y: p.r + 15, "text-anchor": "middle" }, truncate(n.title, 13));
+    const label = txt("text", { class: "gv-flabel", y: p.r + 15, "text-anchor": "middle" }, truncate(view.title, 13));
     g.append(label);
-    if (n.summary) g.append(txt("title", {}, `${n.title}\n${n.summary}`));
+    if (n.summary) g.append(txt("title", {}, `${view.title}\n${view.summary}`));
     nodeLayer.append(g);
     nodeEls.set(n.id, { el: g, n, label, r: p.r });
   }

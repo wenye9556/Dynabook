@@ -115,20 +115,26 @@ export function validateAssignmentPack(pkg, officialIds) {
 }
 
 // 节点的英文字段（title_en / summary_en / stage_en / rubric_en / body_en / linkRefs_en，与服务端 lib/service.mjs 的放行清单同一份）是可选的：
-// 有且类型对，就按中文同样的上限放行，追加在既有字段之后；没有就不补——修复前导出的旧学习包照样能导入，界面回落中文。
+// 有且类型对，就放行，追加在既有字段之后；没有就不补——修复前导出的旧学习包照样能导入，界面回落中文。
+// 英文字段的长度上限：同一句中文译成英文，字符数往往是中文的两倍以上（知识库里中文标题最长 14 个汉字、英文标题最长 67 个字符，
+// 所以在原先照抄中文的上限上放宽一倍（EN_TEXT_WIDTH）——学段 20 → 40、标题 100 → 200、摘要 400 → 800、完成标准逐条 400 → 800
+//（档位 30 → 60）、英文正文 5000 → 10000、链接文字 120 → 240；条数上限不变。只放宽英文：中文字段与所有既有校验的上限一个不动。
+//（原先英文学段被截到 20 个字符，「Junior and senior high」这样的英文学段进包后成了半截词。）
+const EN_TEXT_WIDTH = 2;
+
 function englishNodeFields(n) {
   const out = {};
   // 顺序与服务端一致：title_en / summary_en / stage_en / rubric_en / body_en / linkRefs_en
   for (const k of ["title_en", "summary_en", "stage_en"]) {
-    if (typeof n[k] === "string" && n[k]) out[k] = n[k].slice(0, k === "stage_en" ? 20 : k === "title_en" ? 100 : 400);
+    if (typeof n[k] === "string" && n[k]) out[k] = n[k].slice(0, (k === "stage_en" ? 20 : k === "title_en" ? 100 : 400) * EN_TEXT_WIDTH);
   }
   if (Array.isArray(n.rubric_en) && n.rubric_en.length) {
     out.rubric_en = n.rubric_en.filter((r) => isObj(r) && typeof r.criterion === "string").slice(0, 12)
-      .map((r) => ({ level: typeof r.level === "string" ? r.level.slice(0, 30) : "", criterion: r.criterion.slice(0, 400) }));
+      .map((r) => ({ level: typeof r.level === "string" ? r.level.slice(0, 30 * EN_TEXT_WIDTH) : "", criterion: r.criterion.slice(0, 400 * EN_TEXT_WIDTH) }));
   }
-  if (typeof n.body_en === "string" && n.body_en) out.body_en = n.body_en.slice(0, 5000);
+  if (typeof n.body_en === "string" && n.body_en) out.body_en = n.body_en.slice(0, 5000 * EN_TEXT_WIDTH);
   if (Array.isArray(n.linkRefs_en) && n.linkRefs_en.length) {
-    const clip = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v.slice(0, 120)]));
+    const clip = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v.slice(0, 120 * EN_TEXT_WIDTH)]));
     out.linkRefs_en = n.linkRefs_en.filter((l) => isObj(l) && typeof l.target === "string").slice(0, 40).map(clip);
   }
   return out;

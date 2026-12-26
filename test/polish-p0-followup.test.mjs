@@ -549,31 +549,43 @@ describe("浏览器级：地图页复习、教师页确认误解、地图页英�
     await click("#btnLoadLocal");
     await until(() => !document.getElementById("reportView").classList.contains("hidden"), "本机学习包载入");
   };
-  const selectMis = async () => {
+  // 按「界面上显示的标题」找这条误解的节点行并点开。中文界面用默认的中文标题；
+  // 英文界面传英文标题，并把中文标题当作「不该出现」的对照传进来（见下面英文用例上方的说明）
+  const selectMis = async (shown = mis.title, absent = null) => {
     const found = await ev((title) => {
       const rows = [...document.querySelectorAll("#teacherNodeList .node-row")];
+      const titles = rows.map((r) => r.querySelector(".node-row-title").textContent);
       const row = rows.find((r) => r.querySelector(".node-row-title").textContent === title);
-      if (!row) return { ok: false, rows: rows.length, sample: rows.slice(0, 3).map((r) => r.querySelector(".node-row-title")?.textContent), report: !document.getElementById("reportView").classList.contains("hidden") };
+      if (!row) return { ok: false, rows: rows.length, sample: titles.slice(0, 3), report: !document.getElementById("reportView").classList.contains("hidden") };
       row.click();
-      return { ok: true, sub: document.getElementById("evidenceSub").textContent };
-    }, mis.title);
-    assert.ok(found.ok, `教师页的节点清单里有这条误解（${mis.title}）：${JSON.stringify(found)}`);
-    assert.ok(found.sub.includes(mis.title), `选中后的抬头带着这个误解的标题：${found.sub}`);
+      return { ok: true, titles, sub: document.getElementById("evidenceSub").textContent };
+    }, shown);
+    assert.ok(found.ok, `教师页的节点清单里有这条误解（${shown}）：${JSON.stringify(found)}`);
+    assert.ok(found.sub.includes(shown), `选中后的抬头带着这个误解的标题：${found.sub}`);
+    if (absent !== null) {
+      assert.equal(found.titles.includes(absent), false, `这个界面语言下，节点清单里不出现该节点的另一种标题：${found.titles.join(" / ")}`);
+      assert.equal(found.sub.includes(absent), false, `这个界面语言下，抬头不带该节点的另一种标题：${found.sub}`);
+    }
   };
 
+  // 【断言同步 · 主控授权】这条英文用例原先按中文标题 mis.title 找节点行、比对抬头与确认框说明——它钉住的是「英文界面下
+  // 教师页显示中文标题」这个缺陷。61e03c3 让六个英文字段进接口与界面，本轮第 1 条让学习包的节点也带上 *_en，缺陷已修。
+  // 同步后更严：英文界面下必须是英文标题（逐字一致），并断言这一页不出现该节点的中文标题。
   test("教师页（英文）：本机学习包下有「Confirm it’s fixed」；确认框说清这一步；文件导入的学习包没有按钮、有一句说明；不存在的误解 → 字典里那句", async () => {
     await openTeacher("?lang=en");
     await loadLocal();
-    await selectMis();
+    await selectMis(mis.title_en, mis.title);
     const before = await ev(() => ({ sub: document.getElementById("evidenceSub").textContent, btn: document.getElementById("btnConfirmFixed")?.textContent ?? null, hint: document.getElementById("confirmFixedHint")?.textContent ?? null }));
     assert.equal(before.btn, STR.en["misfix.btn"]);
     assert.equal(before.hint, null, "本机学习包不需要那句说明");
-    assert.equal(before.sub, `${mis.title} · ${STR.en["state.misconception"]}`);
+    assert.equal(before.sub, `${mis.title_en} · ${STR.en["state.misconception"]}`);
+    assert.equal(CJK.test(before.sub), false, "英文界面下的抬头不含中文");
     await click("#btnConfirmFixed");
     await until(() => document.getElementById("confirmFixedDialog").open, "确认框打开");
     const dlg = await ev(() => ({ title: document.getElementById("confirmFixedTitle").textContent, body: document.getElementById("confirmFixedExplain").textContent, label: document.querySelector('label[for="confirmFixedNote"]')?.textContent ?? document.getElementById("confirmFixedNote").closest("label").querySelector("span").textContent }));
     assert.equal(dlg.title, STR.en["misfix.title"]);
-    assert.equal(dlg.body, STR.en["misfix.explain"](mis.title));
+    assert.equal(dlg.body, STR.en["misfix.explain"](mis.title_en));
+    assert.equal(dlg.body.includes(mis.title), false, "确认框说明里用的是英文标题，不带中文标题");
     assert.equal(dlg.label, STR.en["misfix.noteLabel"]);
     assert.equal(CJK.test(dlg.title + dlg.label), false);
     await click("#confirmFixedCancel");
@@ -584,7 +596,7 @@ describe("浏览器级：地图页复习、教师页确认误解、地图页英�
     await ev(async () => { const pkg = await (await fetch("/api/export/report")).json(); sessionStorage.setItem("dyna.teacher.pack", JSON.stringify(pkg)); });
     await cdp.send("Page.reload");
     await until(() => !document.getElementById("reportView").classList.contains("hidden"), "学习包恢复");
-    await selectMis();
+    await selectMis(mis.title_en, mis.title);
     const fileOrigin = await ev(() => ({ btn: document.getElementById("btnConfirmFixed") ? true : false, hint: document.getElementById("confirmFixedHint")?.textContent ?? null }));
     assert.equal(fileOrigin.btn, false, "文件导入的学习包不给按钮（确认会记到这台电脑自己的账本上）");
     assert.equal(fileOrigin.hint, STR.en["misfix.fileOnly"]);
