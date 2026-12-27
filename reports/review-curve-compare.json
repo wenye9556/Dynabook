@@ -1,4 +1,9 @@
 {
+  "fingerprint": {
+    "commit": "d698b2d",
+    "dirty": false,
+    "node": "v24.11.1"
+  },
   "asOf": "2026-12-22T10:05:49.257Z",
   "sample": {
     "evidence": 28,
@@ -313,7 +318,7 @@
     },
     {
       "nodeId": "mis.phy.smaller_mass_less_force",
-      "title": "误解：质量小的星受力更小",
+      "title": "误解：两颗星受到的引力不相等",
       "type": "misconception",
       "state": "unseen",
       "stateLabel": "未接触",

@@ -1,6 +1,11 @@
 {
   "schema": "dynabook.eval-golden.v1",
   "mode": "mock",
+  "fingerprint": {
+    "commit": "d698b2d",
+    "dirty": false,
+    "node": "v24.11.1"
+  },
   "promptVersion": "prompts-v1",
   "diagnoseVersion": "diagnose-v1",
   "questions": 20,
