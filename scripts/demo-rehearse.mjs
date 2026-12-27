@@ -16,6 +16,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sweepStaleProfiles } from "./qa-shots.mjs";
+import { reportFingerprint } from "./report-meta.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE = "用法：node scripts/demo-rehearse.mjs [--runs 3] [--lang zh|en] [--window 1440,900] [--out <文件>] [--shots <目录>] [--scenario demo|lang] [--check http://127.0.0.1:5178[,...]]";
@@ -405,7 +406,7 @@ export async function rehearse({ runs, lang, window: win, shots, scenario = "dem
     process.off("SIGTERM", onSignal);
     process.off("exit", cleanupSync);
   }
-  return { at: new Date().toISOString(), tool: "scripts/demo-rehearse.mjs", mode: "mock + 演示种子", window: win, lang, scenario, script: scenario === "lang" ? "语言切换全站一致（17 步）" : "docs/演示脚本.md v2.1", runs: results, allPass: results.every((r) => r.ok) };
+  return { at: new Date().toISOString(), fingerprint: reportFingerprint(ROOT), tool: "scripts/demo-rehearse.mjs", mode: "mock + 演示种子", window: win, lang, scenario, script: scenario === "lang" ? "语言切换全站一致（17 步）" : "docs/演示脚本.md v2.1", runs: results, allPass: results.every((r) => r.ok) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -415,7 +416,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (args.help) { console.log(USAGE); process.exit(0); }
   if (args.check) {
     // 演示前自检：不启浏览器、不启服务，只对给定地址逐项核对
-    const report = { at: new Date().toISOString(), tool: "scripts/demo-rehearse.mjs", kind: "演示前自检", instances: [] };
+    const report = { at: new Date().toISOString(), fingerprint: reportFingerprint(ROOT), tool: "scripts/demo-rehearse.mjs", kind: "演示前自检", instances: [] };
     for (const one of await Promise.all(args.check.map((b) => checkReadiness(b)))) {
       report.instances.push(one);
       console.log(`${one.ok ? "✓" : "✗"} ${one.base} 自检${one.ok ? "通过" : "未通过"}`);

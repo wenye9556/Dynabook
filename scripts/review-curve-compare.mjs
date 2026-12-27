@@ -11,6 +11,7 @@ import { DEFAULT_VAULT_DIR, loadVault } from "../lib/vault.mjs";
 import { readProjected } from "../lib/evidence.mjs";
 import { deriveMastery, STATE_LABELS } from "../lib/mastery.mjs";
 import { compareReviewCurves, BUCKETS } from "../lib/review-curve.mjs";
+import { reportFingerprint } from "./report-meta.mjs";
 
 const FALLBACK_AS_OF = "1970-01-01T00:00:00.000Z";
 const STATE_ORDER = ["misconception", "insufficient", "emerging", "secure", "transfer", "unseen"];
@@ -31,6 +32,7 @@ export function buildReport({ dataDir = DATA_DIR, vaultDir = DEFAULT_VAULT_DIR, 
   const byState = {};
   for (const s of Object.values(mastery.states)) byState[s.state] = (byState[s.state] || 0) + 1;
   return {
+    fingerprint: reportFingerprint(ROOT),
     asOf: cmp.asOf,
     sample: {
       evidence: items.length,

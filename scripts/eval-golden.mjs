@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadVault } from "../lib/vault.mjs";
 import { PROMPT_VERSION, DIAGNOSE } from "../prompts.mjs";
 import { validAction } from "../public/roam.js";
+import { reportFingerprint } from "./report-meta.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPORT_SCHEMA = "dynabook.eval-golden.v1";
@@ -290,6 +291,9 @@ async function runMock({ fault }) {
     const report = {
       schema: REPORT_SCHEMA,
       mode: "mock",
+      // 报告指纹（改造计划-6 T2）：同一棵工作树里确定（不含时间），不破坏「两次运行逐字节一致」；
+      // 与当前代码对不上时只当历史参考。
+      fingerprint: reportFingerprint(ROOT),
       promptVersion: PROMPT_VERSION,
       diagnoseVersion: DIAGNOSE.version,
       questions: QUESTIONS.length,
@@ -332,6 +336,8 @@ async function runLive() {
     const report = {
       schema: REPORT_SCHEMA,
       mode: "live",
+      at: new Date().toISOString(),
+      fingerprint: reportFingerprint(ROOT),
       criterion: LIVE_CRITERION,
       promptVersion: PROMPT_VERSION,
       questions: QUESTIONS.length,
