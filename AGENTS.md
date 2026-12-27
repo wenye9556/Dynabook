@@ -32,7 +32,7 @@
 ## 3. 常用命令
 
 ```bash
-npm start                 # node server.mjs，http://localhost:5178（本机模式）
+npm start                 # node server.mjs，http://localhost:5179（本机模式；默认端口 2026-12-27 第六轮 T6 起由 5178 改为 5179，与基础版快照分开）
 npm run check             # 发版前唯一入口：node --test（全量，只增不减）+ vault lint（0 错 0 警，有警告也退出非 0）
 npm run check:full        # check + 自建临时服务（mock）跑 15 页 × 3 尺寸 = 45 张截图与 console 巡检，产物 tmp/qa-check；截图没拍全或张数不符即失败；-- --out <目录> 换输出位置，指向 docs/ 须再加 --allow-docs
 npm run lint:vault        # 只跑 vault 与 guide-map 校验（有警告也退出非 0）

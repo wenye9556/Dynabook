@@ -330,7 +330,7 @@ describe("隔离的 --mock 服务（临时数据目录 + vault 副本 + 随机�
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-glang-data-")), vaultDir = copyVault();
     dirs.push(dataDir, vaultDir);
     const port = await freePort();
-    assert.notEqual(port, 5178, "不碰主人自己的实例");
+    assert.notEqual(port, 5179, "不碰主人自己的实例");
     base = `http://127.0.0.1:${port}`;
     server = await startServer(port, dataDir, vaultDir);
     const post = async (url, body) => {

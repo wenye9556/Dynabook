@@ -416,7 +416,7 @@ describe("浏览器级：帮助页与墨水屏（隔离的 --mock 服务 + 无�
     }
     dirs.push(dataDir);
     const port = await freePort();
-    assert.notEqual(port, 5178);
+    assert.notEqual(port, 5179);
     base = `http://127.0.0.1:${port}`;
     server = await startServer(port, dataDir, vaultDir);
     const cdpPort = await freePort(), profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-polishhelpeink-profile-"));

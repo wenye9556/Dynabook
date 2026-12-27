@@ -13,7 +13,8 @@ import { handleNotebooks } from "./routes/notebooks.mjs";
 import { handleP0 } from "./routes/p0.mjs";
 import { handleAi } from "./routes/ai.mjs";
 
-const PORT = Number(process.env.PORT || 5178);
+// 默认 5179（2026-12-27 第六轮 T6 起）：与同机的原版快照（基础/，默认 5178）分开，两个版本同时跑不抢端口。
+const PORT = Number(process.env.PORT || 5179);
 if (!Number.isInteger(PORT) || PORT < 0 || PORT > 65535) {
   console.error(`Dynabook 没能启动：环境变量 PORT 的值不对（要是 0 到 65535 之间的整数）。去掉这个设置，或者换一个数字再启动。`);
   process.exit(1);
