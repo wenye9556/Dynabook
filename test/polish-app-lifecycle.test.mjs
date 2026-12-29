@@ -182,6 +182,8 @@ const pressSpace = async (page) => {
 };
 // 新建一本普通笔记本（对话框按审计脚本用页面操作填），等它打开；默认再等开场回合开始
 async function createViaUi(page, purpose, { needTurn = true } = {}) {
+  // 同一标签页反复导航，不能把上一本尚未结束的请求当作新本开场来等待。
+  page.turnReq = null;
   await page.ev(`document.querySelector('#btnNew').click(); true`);
   assert.ok(await page.waitFor(`document.querySelector('#dlgNew') && document.querySelector('#dlgNew').open`, 10000), "新建对话框打开了");
   await page.ev(`(() => { const i = document.querySelector('#dlgNew [name=purpose]'); i.value = ${JSON.stringify(purpose)}; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#dlgNew .dlg-actions button[value="ok"]').click(); return true; })()`);
@@ -465,6 +467,59 @@ test("课堂页 AI 回合生命周期（隔离 --mock 实例 + 无头 Edge）", 
       assert.ok(await page.waitFor(SHELF, 15000), "合上、回到书架");
       await sleep(500);
       assert.deepEqual(page.reqs.filter((r) => /\/reflect$/.test(r.url)).map((r) => r.method), [], "没有调用反思接口");
+    });
+    await t.test("共笔基线：回架时旧卡不抢点击；较迟的列表不能改写较新的列表", async () => {
+      await openApp();
+      await clickBook(page, CLEAN);
+      assert.ok(await page.waitFor(NB));
+      // 在页面端挂起第一个列表，保留真实的保存和配置请求。用显式放行代替睡眠猜时序。
+      await page.ev(`(() => {
+        const request = window.fetch.bind(window);
+        window.fetch = (url, init) => {
+          if (url !== '/api/notebooks' || init?.method || window.releaseList) return request(url, init);
+          return new Promise(resolve => { window.releaseList = () => resolve(Response.json([])); });
+        };
+      })()`);
+      await clickSel(page, "#btnBack");
+      assert.ok(await page.waitFor("!!window.releaseList"));
+      const loading = `document.querySelector('#books').getAttribute('aria-busy') === 'true' && !document.querySelector('#shelfLoading').classList.contains('hidden')`;
+      const settled = `!document.querySelector('#books').hasAttribute('aria-busy') && document.querySelector('#shelfLoading').classList.contains('hidden')`;
+      assert.ok(await page.ev(loading));
+      assert.equal(await page.ev(SHELF), false, "未确认排序时不提供会被换掉的书卡");
+      await page.ev(`document.querySelector('#sortSel').dispatchEvent(new Event('change')); true`);
+      assert.ok(await page.waitFor(SHELF));
+      await page.ev(`window.releaseList(); new Promise(resolve => setTimeout(resolve, 0))`);
+      assert.ok(await page.ev(SHELF), "旧列表迟到不能清空刚刚刷新的书架");
+      assert.ok(await page.ev(settled));
+      await clickBook(page, CLEAN);
+      assert.ok(await page.waitFor(NB));
+      await page.intercept((url, method) => method === "GET" && /\/api\/notebooks$/.test(url));
+      await clickSel(page, "#btnBack");
+      assert.ok(await page.waitFor(`!document.querySelector('#listWarn').classList.contains('hidden')`));
+      assert.ok(await page.ev(SHELF), "断网保留上次书架，不伪装成空白列表");
+      assert.ok(await page.ev(settled));
+    });
+    await t.test("共笔基线：连续打开两本，先点的本子迟到不得接管纸面", async () => {
+      const other = await srv.api('/api/notebooks', { method: 'POST', body: { purpose: '另一份试写', lang: 'zh' } });
+      await openApp();
+      await page.ev(`(() => {
+        const request = window.fetch.bind(window);
+        const buttons = [...document.querySelectorAll('#books .book-open')];
+        window.fetch = async (url, init) => {
+          const result = await request(url, init);
+          if (url === '/api/notebooks/${other.id}') {
+            const body = await result.json();
+            return new Promise(resolve => { window.releaseFirst = () => resolve(Response.json(body)); });
+          }
+          return result;
+        };
+        buttons.find(b => b.querySelector('h4').textContent === '另一份试写').click();
+      })()`);
+      assert.ok(await page.waitFor("!!window.releaseFirst"));
+      await clickBook(page, CLEAN);
+      assert.ok(await page.waitFor(NB));
+      await page.ev(`window.releaseFirst(); new Promise(resolve => setTimeout(resolve, 0))`);
+      assert.equal(await page.ev(`document.querySelector('#nbTitle').firstChild.textContent`), CLEAN);
     });
     cost("全部");
   } finally {

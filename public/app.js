@@ -2486,12 +2486,37 @@ shelfMore.addEventListener("change", () => { if (shelfPhone.matches) shelfMore.o
 document.addEventListener("click", (e) => { if (shelfMore.open && shelfPhone.matches && !shelfMore.contains(e.target)) shelfMore.open = false; });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shelfMore.open && shelfPhone.matches) { shelfMore.open = false; $("#shelfMoreBtn").focus(); } });
 
-async function loadShelf() {
+// 回架后排序可能改变。旧卡先移出点击区；若断线，仍可恢复这些卡片。
+let shelfRequest = 0;
+const shelfFallback = document.createDocumentFragment();
+// 旧平板未必支持 AbortSignal.timeout。慢连接也要能结束等待并恢复书卡。
+async function shelfRead(path) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try { return await api(path, { signal: controller.signal }); }
+  finally { clearTimeout(timer); }
+}
+function finishShelfLoading() {
+  $("#books").removeAttribute("aria-busy");
+  $("#shelfLoading").classList.add("hidden");
+}
+async function loadShelf({ returning = false } = {}) {
+  const request = ++shelfRequest;
+  const books = $("#books");
+  if (returning) {
+    shelfFallback.append(...books.querySelectorAll(".book:not(.book-new)"));
+    books.setAttribute("aria-busy", "true");
+    $("#shelfLoading").classList.remove("hidden");
+    $("#listWarn").classList.add("hidden");
+  }
   // 连不上服务（典型场景：装成应用后忘了先双击「启动Dynabook.bat」）：书架骨架仍能从本机缓存打开，这里不能整条中断——
   // 照常套上界面语言并给一行看得懂的提示；笔记本列表与 AI 暂不可用，服务回来后刷新即恢复。
   let offline = false;
-  try { cfg = await api("/api/config"); }
-  catch { offline = true; cfg = { provider: "minimax", providers: {}, lang: getLang(), mock: false, hasKey: false }; }
+  let config;
+  try { config = await shelfRead("/api/config"); }
+  catch { offline = true; config = { provider: "minimax", providers: {}, lang: getLang(), mock: false, hasKey: false }; }
+  if (request !== shelfRequest) return;
+  cfg = config;
   // 界面语言与地图等页面同一套优先级：网址 ?lang > 本设备选过的语言 > 服务端配置。
   // 以前这里只认服务端配置：在地图 / 帮助页切过语言后，回到书架还是旧语言（红线 6：切换语言不得残留）。
   setLang(readPreferredLang(location.search, localStorage) || cfg.lang);
@@ -2509,9 +2534,13 @@ async function loadShelf() {
   maybeOnboard();   // 首启引导（见下方「演示模式 / 首启引导」）
   // 列表取不到（瞬断 / 服务刚好断了）：不能显示成「没有笔记本」——留一行人话和「再试一次」，已有的书卡先不动（front1-12）。
   // 整个服务连不上时上面那句离线提示已经说明白了，不再叠一句
-  const list = await api("/api/notebooks").catch(() => null);
+  const result = await shelfRead("/api/notebooks").catch(() => null);
+  const list = Array.isArray(result) ? result : null;
+  if (request !== shelfRequest) return;
+  finishShelfLoading();
   $("#listWarn").classList.toggle("hidden", offline || Boolean(list));
-  if (!list) return;
+  if (!list) { books.append(shelfFallback); return; }
+  shelfFallback.replaceChildren();
   // 排序：最近更新（默认）/ 创建时间 / 标题，选择记在 localStorage
   const savedSort = localStorage.getItem("dyna.shelfSort");
   const sortKey = ["updated", "created", "title"].includes(savedSort) ? savedSort : "updated";
@@ -2521,7 +2550,6 @@ async function loadShelf() {
     const k = sortKey === "created" ? "createdAt" : "updatedAt";
     return String(b[k] || "").localeCompare(String(a[k] || ""));
   });
-  const books = $("#books");
   books.querySelectorAll(".book:not(.book-new)").forEach((b) => b.remove());
   for (const b of sorted) {
     // 引导课本的卡片标题按界面语言取课名（与引导课页眉同出 courseFor）：以前用建本时存的标题，界面语言与本子语言不同时点进去对不上。
@@ -2556,10 +2584,21 @@ async function loadShelf() {
   updateTrashCount();   // 「最近删除」上的条数：书卡画完之后再去取——不让这个请求排在列表前面，书架回来时卡片刷新得越快越好
 }
 
+// 快速连点两本时，只能由最后一次打开请求接管纸面。
+let openRequest = 0;
 async function openNotebook(id) {
+  if (nb) return;
+  const request = ++openRequest;
   let book;
   try { book = await api(`/api/notebooks/${id}`); }
-  catch (e) { toast(shown(e), 5000); loadShelf(); return; }   // 连不上 / 这本已经不在了：给人话并刷新书架，而不是点了没反应（front1-11）
+  catch (e) {
+    if (request !== openRequest) return;
+    toast(shown(e), 5000); loadShelf(); return;   // 打不开时给提示并刷新书架（front1-11）
+  }
+  if (request !== openRequest) return;
+  // 进入纸面后，不再让迟到的书架请求改界面语言、设置或卡片。下次回架重新取。
+  ++shelfRequest;
+  finishShelfLoading();
   cancelTurn(liveTurn, { leave: true, silent: true });   // 保险：换到另一本之前，上一本进行中的回合与后台插画一律作废（front1-01）
   nb = book;
   nbGone = false; failStreak = 0; finalSent = false; saveRev = Number(book.rev) || 0;   // 存盘状态跟着换本：版本号接着这本已有的往后数
@@ -2631,7 +2670,7 @@ async function backToShelf(force = false) {
   $("#notebook").classList.add("hidden");
   $("#shelf").classList.remove("hidden");
   document.body.dataset.page = "learn";   // 回到书架态：导航壳装回
-  loadShelf();
+  loadShelf({ returning: true });
 }
 $("#btnBack").onclick = () => backToShelf();
 
