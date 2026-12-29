@@ -1,5 +1,6 @@
 // 路由 · notebooks：笔记本列表 / 新建 / 读取 / 保存 / 删除 / 回收站（列表 / 恢复 / 彻底删除，逻辑在 lib/trash.mjs）。
 import fs from "node:fs";
+import {createLesson, lessonSave, rejectLesson} from '../lib/lesson-store.mjs';
 import path from "node:path";
 import crypto from "node:crypto";
 import {
@@ -56,7 +57,7 @@ export async function handleNotebooks(req, res, url, p, m) {
     const list = fs.readdirSync(NB_DIR).filter((f) => f.endsWith(".json")).map((f) => {
       const nb = readJson(path.join(NB_DIR, f), null);
       // guide：引导课本是哪一门（书架据此画科目封面）；非引导本为 null
-      return nb && { id: nb.id, title: nb.title, purpose: nb.purpose, lang: langOf(nb.lang), createdAt: nb.createdAt, updatedAt: nb.updatedAt, pages: nb.pages?.length || 0, plan: nb.plan, mode: nb.mode || null, guide: nb.mode === "guide" ? nb.guide || null : null, thumbnail: nb.thumbnail || null };
+      return nb && { id: nb.id, ...(nb.dialogueLesson ? {sharedLesson:true} : {}), title: nb.title, purpose: nb.purpose, lang: langOf(nb.lang), createdAt: nb.createdAt, updatedAt: nb.updatedAt, pages: nb.pages?.length || 0, plan: nb.plan, mode: nb.mode || null, guide: nb.mode === "guide" ? nb.guide || null : null, thumbnail: nb.thumbnail || null };
     }).filter(Boolean).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
     sendJson(res, 200, list);
     return true;
@@ -82,6 +83,17 @@ export async function handleNotebooks(req, res, url, p, m) {
       createdAt: now, updatedAt: now,
       plan: null, pages: [{ items: [] }], log: [], profileNotes: [], pageIndex: 0,
     };
+    if (Object.hasOwn(body,'lessonSpec')) {
+      createLesson(nb,body);
+      for (const file of fs.readdirSync(NB_DIR).filter(f=>f.endsWith('.json'))) {
+        const prior = readJson(path.join(NB_DIR,file),null);
+        if (prior?.dialogueLesson?.createId !== body.lessonSpec.createId) continue;
+        if (prior.purpose!==purpose || prior.lang!==lang) rejectLesson();
+        sendJson(res,200,prior);
+        return true;
+      }
+    }
+    if (Object.hasOwn(body,'dialogueLesson')) rejectLesson(400);
     writeJson(nbFile(nb.id), nb);
     sendJson(res, 200, nb);
     return true;
@@ -91,6 +103,7 @@ export async function handleNotebooks(req, res, url, p, m) {
   if ((mm = p.match(/^\/api\/notebooks\/([a-z0-9-]+)$/i))) {
     if (m === "GET") {
       const book = loadNotebook(mm[1]);
+      if (book.dialogueLesson && url.searchParams.get('lessonReader')!=='1') rejectLesson();
       if (book.mode === "roam" && !isMock() && process.platform === "win32" && process.env.DYNA_WINDOWS_INK !== "0") {
         ensureInkWorker();
       }
@@ -100,6 +113,13 @@ export async function handleNotebooks(req, res, url, p, m) {
     if (m === "PUT") {
       const body = await readBody(req);
       const old = loadNotebook(mm[1]);
+      if (old.dialogueLesson) {
+        const next = lessonSave(old,body);
+        if (next!==old) writeJson(nbFile(old.id),next);
+        sendJson(res,200,{ok:true, rev:next.rev, saveId:next.saveId, updatedAt:next.updatedAt});
+        return true;
+      }
+      if (body && ('dialogueLesson' in Object(body) || body.sessionId && body.saveId)) rejectLesson();
       const lang = loadConfig().lang;
       // 与书上已有的相同就放行：那是早先存进去的旧数据原样送回来，拦下的话这本笔记就再也存不了
       for (const k of Object.keys(FIELDS)) {

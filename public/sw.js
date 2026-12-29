@@ -18,6 +18,7 @@ const CACHE = "dynabook-v1";
 // （test/pwa.test.mjs 锁住这两条）。不含视频、不含 /api/。清单变化时记得 bump 上面的 CACHE。
 const PRECACHE = [
   "index.html", "style.css", "tokens.css", "shell.css", "shell.js", "app.js", "i18n.js",
+  "paper-session.js", "lesson-save.js", "lesson-gravity.js",
   "lab.html", "lab.css", "lab.js", "map.html", "map.css", "map.js",
   "p0.css", "p0-ui.js", "i18n-p0.js",
   "teacher.html", "teacher.css", "teacher.js", "report.html", "report.css", "report.js",

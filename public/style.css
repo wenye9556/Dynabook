@@ -433,3 +433,39 @@ body.eink .book-cover .cv-name { color: var(--black); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* 共笔课只用当前纸面。保留普通课工具栏，但从布局、焦点和读屏树同时移除。 */
+#notebook.cp-active { padding: 0; }
+.cp-active :is(#toolbar,#side,#sideMask,#btnSide,#stageCtl,#stageNotice,#replayWarn) { display:none !important; }
+.cp-active #stage { align-items:center; overflow:auto; padding:10px; }
+#cpHeader, #cpDock { padding:6px 12px; background:var(--panel-bg); text-align:center; }
+#cpHeader { border-bottom:1px solid var(--line); }
+#cpDock { border-top:1px solid var(--line); padding-bottom:max(6px,env(safe-area-inset-bottom)); }
+.cpRow { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:6px; }
+#cpHeader .cpRow { max-width:860px; margin:auto; justify-content:space-between; }
+#cpOrigin { color:var(--subject-physics-ink); }
+#cpHelp { font: bold clamp(16px,2.2vw,22px)/1.35 var(--font-hand); }
+#cpMessage { color:var(--red); }
+#cpSave, #cpWords { font-size:14px; color:var(--ink-soft); }
+#cpWords { overflow:auto; max-height:4.5em; overflow-wrap:anywhere; }
+#cpWords p { margin:0; line-height:1.45; }
+#cpWords p+p { font-weight:600; }
+#cpTools:not(:empty) { margin-bottom:4px; }
+#cpStart, .cp-active .btn, .cp-dialog .btn, #cpDrafts .btn { min-height:44px; min-width:44px; }
+.cp-active .btn:disabled, .cp-dialog .btn:disabled { opacity:.55; cursor:default; }
+.cp-dialog { width:min(92vw,480px); max-height:85dvh; padding:18px; overflow:auto; overflow-wrap:anywhere; }
+.cp-dialog img, .cp-dialog textarea { display:block; width:100%; max-height:40dvh; object-fit:contain; }
+.cp-dialog textarea { font: 18px/1.5 var(--font-hand); }
+.cp-dialog :is(.btn,label,select) { margin:4px; }
+.cp-dialog label { display:flex; align-items:center; }
+.cp-dialog input[type=checkbox] { width:22px; height:22px; }
+body.eink :is(#cpOrigin,#cpSave,#cpWords,#cpMessage) {color:var(--ink);}
+@media(max-width: 480px) {
+  #cpHeader,#cpDock { padding-inline:5px; }
+  .cp-active .btn { padding:5px 7px; font-size:13px; }
+  #cpOrigin, #cpSave { font-size:12px; }
+}
+@media(max-height: 550px) {
+  #notebook.cp-active {overflow:auto;}
+  .cp-active .nb-body { min-height:360px; }
+}

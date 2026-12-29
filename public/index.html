@@ -48,11 +48,13 @@
   <!-- 服务连得上、但笔记本列表没取到（瞬断）：说明这不代表笔记本没了，并给「再试一次」；不显示成空书架 -->
   <div id="listWarn" class="warn hidden" role="alert"><span data-i18n="shelfListFailed"></span> <button id="btnListRetry" class="btn" type="button" data-i18n="retry"></button></div>
   <nav class="lessons" aria-label="Dynabook">
+    <button id="cpStart" class="btn primary" data-i18n="cpStart"></button>
     <a href="studio.html"><b>✦</b><span data-i18n="studio"></span> ↗</a>
     <a href="lab.html#gravity"><b>01</b><span data-i18n="labGravity"></span> ↗</a>
     <a href="lab.html#chemistry"><b>02</b><span data-i18n="labChem"></span> ↗</a>
     <a href="lab.html#history"><b>03</b><span data-i18n="labRome"></span> ↗</a>
   </nav>
+  <div id="cpDrafts"></div>
   <div id="books" class="books">
     <button id="btnRoam" class="book book-new">
       <svg width="112" height="64" viewBox="0 0 112 64" fill="none" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
@@ -101,6 +103,15 @@
     <!-- 平板竖条 / 手机底条里还有没露出来的按钮时，末端贴一枚箭头提示（app.js 按滚动位置开关；电脑端工具栏换行、不显示） -->
     <span class="tb-edge" aria-hidden="true"></span>
   </div>
+  <header id="cpHeader" hidden>
+    <div class="cpRow">
+      <button class="btn" id="cpBack" data-i18n="shelf"></button><strong id="cpOrigin"></strong>
+      <span id="cpSave" role="status"></span>
+      <div id="cpRecovery" hidden><button class="btn" id="cpRetry" data-i18n="retry"></button><button class="btn" id="cpCopy" data-i18n="cpCopy"></button></div>
+    </div>
+    <div id="cpHelp" aria-live="polite"></div><div id="cpMessage" role="status"></div>
+    <div id="cpWords"></div>
+  </header>
   <div class="nb-body">
     <div id="stage" class="stage"><canvas id="paper" aria-label="notebook page"></canvas></div>
     <div id="sideMask" class="side-mask hidden" aria-hidden="true"></div>
@@ -130,6 +141,13 @@
       <div class="side-actions"><button id="btnReplay" class="btn hidden" type="button" data-i18n="replayBtn"></button><button id="btnStop" class="btn hidden" type="button" data-i18n="stop"></button></div>
     </aside>
   </div>
+  <footer id="cpDock" hidden>
+    <div class="cpRow" id="cpTools"></div>
+    <div class="cpRow">
+      <button class="btn" id="cpUndo" data-i18n="undoTitle"></button><button class="btn" id="cpRedo" data-i18n="redoTitle"></button>
+      <button class="btn" id="cpPrev" data-i18n-aria="cpPrevious">‹</button><span id="cpPage"></span><button class="btn" id="cpNext" data-i18n-aria="cpNext">›</button>
+    </div>
+  </footer>
   <div class="stage-ctl" id="stageCtl" role="group" aria-label="zoom">
     <button id="btnZoomOut" class="tb" data-i18n-title="zoomOutTitle" aria-label="zoom out">−</button>
     <button id="btnZoomReset" class="tb" data-i18n-title="zoomResetTitle">100%</button>

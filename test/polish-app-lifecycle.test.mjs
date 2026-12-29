@@ -30,12 +30,14 @@ async function rmRetry(dir) {
 }
 
 // ---------------- 隔离服务 / 无头浏览器 ----------------
-async function startServer(mock) {
+async function startServer(mock, lessonRecord=false) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-polish-app-"));
   const vaultDir = path.join(dataDir, "vault");
   fs.cpSync(path.join(ROOT, "vault"), vaultDir, { recursive: true });
   const env = { ...process.env, DYNA_DATA_DIR: dataDir, DYNA_VAULT_DIR: vaultDir };
   for (const k of ["DYNA_LAN", "MINIMAX_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "DEEPSEEK_API_KEY", "DYNA_API_KEY", "DYNA_TURN_TIMEOUT_MS", "PORT"]) delete env[k];
+  for (const k of Object.keys(env)) if (k.startsWith('DYNA_LESSON_')) delete env[k];
+  if (lessonRecord) env.DYNA_LESSON_RECORD='1';
   const port = await freePort(); env.PORT = String(port);
   const child = spawn(process.execPath, ["server.mjs", ...(mock ? ["--mock"] : [])], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   let out = ""; child.stdout.on("data", (d) => (out += d)); child.stderr.on("data", (d) => (out += d));
@@ -521,10 +523,123 @@ test("课堂页 AI 回合生命周期（隔离 --mock 实例 + 无头 Edge）", 
       await page.ev(`window.releaseFirst(); new Promise(resolve => setTimeout(resolve, 0))`);
       assert.equal(await page.ev(`document.querySelector('#nbTitle').firstChild.textContent`), CLEAN);
     });
+    await t.test('共笔课：原画布初笔、预测、同轨换理由、撤销、保存重开与新旧请求隔离', async () => {
+      await openApp();
+      page.reqs.length=0; page.errors.length=0;
+      const click = async id => {
+        assert.ok(await page.waitFor(`document.getElementById('${id}') && !document.getElementById('${id}').disabled`,3000),id+': '+JSON.stringify(page.errors));
+        await clickSel(page,'#'+id);
+      };
+      const words = async value=>{
+        await click('cpType');
+        await page.ev(`document.querySelector('#cpText').value=${JSON.stringify(value)}; true`);
+        await click('cpApply');
+      };
+      await click('cpStart');
+      assert.ok(await page.waitFor(`document.querySelector('#notebook').classList.contains('cp-active')`,4000),JSON.stringify(page.errors));
+      await mouseStroke(page,[475,176],[677,176]);
+      await click('cpUndo'); await click('cpRedo'); await click('cpLock');
+      await mouseStroke(page,[475,176],[675,185]); await click('cpReveal');
+      // 模拟迟到的读字结果；停止且另写后，不应出现上一轮的确认框。
+      await mouseStroke(page,[160,946],[232,955]);
+      await page.ev(`(() => {
+        const orig=window.fetch.bind(window);
+        window.fetch=(url,init)=> {
+          if(url!=='/api/ai/lesson-turn') return orig(url,init);
+          const {pageId,turnId,rev,refs}=JSON.parse(init.body);
+          return new Promise(resolve=>{window.releaseReading=()=>resolve(Response.json({pageId,turnId,rev,candidate:{quote:'迟到的读法',refs,intent:'net_force_zero',origin:'ink',taskId:'predict_zero_net_force'}}));});
+        };
+      })()`);
+      await click('cpRead'); assert.ok(await page.waitFor('!!window.releaseReading'));
+      await click('cpStop'); await click('cpUndo');
+      await page.ev(`window.releaseReading(); new Promise(resolve=>setTimeout(resolve,0))`);
+      assert.equal(await page.ev(`!!document.querySelector('.cp-dialog[open]')`),false);
+      await words('没有引力才绕'); await click('cpRead'); await click('cpConfirm');
+      const question=()=>page.ev(`document.querySelector('#cpHelp').textContent`);
+      assert.match(await question(),/没有引力/);
+      await mouseStroke(page,[475,176],[982,176]); await click('cpCheck');
+      await words('撤力后不再转弯'); await click('cpFinish'); await click('cpAgain');
+      await words('引力一直改变速度方向');await click('cpRead');await click('cpConfirm');
+      assert.match(await question(),/速度箭头/);
+      await click('cpBack');assert.ok(await page.waitFor(SHELF));
+      const book=(await srv.api('/api/notebooks')).find(b=>b.sharedLesson);
+      const saved=await srv.api('/api/notebooks/'+book.id+'?lessonReader=1');
+      assert.deepEqual(saved.pages.map(p=>p.reading.taskId),['draw_no_gravity','mark_two_velocities']);
+      assert.equal(saved.pages[0].items.length,3);
+      await clickBook(page,book.title); assert.ok(await page.waitFor(NB));
+      assert.match(await question(),/速度箭头/);
+      await click('cpPrev'); await click('cpCompare');await click('cpCancel');
+      for(const [width,height] of [[1440,900],[1024,1366],[390,844]]) {
+        await page.cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+        await sleep(300);
+        assert.ok(await page.ev(`(()=>{const r=document.querySelector('#paper').getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && getComputedStyle(document.querySelector('#toolbar')).display==='none';})()`));
+        if(process.env.DYNA_CP_SHOTS==='1') {
+          const shot=await page.cdp.send('Page.captureScreenshot',{format:'png'});
+          fs.mkdirSync('tmp/qa-cp',{recursive:true});
+          fs.writeFileSync(`tmp/qa-cp/paper-${width}.png`,Buffer.from(shot.data,'base64'));
+        }
+      }
+      assert.deepEqual(page.reqs.filter(r=>/\/api\/(ai|evidence)\/|\/reflect/.test(r.url)),[]);
+      assert.deepEqual(page.errors,[]);
+      await click('cpBack');assert.ok(await page.waitFor(SHELF));
+    });
+    await t.test('共笔课：模拟主机断连→设备草稿→手动另存，手机英文墨水屏',async()=>{
+      await page.cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+      await page.go(srv.base+'/index.html?dev=1&lang=en&eink=1');
+      assert.ok(await page.waitFor(SHELF));
+      await clickSel(page,'#cpStart');assert.ok(await page.waitFor(NB));
+      await page.intercept((url,method)=>method==='PUT' && url.includes('/api/notebooks/'));
+      await mouseStroke(page,[475,176],[677,176]);
+      assert.ok(await page.waitFor(`document.querySelector('#cpSave').textContent.includes('draft on device')`));
+      assert.ok(await page.ev(`document.querySelector('#cpHelp').textContent.includes('Rightward')`));
+      await page.intercept(null);
+      await clickSel(page,'#cpCopy');
+      assert.ok(await page.waitFor(`document.querySelector('#cpSave').textContent==='' && document.querySelector('#cpRecovery').hidden && !!document.querySelector('#cpLock')`,6000));
+      const copy=(await srv.api('/api/notebooks')).find(b=>b.title.startsWith('Copy'));
+      assert.ok(copy);
+      const saved=await srv.api('/api/notebooks/'+copy.id+'?lessonReader=1');
+      assert.equal(saved.pages[0].items.length,1);
+      assert.equal(saved.pages[0].record,null);
+      await clickSel(page,'#cpBack');assert.ok(await page.waitFor(SHELF));
+    });
     cost("全部");
   } finally {
     await page.close().catch(() => {});
     await browser.stop();
     await srv.stop(); await noKey.stop();
   }
+});
+
+test('共笔路由：原子建本、旧路拒绝、条件保存、显式自评去重（隔离主机）',async t=>{
+  const host=await startServer(false,true);t.after(()=>host.stop());
+  const post=async (url,data,method='POST',headers={})=>fetch(host.base+url,{method,headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
+  const spec={lang:'zh',purpose:'测试课',lessonSpec:{subject:'gravity',scriptVersion:'r1',createId:'x'}};
+  const b=await (await post('/api/notebooks',spec)).json();
+  assert.equal((await (await post('/api/notebooks',spec)).json()).id,b.id);
+  assert.equal(b.rev,0); assert.equal(b.dialogueLesson.subject,'gravity');
+  const url='/api/notebooks/'+b.id;
+  assert.equal((await fetch(host.base+url)).status,409);
+  for (const p of ['/api/ai/turn','/api/demo/replay',url+'/reflect']) assert.equal((await post(p,{notebookId:b.id})).status,409,p);
+  const save=(rev,saveId)=>({sessionId:b.dialogueLesson.sessionId,expectedRev:rev,rev:rev+1,saveId,pages:b.pages,pageIndex:b.pages.length-1});
+  const {freshPage,reading,nodeId}=await import('../public/lesson-gravity.js');
+  const pg=freshPage('attempt',true);pg.words.reason='没有引力才绕';b.pages.push(pg);
+  assert.equal((await post(url,save(0,'one'),'PUT')).status,200);
+  assert.equal((await post(url,save(0,'two'),'PUT')).status,409);
+  assert.equal((await post(url,{pages:[]},'PUT')).status,409);
+  const turn={v:1,pageId:pg.id,sessionId:b.dialogueLesson.sessionId,rev:1,turnId:'t',notebookId:b.id,kind:'local',text:pg.words.reason,lang:'zh',refs:[]};
+  assert.equal((await (await post('/api/ai/lesson-turn',turn)).json()).candidate.taskId,'draw_no_gravity');
+  assert.equal((await post('/api/ai/lesson-turn',{...turn,kind:'text'})).status,403);
+  assert.equal((await post('/api/ai/lesson-turn',{...turn,kind:'text',consent:true})).status,403);
+  pg.step='done';pg.reading=reading(pg,pg.words.reason,'local');pg.words.test='直线';pg.words.explain='加速度向心';
+  pg.record={status:'pending',note:pg.words.explain,rating:'getting_there'};
+  assert.equal((await post(url,save(1,'three'),'PUT')).status,200);
+  const data={notebookId:b.id,nodeId,note:pg.record.note,turn:'cp:'+pg.id,selfRating:pg.record.rating};
+  const record='/api/evidence/classroom';
+  assert.equal((await post(record,data)).status,403);
+  assert.equal((await host.api('/api/data/export')).evidence.length,0);
+  for(const duplicate of [false,true]){
+    const r=await (await post(record,data,'POST',{'X-Lesson-Confirm':'1'})).json();
+    assert.equal(r.duplicate,duplicate);assert.equal(r.evidence.sourceType,'classroom_self');assert.equal(r.evidence.quote,data.note);
+  }
+  assert.equal((await host.api('/api/data/export')).evidence.length,1);
 });

@@ -11,7 +11,9 @@ import { importAssignmentPack, recordReview } from "../lib/assignments.mjs";
 import { exportReportData } from "../lib/report.mjs";
 import { listMasteryHistory } from "../lib/mastery-history.mjs";
 import { runDiagnose } from "../lib/agent-diagnose.mjs";
-import { loadConfig, hasCredentials, isMock } from "../lib/store.mjs";
+import { loadConfig, hasCredentials, isMock, loadNotebook } from "../lib/store.mjs";
+import { nodeId as lessonNode } from '../public/lesson-gravity.js';
+import { rejectLesson } from '../lib/lesson-store.mjs';
 import { PACKAGE_MAX_BYTES } from "../public/p0-validate.js";
 
 export async function handleP0(req, res, url, p, m) {
@@ -61,6 +63,16 @@ export async function handleP0(req, res, url, p, m) {
     const body = bodyObject(await readBody(req, 16 * 1024));
     // turn：这一回合的标识（界面用回合号），同一回合重复提交只记一条；没传就每次各记一条
     const turn = ["string", "number"].includes(typeof body.turn) && String(body.turn).trim() ? String(body.turn).trim().slice(0, 80) : null;
+    if (typeof body.notebookId==='string' && /^[a-z0-9-]+$/i.test(body.notebookId)) {
+      let book;
+      try { book = loadNotebook(body.notebookId); } catch { /* 原服务负责缺本报错 */ }
+      if (book?.dialogueLesson) {
+        const pg = book.pages[book.pageIndex];
+        if (isMock() || process.env.DYNA_LESSON_RECORD!=='1' || pg?.step!=='done' || !pg.record ||
+            body.turn!==`cp:${pg.id}` || body.nodeId!==lessonNode || body.note!==pg.record.note ||
+            body.selfRating!==pg.record.rating || req.headers['x-lesson-confirm']!=='1') rejectLesson(403);
+      }
+    }
     const result = recordClassroomSelf({
       notebookId: typeof body.notebookId === "string" ? body.notebookId : "",
       nodeId: typeof body.nodeId === "string" ? body.nodeId : "",

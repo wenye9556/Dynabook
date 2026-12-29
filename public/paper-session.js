@@ -1,0 +1,364 @@
+import {getLang} from './i18n.js';
+import {steps, launch, radius, focus, speed, prediction, trace, point, freshPage, reading, hasInput, uid, ratings, nodeId, validPages} from './lesson-gravity.js';
+import {surface} from './orbit.js';
+import {createQueue, request, drafts, removeDraft} from './lesson-save.js';
+
+const $ = id=>document.getElementById(id);
+const L = (zh,en)=>getLang()==='en'?en:zh;
+const title = ()=>L('共笔课 · 为什么能绕行？','Shared paper · Why orbit?');
+const originName = k=>({live:L('在线读回','Online reading'),ink:L('本机识字','Local handwriting'),local:L('本机规则','Local rules'),manual:L('本人标义','My clarification')})[k];
+const prompt = k=>({
+  launch:L('从圆点向右画一支水平初速箭头。','Draw a horizontal velocity arrow to the right from the dot.'),
+  predict:L('标出你猜的下一个位置，或画出路径。','Mark where it goes next, or sketch the path.'),
+  path:L('看虚线和你的预测。它还受引力吗？写下理由。','Compare the dashed path to yours. Does gravity still act? Why?'),
+  horizontal:L('对照最初一段，向右的速度去哪了？写下你的解释。','Look at the first stretch. What happens to the rightward motion? Explain.'),
+  curvature:L('虚线和你的直线在哪里分开？为什么？','Where does the dashed path leave your straight line? Why?'),
+  reason:L('沿这条圆轨道飞行时，还受引力吗？写下理由。','Does gravity act in this circular orbit? Give your reason.'),
+  draw_no_gravity:L('同样出发，假如没有引力，请画出下一段。','Same launch, no gravity. Draw the next stretch.'),
+  mark_two_velocities:L('在 A、B 两点各标一支速度箭头。','Draw a velocity arrow at each point, A and B.'),
+  predict_zero_net_force:L('如果合力为零，下一段将往哪走？画出来。','If forces balance, where will it go next? Sketch it.'),
+  explain:L('看对照线。哪一处让你改变或坚持原来的想法？','Check the comparison. What changed your mind or strengthened your case?'),
+  done:L('对照最初的理由和最后一笔。仍有疑问也可以先收笔。','Compare your first reason with your last mark. It’s fine to leave questions open.')
+})[k];
+const result = k=>({hit:L('落到地面','Hits Earth'),circle:L('圆轨道','Circular orbit'),ellipse:L('椭圆轨道','Ellipse'),wide:L('仍受束缚 · 只显示一段','Bound · partial view'),escape:L('逃逸 · 只显示一段','Escape · partial view'),return:L('将返回 · 只显示一段','Returns · partial view')})[k];
+function button(parent,id,text,run,primary=false) {
+  const b=document.createElement('button'); b.type='button'; b.id=id;
+  b.className='btn'+(primary?' primary':''); b.textContent=text; b.onclick=run; parent.append(b); return b;
+}
+function text(parent,str) { const p=document.createElement('p'); p.textContent=str; parent.append(p); return p; }
+function dialog(label) {
+  const d=document.createElement('dialog'); d.className='dlg cp-dialog'; d.setAttribute('aria-label',label);
+  const h=document.createElement('h3'); h.textContent=label; d.append(h);
+  document.body.append(d); d.onclose=()=>d.remove(); d.showModal(); return d;
+}
+function closeButton(d) {button(d,'cpCancel',L('返回纸面','Back to paper'),()=>d.close());}
+
+export function lessonShelf(open,fail) {
+  const entry=$('cpStart'); let createId;
+  entry.onclick=async()=>{
+    entry.disabled=true;
+    try {
+      createId ||= uid();
+      const b=await request('/api/notebooks',{purpose:title(),lang:getLang(),lessonSpec:{subject:'gravity',scriptVersion:'r1',createId}});
+      createId=null; await open(b.id);
+    } catch {fail();} finally {entry.disabled=false;}
+  };
+  let refreshId=0;
+  const refresh=async()=>{
+    const current=++refreshId;
+    const tray=$('cpDrafts'); tray.replaceChildren();
+    const list=await drafts().catch(()=>[]);
+    if (current!==refreshId) return;
+    for(const d of list) {
+      if (!validPages(d.pages)) continue;
+      const name=L('恢复为副本 · ','Restore a copy · ')+d.title+' · '+new Date(d.at).toLocaleString();
+      const b=button(tray,'recover-'+d.key,name,async()=>{
+        b.disabled=true;
+        try {await copy(d,open);} catch {fail();} finally {b.disabled=false;}
+      });
+    }
+  };
+  return refresh;
+}
+async function copy(data,open) {
+  const book=await request('/api/notebooks',{purpose:L('副本 · ','Copy · ')+data.title,lang:getLang(),lessonSpec:{subject:'gravity',scriptVersion:'r1',createId:uid()}});
+  const pages=data.pages.map(p=>({...p,id:uid(),record:null}));
+  await request('/api/notebooks/'+book.id,{pages,pageIndex:data.pageIndex,expectedRev:0,rev:1,sessionId:book.dialogueLesson.sessionId,saveId:uid()},'PUT');
+  await removeDraft(data.key).catch(()=>{});
+  await open(book.id);
+}
+
+// 纸面上只铺底图与分步参照，原墨始终由既有 drawItem 最后绘制。
+function paint(c,p,colors) {
+  const v=speed(p), stage=steps.indexOf(p.step), [x,y]=launch;
+  const css=getComputedStyle(document.body), ink=colors.ai, accent=css.getPropertyValue('--subject-physics-ink').trim(), faint=css.getPropertyValue('--line-strong').trim();
+  c.save(); c.lineCap='round'; c.lineJoin='round';
+  function line(pts,color=ink,w=4,dash=[]) {
+    c.beginPath(); c.strokeStyle=color; c.lineWidth=w; c.setLineDash(dash);
+    pts.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b)); c.stroke();c.setLineDash([]);
+  }
+  function circle(a,b,r,fill=false) {
+    c.beginPath(); c.arc(a,b,r,0,2*Math.PI); c.lineWidth=4; c.strokeStyle=ink;
+    if(fill){c.fillStyle=ink;c.fill();}else c.stroke();
+  }
+  function label(s,a,b,size=36,color=ink,max=1080) {
+    c.font=`${size}px KaiTi, 'Segoe Print', serif`; c.fillStyle=color; c.fillText(s,a,b,max);
+  }
+  function arrow(a,b,angle) {
+    const at=(l,da=0)=>[a+l*Math.cos(angle+da),b+l*Math.sin(angle+da)];
+    const tip=at(130); line([[a,b],tip],accent,5,[10,8]);
+    line([at(105,-.12),tip,at(105,.12)],accent,5);
+  }
+  label(L('01   牛顿大炮','01   Newton’s cannon'),56,78,48,accent);
+  label(L('教学示意 · 忽略阻力和自转','Model · no drag or rotation'),655,78,32,ink,500);
+  const cy=y+radius;
+  circle(x,cy,radius*surface);
+  line([[x-49,cy-radius*surface+6],[x,y],[x+49,cy-radius*surface+6]]);
+  for(let n=-4;n<=4;n++){
+    const a=radius*surface, t=n*a/5, h=Math.sqrt(a*a-t*t);
+    line([[x-h+8,cy+t],[x+h-8,cy+t]],faint,2);
+  }
+  label(L('地球','Earth'),x-55,cy+14,40); circle(x,y,12,true);
+  if (stage<2) {
+    line([[x,y],[x+425,y]],faint,3,[9,9]);
+    for(const n of [1,2,3,4]) line([[x+n*101,y-11],[x+n*101,y+11]],ink,3);
+    label(L('圆速刻度','Circular speed'),x+120,y-26,31);
+  }
+  if (v) {
+    label('v₀ = '+v[0].toFixed(2)+' × '+L('圆速','circular speed'),50,153,34,accent,390);
+    if (stage>=2) {
+      const path=trace(v);
+      c.save(); c.beginPath(); c.rect(22,112,1156,658); c.clip();
+      line(path.line,ink,5,[16,13]); c.restore();
+      label(L('虚线 · ','Dashed · ')+result(path.kind),52,797,36,ink,1040);
+    }
+    if (stage>=3 && p.reading?.taskId==='mark_two_velocities') {
+      for(const [i,a] of [0.6,1.85].entries()) {
+        const [u,w]=point([Math.sin(a),-Math.cos(a)]);
+        circle(u,w,10,true); label(i?'B':'A',u+18,w+4,38);
+        if (stage>=4) arrow(u,w,a);
+      }
+    } else if (stage>=4) {
+      line([[x,y],[1100,y]],accent,5,[4,10]); label(L('合力为零','Zero net force'),850,148,32,accent,320);
+    }
+  }
+  for (const [key,top,h,caption] of [['reason',830,320,L('我的理由','My reason')],['explain',1190,370,L('我现在想','Now I think')]]) {
+    const active=p.step===key;
+    c.strokeStyle=active?accent:faint; c.lineWidth=active?4:2; c.strokeRect(48,top,1104,h);
+    label((active?'✎  ':'')+caption,76,top+49,36,active?accent:ink);
+    const value=p.words[key];
+    if (value && (key!=='reason'||!focus(p).length)) {
+      let s='',row=0;
+      for(const ch of value) {
+        if(c.measureText(s+ch).width>980){label(s,80,top+108+row*49,37,colors.user);s='';row++;}
+        if(row>=5){s='…';break;} s+=ch;
+      }
+      if(row<5)label(s,80,top+108+row*49,37,colors.user);
+    }
+  }
+  c.restore();
+}
+function crop(pg,draw) {
+  const strokes=focus(pg); let x=1200,y=1600,r=0,b=0;
+  for(const s of strokes) for(const [a,h] of s.pts){x=Math.min(x,a); y=Math.min(y,h); r=Math.max(r,a); b=Math.max(b,h);}
+  const scale=Math.min(1,1024/Math.max(r-x+32,b-y+32));
+  const el=document.createElement('canvas'); el.width=Math.ceil((r-x+32)*scale); el.height=Math.ceil((b-y+32)*scale);
+  const c=el.getContext('2d'); c.fillStyle=getComputedStyle(document.body).getPropertyValue('--white'); c.fillRect(0,0,el.width,el.height);
+  c.scale(scale,scale); c.translate(16-x,16-y); strokes.forEach(s=>draw(c,s,true));
+  return el.toDataURL('image/png');
+}
+
+export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}) {
+  const pg=()=>book.pages[book.pageIndex];
+  const tools=$('cpTools'), status=$('cpSave'), help=$('cpHelp'), message=$('cpMessage');
+  let caps={}, alive=true, locked=false, generation=0, ctl=null, undoStack=[], redoStack=[];
+  const readonly = book.dialogueLesson.v!==1 || book.dialogueLesson.scriptVersion!=='r1' || !validPages(book.pages);
+  const exportButton=button($('cpRecovery'),'cpExport',L('导出本页副本','Export page copy'),()=>{
+    // 标准备份子集；换身份、不继承自评。过大时保留本页原始矢量并说明不能直接重导。
+    const date=new Date().toISOString(), id=uid();
+    const first=pg().reference?[freshPage(uid())]:[];
+    const notebook={id,title:L('副本 · ','Copy · ')+title(),purpose:title(),lang:getLang(),createdAt:date,updatedAt:date,
+      rev:0,dialogueLesson:{...book.dialogueLesson,sessionId:uid(),createId:uid()},pageIndex:first.length,
+      pages:[...first,{...pg(),id:uid(),record:null}],log:[],profileNotes:[],plan:null};
+    const data=new Blob([JSON.stringify({schema:'dynabook-backup',version:1,notebooks:[notebook]})],{type:'application/json'});
+    const link=document.createElement('a');link.href=URL.createObjectURL(data);link.download=`Dynabook-${id}.json`;
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+    message.textContent=new Blob([JSON.stringify(notebook)]).size>4194304?L('这页超出恢复上限。请保留导出的原笔，暂时不要关闭。','This page is too large to restore. Keep the exported ink and leave this open.'):
+      L('请确认下载完成。可在书架设置中恢复这一页。','Check your download. Restore this page in shelf settings.');
+  });
+  const queue=createQueue(book,(k,local)=>{
+    if (!alive) return;
+    status.textContent=({saving:L('正在保存…','Saving…'),saved:L('已保存','Saved'),failed:L('主机未保存','Not saved on host'),memory:L('仅在内存中','In memory only'),conflict:L('版本不同，未覆盖','Conflict · no overwrite'),large:L('本子太大，未保存','Too large to save')})[k]+(local?L(' · 设备有草稿',' · draft on device'):'');
+    $('cpRecovery').hidden=!queue.blocked;
+  });
+  const invalidate=()=>{generation++; ctl?.abort(); ctl=null; message.textContent='';};
+  function change(fn) {
+    if (locked || readonly) return;
+    invalidate(); fn(pg()); queue.mark(); show(); redraw();
+  }
+  function next(step) {change(p=>{p.step=step;undoStack=[];redoStack=[];});}
+  function add(item) {
+    if (!canWrite()) return;
+    const p=pg();
+    item.slot=p.step; item.w=5;
+    change(()=>{p.items.push(item);undoStack.push(item);redoStack=[];});
+    if (p.step==='launch'&&!speed(p)) message.textContent=L('请撤销，再从圆点向右画长一点，尽量水平。','Undo and draw a longer, level arrow from the dot.');
+  }
+  function canWrite(){ return alive && !readonly && !locked && pg().step!=='done'; }
+  function undo(redo=false) {
+    const src=redo?redoStack:undoStack;
+    if (!canWrite() || !src.length || isWriting()) return;
+    change(p=>{const item=src.pop(); if (redo) p.items.push(item); else p.items=p.items.filter(i=>i.id!==item.id); (redo?undoStack:redoStack).push(item);});
+  }
+  function act(id,label,fn,strong=false) { return button(tools,id,label,()=>{if (!isWriting()&&!locked) fn();},strong); }
+  function openEditor(value,accept,label) {
+    const d=dialog(label); const input=document.createElement('textarea'); input.id='cpText'; input.maxLength=400;input.rows=4;input.value=value||'';input.setAttribute('aria-label',label);d.append(input);
+    button(d,'cpApply',L('写到这里','Write here'),()=>{if(!input.value.trim())return;d.close();accept(input.value.trim());},true);
+    closeButton(d);input.focus();
+  }
+  function writeWords() {
+    const key=pg().step;
+    openEditor(pg().words[key],value=>change(p=>{p.words[key]=value;}),L('代笔 · 写在当前这格','Type in this space'));
+  }
+  function newAttempt() {
+    if (book.pages.length>=32) return;
+    change(()=>{book.pages.push(freshPage(uid(),true));book.pageIndex=book.pages.length-1;undoStack=[];redoStack=[];});
+  }
+  function compare() {
+    const d=dialog(L('同一初速 · 对照我的两次解释','Same speed · compare my explanations'));
+    for (const [i,p] of book.pages.entries()) {
+      if (!p.reading) continue;
+      text(d,`${i+1} · ${originName(p.reading.origin)} · ${p.reading.quote}`);
+      text(d,prompt(p.reading.taskId));
+      if(p.words.explain) text(d,p.words.explain);
+    }
+    closeButton(d);
+  }
+  function confirmReading(r) {
+    const d=dialog(originName(r.origin));
+    text(d,L('我读成了：','I read: ')+r.quote);
+    const choices={orbit_without_gravity:L('没有引力','No gravity'),gravity_turns_velocity:L('引力仍在','Gravity still acts'),net_force_zero:L('合力为零','Zero net force')};
+    const commit=c=>{d.close();change(p=>{p.reading=c;p.step='test';undoStack=[];redoStack=[];});};
+    if(choices[r.intent]) {
+      text(d,L('你的意思是：','Did you mean: ')+choices[r.intent]+'?');
+      button(d,'cpConfirm',L('是，继续','Yes, continue'),()=>commit(r),true);
+    } else text(d,L('这是一句提问或意思不明确。请改读法，或亲自标出要检验的说法。','Is this a question? Clarify it or choose the claim you want to test.'));
+    button(d,'cpCorrect',L('改读法','Correct reading'),()=>{d.close();openEditor(r.quote,value=>{
+      change(p=>{p.words.reason=value;});confirmReading(reading(pg(),value,'manual'));
+    },L('只改读法，原笔保留','Correct the reading, keep the ink'));});
+    for(const [k,v] of Object.entries(choices)) if(k!==r.intent) button(d,'cp-'+k,v,()=>commit(reading(pg(),r.quote,'manual',k)));
+    closeButton(d);
+  }
+  async function read(kind,payload) {
+    invalidate(); const token=generation,p=pg(); ctl=new AbortController();const {signal}=ctl;
+    const timeout=setTimeout(()=>{if(token===generation){invalidate();show();message.textContent=L('没等到回应，请在本机继续。','No reply. Continue locally.');}},12000);
+    show();
+    try {
+      if (!await queue.flush() || queue.dirty) throw Error();
+      if (token!==generation) return;
+      const body={v:1,kind,...payload,lang:getLang(),pageId:p.id,turnId:uid(),notebookId:book.id,rev:book.rev,sessionId:book.dialogueLesson.sessionId,refs:focus(p).map(s=>s.id)};
+      const reply=await request('/api/ai/lesson-turn',body,'POST',signal);
+      if (token!==generation) return;
+      if (reply.pageId!==p.id || reply.turnId!==body.turnId || reply.rev!==book.rev ||
+          JSON.stringify(reply.candidate.refs)!==JSON.stringify(body.refs)) throw Error();
+      ctl=null;show();confirmReading(reply.candidate);
+    } catch {
+      if (token!==generation) return;
+      ctl=null; show(); message.textContent=L('没有读清。请用键盘写出原意，原笔保留。','Could not read it. Type your meaning; your ink stays.');
+    } finally {clearTimeout(timeout);}
+  }
+  function preview() {
+    const value=pg().words.reason;
+    const d=dialog(L('只发送这一次？','Send just this once?'));
+    text(d,L('只把下方内容发给在线同桌，请它读出你对引力的解释。停止不能撤回已经发送的内容。','Only the content below goes to your online partner to interpret your explanation of gravity. Stopping cannot recall it.'));
+    const payload=value?{text:value}:{crop:crop(pg(),draw)};
+    if(value) text(d,value);else {const img=new Image();img.src=payload.crop;img.alt=L('这次发送的笔迹','Marks to send');d.append(img);}
+    button(d,'cpSend',L('同意，仅这次','Send once'),()=>{d.close();read(value?'text':'image',{...payload,consent:true});});
+    closeButton(d);
+  }
+  function show() {
+    const p=pg(),k=p.step;
+    tools.replaceChildren();
+    $('cpOrigin').textContent=L('本机计算','Local simulation')+(p.reading?' · '+originName(p.reading.origin):'');
+    $('cpUndo').disabled=!undoStack.length || locked; $('cpRedo').disabled=!redoStack.length || locked;
+    $('cpPage').textContent=`${book.pageIndex+1} / ${book.pages.length}`;
+    $('cpPrev').disabled=book.pageIndex===0||locked;$('cpNext').disabled=book.pageIndex===book.pages.length-1||locked;
+    $('cpBack').disabled=locked;
+    $('cpWords').textContent='';
+    if(readonly){help.textContent=L('仅可查看，不能在此版本续写。','View only. This version cannot edit the lesson.');return;}
+    const v=speed(p);
+    let hint=k==='test'?p.reading.taskId:k==='reason'&&!p.reference?prediction(p):k;
+    help.textContent=prompt(hint);
+    if(k==='reason' || k==='predict') help.textContent=(v?'v₀ = '+v[0].toFixed(2)+' × '+L('圆速','circular speed')+' · ':'')+help.textContent;
+    if (ctl) {help.textContent=L('正在看这一次的理由…','Reading this reason…');act('cpStop',L('停止','Stop'),()=>{invalidate();show();});return;}
+    if(k==='launch') {
+      if(v){help.textContent=L('水平向右 · 初速为圆速的 ','Rightward · initial speed is ')+v[0].toFixed(2)+L(' 倍',' × circular speed');act('cpLock',L('画预测','Predict'),()=>next('predict'),true);}
+      else if (!p.items.length) for(const n of [0.5,1,1.5]) act('cpSpeed'+n,n+' × '+L('圆速','circular speed'),()=>add({id:uid(),t:'stroke',who:'user',kind:'ink',created:Date.now(),pts:[[...launch,.5],[launch[0]+202*n,launch[1],.5]]}));
+    } else if(k==='predict') {
+      act('cpReveal',L('对照轨迹','Reveal path'),()=>next('reason'),true).disabled=!hasInput(p);
+    } else if(k==='reason') {
+      if (v?.[0]!==1) {
+        help.textContent=result(trace(v).kind)+' · '+L('写下你看到的差别，再用圆速重试。','Note the difference. Try circular speed next.');
+        act('cpCircle',L('另页用圆速','New page · circular speed'),newAttempt,true).disabled=!hasInput(p);
+      } else {
+        if (focus(p).length && !p.words.reason) act('cpManual',L('自己标意思','Clarify myself'),()=>{
+          openEditor('',value=>{change(page=>{page.words.reason=value;});confirmReading(reading(p,value,'manual'));},L('写出这一笔的原意','What did you mean here?'));
+        });
+        act('cpRead',p.words.reason?L('核对意思','Check meaning'):L('本机读字','Read locally'),()=>{
+          if (p.words.reason) confirmReading(reading(p,p.words.reason,'local'));else read('ink',{});
+        },true).disabled=!hasInput(p);
+        if(caps.online) act('cpPreview',L('预览后在线读','Preview for online reading'),preview).disabled=!hasInput(p);
+      }
+    } else if(k==='test') {
+      act('cpCheck',L('看看对照','Compare'),()=>next('explain'),true).disabled=!hasInput(p);
+      if(!hasInput(p)) act('cpRevise',L('改读法','Correct reading'),()=>confirmReading(p.reading));
+    } else if (k==='explain') {
+      act('cpFinish',L('收笔','Finish'),()=>next('done'),true).disabled=!hasInput(p);
+    } else {
+      act('cpAgain',L('同轨换理由','Same orbit, new reason'),newAttempt,true).disabled=book.pages.length>=32;
+      act('cpCompare',L('看前后想法','Review reasons'),compare);
+      if (caps.record && p.record?.status!=='saved') act('cpRecord',L('自愿记自评','Self-assessment'),record);
+      if (!p.record) act('cpResume',L('继续写','Keep writing'),()=>next('explain'));
+    }
+    if (!['launch','done'].includes(k)) act('cpType',L('键盘代笔','Type here'),writeWords);
+    const entries=[[L('预测','Prediction'),p.words.predict],[L('初笔','First'),p.reading?.quote || p.words.reason],
+      [L('检验','Test'),p.words.test],[L('后笔','Now'),p.words.explain]];
+    for(const [name,value] of entries) if(value) text($('cpWords'),`${name} · ${value}`);
+  }
+  function record() {
+    const p=pg();
+    if (!p.words.explain) {message.textContent=L('请先继续写，用键盘写下你愿意记录的终句。','Keep writing and type the final sentence you want to record.');return;}
+    const d=dialog(L('只记本人终句与自评','Record only my final words and self-assessment'));
+    text(d,p.words.explain);text(d,L('记录会保留，不代表已掌握。只在这句话涉及该知识点时选择。','Records are retained, not proof of mastery. Select only if relevant.'));
+    const check=document.createElement('input');check.type='checkbox'; const label=document.createElement('label');label.append(check,L(' 质量与加速度',' Mass and acceleration'));d.append(label);
+    const select=document.createElement('select'); select.add(new Option(L('选择自评','Select a rating'),''));
+    ratings.forEach((r,i)=>select.add(new Option([L('还不稳','Not yet'),L('有点懂了','Getting there'),L('能解释','I can explain')][i],r)));d.append(select);
+    if(p.record){select.value=p.record.rating;check.checked=true;select.disabled=check.disabled=true;}
+    const save=button(d,'cpConfirmRecord',L('确认记为自评','Confirm self-assessment'),async()=>{
+      if (!check.checked || !select.value || locked) return;
+      d.close(); locked=true; invalidate();
+      p.record={note:p.words.explain.trim(),rating:select.value,status:'pending'}; queue.mark();show();
+      try {
+        if (!await queue.flush() || queue.dirty) throw Error();
+        const stop=new AbortController();const timer=setTimeout(()=>stop.abort(),8000);
+        const r=await request('/api/evidence/classroom',{notebookId:book.id,nodeId,turn:'cp:'+p.id,note:p.record.note,selfRating:p.record.rating},'POST',stop.signal,{'X-Lesson-Confirm':'1'}).finally(()=>clearTimeout(timer));
+        if (!r.ok) throw Error();
+        p.record.status='saved'; queue.mark(); message.textContent=r.duplicate?L('这次已记过。','Already recorded.'):L('已记为自评。','Self-assessment recorded.');
+      } catch {message.textContent=L('未确认，请稍后手动重试。','Unconfirmed. Retry manually later.');}
+      finally {locked=false;show();}
+    });
+    check.onchange=select.onchange=()=>{save.disabled=!check.checked||!select.value;};check.onchange();closeButton(d);
+  }
+  function flip(n){
+    if (locked||isWriting()||!book.pages[book.pageIndex+n]) return;
+    if(readonly){book.pageIndex+=n;show();redraw();return;}
+    change(()=>{book.pageIndex+=n;undoStack=pg().items.filter(i=>i.slot===pg().step);redoStack=[];});
+  }
+  $('cpPrev').onclick=()=>flip(-1);$('cpNext').onclick=()=>flip(1);
+  $('cpUndo').onclick=()=>undo();$('cpRedo').onclick=()=>undo(true);
+  $('cpRetry').onclick=()=>{if(!locked) queue.retry();};
+  $('cpCopy').onclick=async()=>{
+    if (locked||isWriting()||!queue.blocked) return;
+    invalidate();locked=true;show();
+    try {await copy({...book,key:queue.key},async id=>{leave();await open(id);});}
+    catch {locked=false;show();message.textContent=L('副本没存好，请再试。','Copy not saved. Try again.');}
+  };
+  $('cpBack').onclick=async()=>{
+    if (locked||isWriting())return;
+    invalidate();locked=true;show();
+    if (await queue.flush() && !queue.dirty) leave();
+    else if (queue.local && confirm(L('主机还没保存。保留设备草稿，回到书架？稍后可恢复为副本。','Not saved on the host. Leave a draft on this device and return to the shelf? You can restore a copy later.'))) leave();
+    else {locked=false;show();message.textContent=L('请先重试保存或另存副本。','Retry saving or make a copy first.');}
+  };
+  status.textContent=''; message.textContent='';$('cpRecovery').hidden=true;
+  if(!readonly)undoStack=pg().items.filter(i=>i.slot===pg().step);
+  show();
+  fetch('/api/lesson-capabilities').then(r=>r.ok?r.json():{}).then(c=>{if(alive){caps=c;show();}}).catch(()=>{});
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{if(alive)resize();}):null;
+  observer?.observe($('stage'));
+  return {paint:c=>{if(!readonly)paint(c,pg(),colors);},add,canWrite,undo,readonly,
+    start(){if(ctl){invalidate();show();}},
+    stop(){invalidate();show();},get dirty(){return queue.dirty;},
+    destroy(){alive=false;exportButton.remove();invalidate();observer?.disconnect();for(const id of ['cpPrev','cpNext','cpUndo','cpRedo','cpBack','cpRetry','cpCopy'])$(id).onclick=null;tools.replaceChildren();}
+  };
+}

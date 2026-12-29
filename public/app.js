@@ -1,6 +1,8 @@
 // Dynabook 前端：书架 / 画板 / AI 指令执行器
 import { t, setLang, getLang, applyI18n, readPreferredLang, rememberLang } from "./i18n.js";
 import {guides,matchGuide,courseFor} from "./guide-data.js";
+import {lessonShelf,mountPaper} from './paper-session.js';
+let paperSession = null;
 import { echo, extend, glyphRuns, localAction, place, repeats, validAction } from "./roam.js";
 const W = 1200, H = 1600;                 // 一页纸的逻辑尺寸
 const IDLE_MS = 1200;                     // 停笔多久后自动回应（汉字笔间停顿常在 0.3–1s：再短会在字没写完时发请求；落笔时 clearTimeout 会取消它）
@@ -266,6 +268,7 @@ function drawPaper(c) {
 function renderBase() {
   bctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   drawPaper(bctx);
+  paperSession?.paint(bctx);
   for (const it of page().items) if (it.prog === undefined && !it.moving && !draft?.animating?.has(it)) drawItem(bctx, it);
   present();
 }
@@ -300,7 +303,7 @@ function resize() {
   if (!nb) return;
   const stage = $("#stage");
   // 电脑：沿用按可用宽度缩放；平板/手机：宽高同时约束，竖屏时整页纸面自适应满屏
-  const fitH = device !== "desktop" ? (stage.clientHeight - 32) / H : Infinity;
+  const fitH = paperSession || device !== "desktop" ? (stage.clientHeight - 32) / H : Infinity;
   scale = Math.max(0.2, Math.min((stage.clientWidth - 32) / W, fitH, 1.1));   // clientWidth/Height 已扣除常驻的滚动条
   dpr = window.devicePixelRatio || 1;
   canvas.style.width = W * scale + "px"; canvas.style.height = H * scale + "px";
@@ -346,7 +349,7 @@ window.addEventListener("resize", () => {
 
 // 侧栏抽屉（平板从右侧滑出，手机从底部上滑；电脑端侧栏常驻，按钮隐藏）
 function setSide(open) {
-  sideOpen = Boolean(open) && device !== "desktop";
+  sideOpen = !paperSession && Boolean(open) && device !== "desktop";
   $("#side").classList.toggle("open", sideOpen);
   $("#sideMask").classList.toggle("hidden", !sideOpen);
   $("#btnSide").setAttribute("aria-expanded", String(sideOpen));
@@ -488,6 +491,7 @@ function pinchMove() {
 }
 
 canvas.addEventListener("pointerdown", (e) => {
+  if (paperSession && !paperSession.canWrite()) return;
   if (e.pointerType === "touch") {
     if (performance.now() - lastPenAt < PEN_GUARD_MS) return;   // 笔正在用 / 刚用过：手掌一概不认
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -517,7 +521,8 @@ canvas.addEventListener("pointerdown", (e) => {
   clearTimeout(idleTimer);
   const pt = toLogical(e);
   document.body.classList.add("pen-down");
-  if (tool === "eraser" || e.buttons === 32) { erasing = []; eraseAt(pt); return; }
+  paperSession?.start();
+  if (!paperSession && (tool === "eraser" || e.buttons === 32)) { erasing = []; eraseAt(pt); return; }
   live = { id: uid(), t: "stroke", who: "user", pts: [pt], w: tool === "lasso" ? 3 : 3.2, kind: tool === "lasso" ? "lasso" : "ink", created: Date.now() };
   requestPresent();
 });
@@ -565,6 +570,7 @@ function endStroke(e) {
   }
   if (!live) return;
   const s = live; live = null;
+  if (paperSession) { paperSession.add(s); return; }
   if (s.kind === "lasso") {
     const b = bboxOf(s);
     if (b[2] < 20 || b[3] < 20) { requestPresent(); return; }
@@ -612,6 +618,13 @@ $("#btnRedo").onclick = redo;
 document.addEventListener("keydown", (e) => {
   if (!nb || $("#notebook").classList.contains("hidden")) return;
   if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || document.querySelector("dialog[open]")) return;
+  if (paperSession) {
+    if ((e.ctrlKey || e.metaKey) && ['z','y'].includes(e.key.toLowerCase())) {
+      e.preventDefault(); paperSession.undo(e.shiftKey || e.key.toLowerCase()==='y');
+    }
+    if (e.key==='Escape') paperSession.stop();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
   else if (e.key === "p") setTool("pen");
@@ -627,6 +640,7 @@ function hasNewUserInk() {
 }
 function armIdle(ms) {
   clearTimeout(idleTimer);
+  if (paperSession) return;
   if (!$("#autoReply").checked && !pendingLasso) return;
   idleTimer = setTimeout(() => {
     if (live) return;
@@ -1337,7 +1351,7 @@ async function replayTurn(trigger) {
 }
 
 async function aiTurn(trigger) {
-  if (busy || !nb || nbGone) return;   // 本子已经不在了：问也没用，状态栏已经说明了（walk-04）
+  if (paperSession || busy || !nb || nbGone) return;   // 本子已经不在了：问也没用，状态栏已经说明了（walk-04）
   if (roaming()) return roamTurn(trigger);
   if (nb.replay) return replayTurn(trigger);   // 已在回放兜底：继续放剧本，直到点「回到真实」
   busy = true;
@@ -2051,7 +2065,7 @@ function makeThumb() {
 }
 function saveNow(thumb = true) {
   clearTimeout(saveTimer);
-  if (!nb) return savePromise;
+  if (!nb || paperSession) return savePromise;
   if (thumb) makeThumb();
   return sendSave();
 }
@@ -2061,7 +2075,7 @@ function saveBody() { nb.rev = ++saveRev; return serialize(); }
 // 把当前这本的内容排进保存队列：一次只发一个、按先后排队，后发的总是更新的那份，不会让旧内容盖掉新内容。
 // 不阻塞绘制（请求是异步的；缩略图只在 saveNow() 里重画，抬笔就存和回合中的增量存都不重画）。
 function sendSave() {
-  if (nbGone) return savePromise;   // 本子已经不在了：不再自动保存（walk-04）
+  if (nbGone || paperSession) return savePromise;   // 本子已经不在了：不再自动保存（walk-04）
   const me = nb, id = me.id, seq = changeSeq, body = saveBody();
   lastSaveAt = Date.now();
   const run = async () => {
@@ -2151,6 +2165,7 @@ async function saveBeforeLeave() {
 // 它不走保存队列，所以和队列里的保存可能乱序（评审 A2）：① 从这一刻起队列里更旧的保存一律跳过；② 页面还活着时（切到后台）
 // 先等路上那一次保存落地再发，免得它比这份更晚到；③ 每份都带版本号 rev，服务端据此拒收旧的。
 function flushOnLeave(final) {
+  if (paperSession) { endStroke(); paperSession.stop(); return; }
   if (!nb || nbGone || savedSeq === changeSeq) return;   // 没有没存的改动：不动已经排好的防抖保存（那一次负责刷新缩略图）
   clearTimeout(saveTimer);
   flushedSeq = Math.max(flushedSeq, changeSeq);
@@ -2212,7 +2227,7 @@ function syncRecSubmit() {
   $("#recSubmit").disabled = recSaving || $("#recNode").disabled || !$("#recNode").value || !recRating();
 }
 async function openRecord() {
-  if (!nb || $("#dlgRecord").open || $("#notebook").classList.contains("hidden")) return;
+  if (!nb || paperSession || $("#dlgRecord").open || $("#notebook").classList.contains("hidden")) return;
   const seq = ++recSeq;
   for (const r of $("#dlgRecord").querySelectorAll("input[name=recRating]")) r.checked = false;   // 自评不替学生选
   $("#recNote").value = "";
@@ -2526,6 +2541,7 @@ async function loadShelf({ returning = false } = {}) {
   $("#mockWarnShort").classList.toggle("only-narrow", !cfg.mockLocked);
   $("#mockWarnText").classList.toggle("only-wide", !cfg.mockLocked);
   applyI18n();
+  refreshLessonDrafts();
   for (const link of document.querySelectorAll(".lessons a,#openCannon")) link.search="?lang="+getLang();
   $("#mockWarn").classList.toggle("hidden", !cfg.mock);
   $("#btnExitDemo").classList.toggle("hidden", !!cfg.mockLocked);   // --mock 启动时演示态锁死，不给退出
@@ -2578,7 +2594,7 @@ async function loadShelf({ returning = false } = {}) {
     el.querySelector("h4").textContent = title;
     el.querySelector("p").textContent = b.purpose;
     el.querySelector(".meta").textContent = t("meta", b.pages, done, total, new Date(b.updatedAt).toLocaleDateString(getLang() === "en" ? "en-US" : "zh-CN"));
-    el.querySelector(".book-open").onclick = () => openNotebook(b.id);
+    el.querySelector(".book-open").onclick = () => openNotebook(b.id, b.sharedLesson);
     books.appendChild(el);
   }
   updateTrashCount();   // 「最近删除」上的条数：书卡画完之后再去取——不让这个请求排在列表前面，书架回来时卡片刷新得越快越好
@@ -2586,11 +2602,11 @@ async function loadShelf({ returning = false } = {}) {
 
 // 快速连点两本时，只能由最后一次打开请求接管纸面。
 let openRequest = 0;
-async function openNotebook(id) {
+async function openNotebook(id, sharedLesson = false) {
   if (nb) return;
   const request = ++openRequest;
   let book;
-  try { book = await api(`/api/notebooks/${id}`); }
+  try { book = await api(`/api/notebooks/${id}` + (sharedLesson ? '?lessonReader=1' : '')); }
   catch (e) {
     if (request !== openRequest) return;
     toast(shown(e), 5000); loadShelf(); return;   // 打不开时给提示并刷新书架（front1-11）
@@ -2631,6 +2647,16 @@ async function openNotebook(id) {
   $("#shelf").classList.add("hidden");
   $("#notebook").classList.remove("hidden");
   document.body.dataset.page = "immersive-notebook";   // 进入沉浸态：导航壳卸下（shell.js 监听 data-page）
+  if (nb.dialogueLesson) {
+    clearTimeout(idleTimer); clearTimeout(saveTimer);
+    setTool('pen');
+    $('#notebook').classList.add('cp-active');
+    $('#cpDock').hidden=$('#cpHeader').hidden=false;
+    paperSession=mountPaper(book, {redraw:renderBase,resize,draw:drawItem,colors:COLORS,
+      isWriting:()=>activePointer!==null, open:id=>openNotebook(id,true),leave:leaveLesson});
+    resize();
+    return;
+  }
   $("#nbTitle").textContent = nb.title;
   // 问月亮、轨道、卫星的笔记本也给出「牛顿大炮」入口：它讲的正是「一直掉却掉不到地上」（演示剧本的 moon 开场就落在这个话题上）
   $("#openCannon").classList.toggle("hidden",roaming() || !/引力|重力|牛顿|月亮|月球|轨道|卫星|gravit|newton|moon|orbit|satellite/i.test(nb.title+" "+nb.purpose));
@@ -2649,7 +2675,21 @@ async function openNotebook(id) {
 }
 
 // 回书架。force：学习者点了「仍然回书架」（评审 A3）或本子已经不在了（walk-04）——先尽力再存一次，存不上也放行
+function leaveLesson() {
+  paperSession.destroy(); paperSession=null;
+  $('#notebook').classList.remove('cp-active');
+  $('#cpDock').hidden=$('#cpHeader').hidden=true;
+  touches.clear();pinch=null;blockTouch=false;
+  nb=null;
+  document.body.classList.remove('pen-down','zoomed');
+  setSide(false);resetZoom();
+  $('#notebook').classList.add('hidden');$('#shelf').classList.remove('hidden');
+  document.body.dataset.page='learn';
+  loadShelf({returning:true});
+}
+window.addEventListener('beforeunload',e=>{if(paperSession?.dirty){e.preventDefault();e.returnValue='';}});
 async function backToShelf(force = false) {
+  if (paperSession) return;
   if (roaming()) clearRoam();
   clearTimeout(idleTimer);
   // 离开这本笔记本：进行中的回合、后台插画一并作废，正在画的那一笔定稿——然后才存盘、才换界面（front1-01）
@@ -3018,6 +3058,7 @@ $("#obLang").onclick = () => $("#btnLang").onclick();
 $("#btnListRetry").onclick = () => loadShelf();
 $("#btnReplaySettings").onclick = () => openSettings();   // 没配 Key 的横幅里的「去设置」
 
+const refreshLessonDrafts=lessonShelf(id=>openNotebook(id,true),()=>toast(t('offlineHint')));
 applyDevice();
 loadShelf();
 

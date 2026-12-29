@@ -1,6 +1,13 @@
 // 路由 · ai：七个模型调用点（笔记本老师 / 引导课追问 / 自由实验室 / 互动课老师 / 漫游 / 插画师 / 合上笔记本反思）。
 // 真实调用路径、提示词协议与演示回放分支一字未改（M3-1 只搬家）。
 import fs from "node:fs";
+import { lessonTurn, capabilities } from '../lib/lesson-reader.mjs';
+import { rejectLesson } from '../lib/lesson-store.mjs';
+function legacyBook(id) {
+  const book = loadNotebook(id);
+  if (book.dialogueLesson) rejectLesson();
+  return book;
+}
 import { validAction } from "../public/roam.js";
 import { ROAM, SYSTEM, REFLECT, CTX, ERR, ILLUSTRATOR, ILLUSTRATOR_USER } from "../prompts.mjs";
 import { tutorPrompt, checkReply } from "../tutor.mjs";
@@ -20,7 +27,7 @@ const boundedTimeout = (env, fallback) => Math.min(600000, Math.max(1000, Number
 
 async function guideTurn(req,res){
   const {id,question,step,finish,observation,scene,uiLang}=await readBody(req,12000);
-  const nb=loadNotebook(id);
+  const nb=legacyBook(id);
   // 回答语言（DECISIONS：tmp/polish/DECISIONS.md 第 4 节「引导课课文跟界面语言」）：页面在请求里带上界面语言 uiLang（"en" / "zh"）就按它——
   // 课的资料、回答、落款与报错都用这种语言；没带、或带的不是这两种之一，保持原样，按笔记本创建时的语言（旧版页面与既有调用不变）。
   // 这里只决定「用哪一段」既有指令，指令原文不动。
@@ -186,7 +193,7 @@ async function tutorTurn(req,res) {
     const system=tutorPrompt(body.course);
     if (ink) body.penCandidates=await recognizeInk(ink,controller.signal);
     if (sourceBook) {
-      const book=loadNotebook(sourceBook);
+      const book=legacyBook(sourceBook);
       body.notebook={purpose:book.purpose,log:book.log.slice(-5).map(e=>String(e.text).slice(0,260))};
     }
     const content=[{type:"text",text:JSON.stringify(body)}];
@@ -215,7 +222,7 @@ async function tutorTurn(req,res) {
 
 async function roamTurn(req, res) {
   const { notebookId, image, detail, focus, trigger, canEcho, recent, correction, flash, flashVision } = await readBody(req);
-  const book = loadNotebook(notebookId);
+  const book = legacyBook(notebookId);
   if (book.mode !== "roam") throw httpError(400, "Expected a roam notebook");
   const cfg = loadConfig();
   const started = Date.now();
@@ -288,7 +295,7 @@ async function roamTurn(req, res) {
 // ---------- AI 回合（SSE 流式转发 JSON Lines 指令） ----------
 async function aiTurn(req, res) {
   const body = await readBody(req);
-  const nb = loadNotebook(body.notebookId);
+  const nb = legacyBook(body.notebookId);
   const profile = loadProfile();
   const cfg = loadConfig();
   const lang = langOf(nb.lang);
@@ -338,7 +345,7 @@ async function aiTurn(req, res) {
 // ---------- 插画师：老师发出 draw 指令后，单独请模型画好这一幅图（流式返回 path） ----------
 async function aiDraw(req, res) {
   const body = await readBody(req);
-  const nb = loadNotebook(body.notebookId);
+  const nb = legacyBook(body.notebookId);
   const cfg = loadConfig();
   const lang = langOf(nb.lang);   // 回给界面的提示跟笔记本语言（原先跟服务端设置的语言）
   const w = Math.round(Math.max(80, Math.min(1200, Number(body.w) || 500)));
@@ -436,11 +443,13 @@ async function reflect(res, nb) {
 }
 
 export async function handleAi(req, res, url, p, m) {
+  if (p === '/api/ai/lesson-turn' && m === 'POST') { await lessonTurn(req,res); return true; }
+  if (p === '/api/lesson-capabilities' && m === 'GET') { sendJson(res,200,capabilities()); return true; }
   if (p === "/api/ai/turn" && m === "POST") { await aiTurn(req, res); return true; }
   // HS-7：只读回放（课堂兜底）。复用 mock 剧本，不写任何文件、不 seed 演示数据、不改 demoActive。
   if (p === "/api/demo/replay" && m === "POST") {
     const body = await readBody(req, 64 * 1024);
-    const nb = loadNotebook(body.notebookId);
+    const nb = legacyBook(body.notebookId);
     const lang = langOf(body.lang || nb.lang);
     const trigger = ["start", "ask", "idle", "lasso"].includes(body.trigger) ? body.trigger : "idle";
     const ops = mockTurnLines({ trigger, lasso: body.lasso }, lang, nb);
@@ -454,7 +463,7 @@ export async function handleAi(req, res, url, p, m) {
   if (p === "/api/ai/draw" && m === "POST") { await aiDraw(req, res); return true; }
   let mm;
   if ((mm = p.match(/^\/api\/notebooks\/([a-z0-9-]+)\/reflect$/i)) && m === "POST") {
-    await reflect(res, loadNotebook(mm[1]));
+    await reflect(res, legacyBook(mm[1]));
     return true;
   }
   return false;
