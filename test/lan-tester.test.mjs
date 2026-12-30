@@ -165,3 +165,32 @@ test("M7 打标签与隔离：笔记本 / 交互事件带 tester；不同测试�
     assert.equal((await call(base, "GET", "/api/notebooks/" + a.id, undefined, alice)).data.tester, "alice");
   });
 });
+
+test("M8 公网隧道：只放行 DYNA_PUBLIC_HOST，且强制口令门；HTTPS 来源写请求放行；CF 来源 IP 用于节流", async () => {
+  const lan = await import("../lib/lan.mjs");
+  const httpLib = await import("../lib/http.mjs");
+  const old = process.env.DYNA_PUBLIC_HOST;
+  process.env.DYNA_PUBLIC_HOST = "demo.trycloudflare.com";
+  try {
+    const req = (host, ip = "127.0.0.1", extra = {}) => ({ socket: { remoteAddress: ip }, headers: { host, ...extra }, method: "GET" });
+    assert.equal(lan.isTunnel(req("demo.trycloudflare.com")), true);
+    assert.equal(lan.isTunnel(req("DEMO.trycloudflare.com:443")), true);
+    assert.equal(lan.isTunnel(req("evil.example")), false);
+    // 隧道请求从回环进来也不按本机放行：没 cookie 回 401
+    const r1 = { status: null, body: "", writeHead(s) { this.status = s; }, end(b) { this.body += b ?? ""; } };
+    assert.equal(await lan.lanGate(req("demo.trycloudflare.com"), r1, new URL("http://demo.trycloudflare.com/api/config")), false);
+    assert.equal(r1.status, 401);
+    // 正常本机请求照常放行
+    const r2 = { status: null, body: "", writeHead(s) { this.status = s; }, end(b) { this.body += b ?? ""; } };
+    assert.equal(await lan.lanGate(req("localhost:5179"), r2, new URL("http://localhost:5179/api/config")), true);
+    // https 来源：同 Host 放行，别的主机拒绝；http 来源仍放行
+    assert.equal(httpLib.foreignOriginWrite({ method: "POST", headers: { host: "demo.trycloudflare.com", origin: "https://demo.trycloudflare.com" } }), false);
+    assert.equal(httpLib.foreignOriginWrite({ method: "POST", headers: { host: "demo.trycloudflare.com", origin: "http://demo.trycloudflare.com" } }), false);
+    assert.equal(httpLib.foreignOriginWrite({ method: "POST", headers: { host: "demo.trycloudflare.com", origin: "https://evil.example" } }), true);
+    // CF-Connecting-IP 只在隧道域名下才信
+    assert.equal(lan.clientIp(req("demo.trycloudflare.com", "127.0.0.1", { "cf-connecting-ip": "203.0.113.9" })), "203.0.113.9");
+    assert.equal(lan.clientIp(req("localhost:5179", "127.0.0.1", { "cf-connecting-ip": "203.0.113.9" })), "127.0.0.1");
+  } finally {
+    if (old === undefined) delete process.env.DYNA_PUBLIC_HOST; else process.env.DYNA_PUBLIC_HOST = old;
+  }
+});

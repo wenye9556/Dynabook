@@ -417,8 +417,9 @@ test("server-02：别的网页发来的写操作回 403 且没有副作用（Ori
     assert.equal(httpLib.foreignOriginWrite({ method: "GET", headers: { host: "x", origin: "null" } }), false, "读请求不查");
     // 顺序写死在 handler 里：Host 校验在一切路由之前；来源校验在口令门之后（局域网登录表单的 POST 由口令门自己应答，轮不到它）、路由之前
     const src = fs.readFileSync(path.join(ROOT, "server.mjs"), "utf8"), at = (s) => src.indexOf(s);
-    assert.ok(at("if (foreignHost(req, isLocal(req)))") > 0 && at("if (foreignHost(req, isLocal(req)))") < at("handlePair(req, res, url"), "Host 校验要在路由之前");
-    assert.ok(at("await lanGate(req, res, url)") < at("if (foreignOriginWrite(req))") && at("if (foreignOriginWrite(req))") < at("await handleApi(req, res, url)"), "来源校验要在口令门之后、路由之前");
+    const localAt = at("const local = isLocal(req) && !isTunnel(req);"), hostAt = at("if (foreignHost(req, local))");
+    assert.ok(localAt > 0 && localAt < hostAt && hostAt < at("handlePair(req, res, url"), "先算本机 / 隧道，再做 Host 校验（在路由之前）");
+    assert.ok(at("await lanGate(req, res, url, local)") < at("if (foreignOriginWrite(req))") && at("if (foreignOriginWrite(req))") < at("await handleApi(req, res, url)"), "来源校验要在口令门之后、路由之前");
   } finally { await stopServer(child); }
 });
 

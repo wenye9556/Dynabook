@@ -4,7 +4,7 @@
 import http from "node:http";
 import os from "node:os";
 import { exec } from "node:child_process";
-import { LAN, lanCode, lanGate, handlePair, isLocal } from "./lib/lan.mjs";
+import { LAN, lanCode, lanGate, handlePair, isLocal, isTunnel, publicHost } from "./lib/lan.mjs";
 import { MOCK_FLAG, demoActive, loadConfig } from "./lib/store.mjs";
 import { httpError, sendError, sendJson, foreignHost, foreignOriginWrite } from "./lib/http.mjs";
 import { handleStatic } from "./routes/static.mjs";
@@ -47,9 +47,11 @@ const handler = async (req, res) => {
     const url = parseUrl(req);
     // 请求入口的两道校验（必须一起有，见 lib/http.mjs）。
     // ① 回环连接只认本机 Host：挡住域名重绑定——外站域名指到 127.0.0.1 后，在浏览器眼里就成了「同源」，连读都读得到
-    if (foreignHost(req, isLocal(req))) return sendJson(res, 403, { error: `请用 http://localhost:${PORT} 打开笔记本 / Open the notebook at http://localhost:${PORT}` });
+    //    公网隧道（DYNA_PUBLIC_HOST）例外：连接虽然从回环进来，但 Host 是隧道域名，且下面仍要过口令门
+    const local = isLocal(req) && !isTunnel(req);
+    if (foreignHost(req, local)) return sendJson(res, 403, { error: `请用 http://localhost:${PORT} 打开笔记本 / Open the notebook at http://localhost:${PORT}` });
     if (handlePair(req, res, url, wifi, PORT)) return;
-    if (!(await lanGate(req, res, url))) return;
+    if (!(await lanGate(req, res, url, local))) return;
     // ② 带来源的写操作必须与 Host 同源。放在口令门之后：局域网登录表单是自己人的 POST，照常通过
     if (foreignOriginWrite(req)) return sendJson(res, 403, { error: "这个操作不是从笔记本页面发出的，所以没有执行 / This request didn't come from the notebook page, so nothing was changed" });
     if (url.pathname.startsWith("/api/")) await handleApi(req, res, url);
@@ -94,6 +96,7 @@ server.listen(PORT, LAN && !wifi ? "0.0.0.0" : "127.0.0.1", () => {
     for (const ip of ips) console.log(`   http://${ip}:${PORT}`);
     console.log(`访问口令：${lanCode()}`);
   }
+  if (publicHost()) console.log(`公网隧道：https://${publicHost()}（仍需访问口令；数据仍保存在本机）`);
   if (MOCK_FLAG) console.log("⚠ 演示模式（--mock）：不会调用模型，只回放固定内容。要用真实模型请去掉 --mock 重新启动。");
   else if (demoActive()) console.log("演示模式已开启（data/demo.json）：不会调用模型，只回放固定内容。可在书架点「退出演示」。");
   if (process.argv.includes("--open") && process.platform === "win32") {
