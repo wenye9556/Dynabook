@@ -5,7 +5,7 @@
 // P：人教版物理必修第二册第七章。orbit.js：GM=r=1，v圆=1，ε=v²/2−1；忽略阻力、自转。
 const pair = (zh,en)=>({zh,en});
 function branch(pattern, name, evidence, task) { return {pattern,name,evidence,task}; }
-function card(title, ask, a, b, reflect) { return {title,ask,routes:{a,b},reflect}; }
+function card(title, ask, a, b, reflect, hints) { return {title,ask,routes:{a,b},reflect,...(hints?{hints}:{})}; }
 export const courses = {
   history:pair('凯撒之后，谁说了算？','Who held power after Caesar?'),
   chemistry:pair('油浮在上面，所以不溶？','Does floating mean insoluble?'),
@@ -60,23 +60,28 @@ export const cards = {
   P1:card(pair('离开发射点','After launch'),pair('对照预测和虚线，写出你认为速度往哪里变。','Compare your prediction with the dashed path. How does velocity change?'),
     branch(/竖直|直落|垂直|vertical|straight down/i,pair('竖直掉落','Straight down'),pair('同一发射点，保留向右的初速度。','Keep the same rightward launch velocity.'),pair('标出最初一小段的水平位移。','Mark the horizontal displacement over the first short interval.')),
     branch(/弯|转|曲|bend|turn|curv/i,pair('路径弯曲','A curved path'),pair('在图上找发射点和地心。','Locate the launch point and Earth’s centre.'),pair('从发射点画出引力方向。','Draw the gravitational pull at launch.')),
-    pair('写清初速度和后来运动方向的区别。','Distinguish initial velocity from later motion.')),
+    pair('写清初速度和后来运动方向的区别。','Distinguish initial velocity from later motion.'),
+    [pair('先看最初一小段：水平方向有没有位移？','Look at the first short stretch: is there any horizontal displacement?'),pair('在发射点旁画一小段水平线，和虚线对照，再写速度往哪变。','Draw a short horizontal mark beside the launch point, compare it with the dashed path, then write which way velocity changes.')]),
   P2:card(pair('绕行的理由','Why orbit?'),pair('圆速水平发射。绕行时还受引力吗？写理由。','Launched at circular speed. Does gravity still act? Why?'),
     branch(/没有引力|无引力|no gravity/i,pair('没有引力','No gravity'),pair('同一位置、同一初速度，假设撤去引力。','Same position and velocity, without gravity.'),pair('同样出发，假如没有引力，请画出下一段。','Same launch, no gravity. Draw the next stretch.')),
     branch(/改变方向|gravity still/i,pair('引力仍在','Gravity still acts'),pair('沿同一圆轨道看两个位置。','Consider two points on this circular orbit.'),pair('在 A、B 两点各标一支速度箭头。','Draw a velocity arrow at each point, A and B.')),
-    pair('对照你的图，写下坚持或修改原猜想的依据。','Use your sketch to justify keeping or changing your idea.')),
+    pair('对照你的图，写下坚持或修改原猜想的依据。','Use your sketch to justify keeping or changing your idea.'),
+    [pair('如果撤去引力，物体会沿哪条线走？','If gravity were removed, which line would the object follow?'),pair('看 A、B 两点的速度方向：它们在同一条直线上吗？','Look at the velocity directions at A and B: do they lie on one straight line?')]),
   P3:card(pair('两支箭头','Name the arrows'),pair('在圆轨道 A 点分别画速度和引力，给箭头命名。','At A, draw and label velocity and gravity.'),
     branch(/速度|切线|velocity|tangent/i,pair('检查速度','Check velocity'),pair('只看 A 点前后很短的一段弧。','Examine a very short arc around A.'),pair('沿你标的速度移动一小步，标出预计的位置。','Step along your velocity arrow and mark the expected position.')),
     branch(/引力|地心|受力|gravity|force|centre|center/i,pair('检查引力','Check gravity'),pair('忽略其他力，地球是施力物体。','Ignore other forces. Earth exerts the pull.'),pair('从 B 点向施力物体的中心画箭头。','Draw an arrow from B towards the centre of the attracting body.')),
-    pair('仅就匀速圆周运动，变的是速率还是方向？','In uniform circular motion, does speed or direction change?')),
+    pair('仅就匀速圆周运动，变的是速率还是方向？','In uniform circular motion, does speed or direction change?'),
+    [pair('先看 A 点前后很短的一段弧：运动方向在变吗？','Examine a very short arc around A: is the direction of motion changing?'),pair('从 A 点向地心画一支箭头，再沿轨迹画一支箭头，比较它们的方向。','Draw one arrow from A towards Earth’s centre, another along the path, then compare their directions.')]),
   P4:card(pair('看不见就逃逸？','Beyond the frame'),pair('水平初速为圆速的 1.3 或 1.5 倍。离开画面能说明什么？','Launch at 1.3 or 1.5 times circular speed. What can leaving the frame prove?'),
     branch(/出屏|画面|看不见|视窗|screen|frame|view/i,pair('用视窗判断','The frame edge'),pair('模型截断：两条线都离开画面，1.3 倍仍受束缚，1.5 倍可逃逸。','Both paths leave the frame. At 1.3× the orbit is bound; at 1.5× it escapes.'),pair('圈出相同的画面现象，再标不同的物理结论。','Mark the shared visual effect and the different outcomes.')),
     branch(/引力|重力|gravity|pull/i,pair('用引力判断','Gravitational pull'),pair('同一发射半径，中心引力大小由质量与距离决定。','At the same launch radius gravity depends on masses and separation.'),pair('比较两次发射瞬间的引力，用箭头标方向。','Compare the gravitational pulls at launch. Mark their directions.')),
-    pair('还需要什么条件才能判断逃逸？','What else do you need to decide escape?')),
+    pair('还需要什么条件才能判断逃逸？','What else do you need to decide escape?'),
+    [pair('画面边缘和真实轨道是同一件事吗？','Is the edge of the frame the same thing as the real orbit?'),pair('比较 1.3 倍和 1.5 倍：离开画面前，它们的弯曲程度一样吗？','Compare 1.3× and 1.5×: before leaving the frame, do they bend the same way?')]),
   P5:card(pair('舱里的人','Inside the spacecraft'),pair('人看起来在舱内漂浮，能推出那里没有引力吗？','A person floats inside a spacecraft. Does that rule out gravity?'),
     branch(/没有|无引力|不受|no gravity|weightless/i,pair('认为引力消失','Gravity is absent'),pair('忽略其他力。对照同一发射点的撤力情形。','Ignore other forces. Compare with the same launch without gravity.'),pair('分别画出撤力路径和绕行路径。','Sketch the path with and without gravity.')),
     branch(/一起|共同|下落|相对|together|fall|relative/i,pair('关注共同下落','Falling together'),pair('理想化：人和舱很近，初速度相同，忽略潮汐差异。','Idealization: the person and craft start close with equal velocities. Neglect tidal differences.'),pair('标出下一刻人和舱的位置，比较相对距离。','Mark both next positions and compare their separation.')),
-    pair('给同桌写一句：漂浮和引力为何可以并存？','Explain how floating and gravity can coexist.'))
+    pair('给同桌写一句：漂浮和引力为何可以并存？','Explain how floating and gravity can coexist.'),
+    [pair('人和舱之间有没有相对运动？','Is there any relative motion between the person and the craft?'),pair('假设人和舱初速度相同、靠得很近：下一刻它们会一起往哪走？','Suppose the person and craft start close with equal velocity: where do both go next?')])
 };
 export const getCard = id=>typeof id==='string' && Object.hasOwn(cards,id) ? cards[id] : null;
 export function classify(beat,value) {

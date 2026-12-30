@@ -629,6 +629,8 @@ test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离�
       assert.ok(await page.waitFor(`document.getElementById('${id}').textContent && !document.querySelector('#dlgOnboard').open`));
       await clickSel(page,'#'+id);
       assert.ok(await page.waitFor(`!!document.querySelector('#notebook.cp-active') && !!document.querySelector('#cpTools button')`),id);
+      const bar=await page.ev(`(()=>{const b=document.querySelector('#turnBar');return {hidden:b.hidden,phase:b.dataset.phase,text:b.textContent};})()`);
+      assert.deepEqual({hidden:bar.hidden,phase:bar.phase},{hidden:false,phase:'write'},'轮次条常显：该你写');
       if(id==='cpStage') assert.ok(await page.ev(`!document.querySelector('#cpClock').hidden && /\\/ 3:00$/.test(document.querySelector('#cpClock').textContent)`),'stage clock');
       const click=key=>page.ev(`(()=>{const b=document.getElementById('${key}'); if(!b||b.disabled) throw Error('${key} unavailable: '+document.querySelector('#cpHelp').textContent);b.click();return true;})()`);
       const type=async s=>{
@@ -638,13 +640,24 @@ test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离�
       for(const [i,reason] of answers.entries()){
         if(i) await click('cpContinue');
         if(id==='cpGravity'&&!i){await click('cpSpeed0.5');await click('cpLock');await type('↓');await click('cpReveal');}
+        if(id==='cpGravity'&&!i){
+          await click('cpHint');
+          const h1=await page.ev(`document.querySelector('dialog[open] p').textContent`);
+          await click('cpMoreHint');
+          const h2=await page.ev(`document.querySelector('dialog[open] p').textContent`);
+          assert.ok(h1 && h2 && h1!==h2,'阶梯提示：第二层比第一层更具体');
+          assert.ok((await page.ev(`document.querySelector('#cpMoreHint').textContent`)).includes('回到纸上写'),'提示到此为止，不揭答案');
+          await click('cpCancel');
+        }
         assert.ok(await page.ev(`document.querySelector('#cpRead').disabled && document.querySelector('#cpEvidence').hidden`));
         await type(reason);await click('cpRead');await click('cpConfirm');
+        assert.ok(await page.ev(`(document.querySelector('#notebook').dataset.readBack||'').includes(${JSON.stringify(reason)})`),'读回上纸：'+reason);
         assert.ok(await page.ev(`document.querySelector('#cpCheck').disabled && !document.querySelector('#cpRecord')`));
         if(id!=='cpStage' && !(id==='cpGravity'&&i===1)) assert.ok(await page.ev(`!document.querySelector('#cpEvidence').hidden && document.querySelector('#cpEvidence').textContent.trim().length>0`),'card evidence');
         if(i===0 || id==='cpStage') await shot(id+'-'+i);
         await type(lang==='en'?'I checked the comparison.':'我标了证据'); await click('cpCheck');
         await type(lang==='en'?'My reason changed.':'我补充了条件'); await click('cpFinish');
+        assert.equal(await page.ev(`document.querySelector('#turnBar').dataset.phase`),'done','写完一页：轮次条显示这一页写完了');
         assert.equal(await page.ev(`document.querySelector('#cpPage').textContent`),`${i+1} / ${answers.length}`);
       }
       await click('cpCompare');
@@ -658,6 +671,15 @@ test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离�
       const saved=await host.api('/api/notebooks/'+latest.id+'?lessonReader=1');
       assert.deepEqual(saved.pages.map(p=>p.reading?.quote),answers);
       assert.ok(saved.pages.every(p=>p.step==='done'&&!p.record));
+      const ix=await host.api('/api/interaction?notebookId='+latest.id+'&limit=1000');
+      const kinds=new Set(ix.events.map(e=>e.kind));
+      for(const k of ['type','read_result','reading_confirm','reveal']) assert.ok(kinds.has(k),id+' 事件日志缺 '+k);
+      if(id==='cpGravity'){
+        const levels=ix.events.filter(e=>e.kind==='hint').map(e=>e.level);
+        assert.deepEqual(levels.slice(0,2),[1,2],'提示层数按次记进事件日志');
+      }
+      assert.ok(ix.events.every(e=>e.notebookId===latest.id && typeof e.at==='string'),'事件带笔记本与时间');
+      assert.ok(ix.events.filter(e=>e.quote).every(e=>e.quote.length<=40),'引用最多 40 字');
       await clickBook(page,latest.title);
       const resumed=await page.waitFor(`!!document.querySelector('#cpCompare')`,5000);
       if (!resumed) await shot(id+'-resume');

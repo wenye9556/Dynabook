@@ -1,4 +1,5 @@
 import {trace} from './lesson-gravity.js';
+import {readBackLabel, READ_BACK_BOX} from './read-back.js';
 
 // Same witnesses as lesson-cards.js; diagrams are teaching models, not historical artifacts or experiments.
 export function paintCard(c,p,lang,colors) {
@@ -78,8 +79,10 @@ export function paintCard(c,p,lang,colors) {
       for(const ch of words){if(ch==='\n'||c.measureText(current+ch).width>995){lines.push(current);current='';}if(ch!=='\n')current+=ch;}
       if(current)lines.push(current);
       const samples=lines.slice(0,4);if(lines.length>4)samples[3]+='…';
-      samples.forEach((row,j)=>label(row,82,754+i*300+j*48,35,colors.user,995));
+      samples.forEach((row,j)=>label(row,82,READ_BACK_BOX.studentTextTop+i*300+j*48,35,colors.user,995));
     }
   }
+  // 读回上纸：确认之后，用黑笔在初笔框标题行右侧写「我读到：…」；学生红字从下一行（754）开始，互不覆盖。
+  if(p.reading?.quote) label(readBackLabel(p.reading.quote,lang),560,701,28,ink,580);
   c.restore();
 }

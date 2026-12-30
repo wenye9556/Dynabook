@@ -19,6 +19,7 @@ const CACHE = "dynabook-v1";
 const PRECACHE = [
   "index.html", "style.css", "tokens.css", "shell.css", "shell.js", "app.js", "i18n.js",
   "paper-session.js", "lesson-save.js", "lesson-gravity.js", "lesson-cards.js", "lesson-art.js",
+  "interaction-log.js", "read-back.js",
   "lab.html", "lab.css", "lab.js", "map.html", "map.css", "map.js",
   "p0.css", "p0-ui.js", "i18n-p0.js",
   "teacher.html", "teacher.css", "teacher.js", "report.html", "report.css", "report.js",

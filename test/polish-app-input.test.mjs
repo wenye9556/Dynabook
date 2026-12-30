@@ -83,6 +83,7 @@ async function startFakeModel() {
     const text = fakeMode === "prose" ? "好的，我来给你讲讲月亮为什么不会掉下来。"
       : /illustrator/i.test(body) ? Array.from({ length: 24 }, (_, i) => JSON.stringify({ op: "path", d: `M ${20 + i * 6} ${30 + i * 4} L ${300 - i * 4} ${60 + i * 9}`, width: 2.5 })).join("\n")
       : fakeMode === "draw" ? JSON.stringify({ op: "draw", subject: "地球", label: "地球", x: 80, y: 200, w: 500, h: 400 })   // 单行、约定格式：这一段和解析无关，修复前后都走得通
+      : fakeMode === "see" ? JSON.stringify({ op: "see", text: "我看到你写了一个问号" }) + "\n" + JSON.stringify({ op: "write", text: "好", x: 100, y: 150, w: 200, size: 34 })
       : JSON.stringify(FAKE_ARRAY);
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     const ev = (n, d) => res.write(`event: ${n}\ndata: ${JSON.stringify(d)}\n\n`);
@@ -757,6 +758,31 @@ test("课堂页输入手感 / 墨水屏 / 出错提示（隔离实例 + 无头 E
       assert.ok(await page.waitFor(`!document.querySelector('#replayWarn').classList.contains('hidden')`, 15000), "切到了演示回放");
       const banner = await page.ev(`document.querySelector('#replayWarn span').textContent`);
       assert.ok(banner.includes(ERR.zh.badKey), `横幅里保留了原因（Key 不能用）：${banner}`);
+    });
+    // 放在用真实回合那一台的最后一个：它会改掉那一台的接口配置
+    await t.test("M0 自由纸：see 上主画面、轮次条常显、交互事件落盘", async () => {
+      await openApp(real.base);
+      fakeMode = "see";
+      await createViaUi(page, "看见我");
+      assert.ok(await page.waitFor(`!document.querySelector('#seeToast').classList.contains('hidden')`, 15000), "see 浮层出现在主画面");
+      const toast = await page.ev(`document.querySelector('#seeToast').textContent`);
+      assert.ok(toast.includes("我读到") && toast.includes("我看到你写了一个问号"), toast);
+      assert.ok(await page.waitFor(`!${BUSY}`, 15000), "回合结束");
+      const bar = await page.ev(`(() => { const b = document.querySelector('#turnBar'); return { hidden: b.hidden, phase: b.dataset.phase, text: b.textContent }; })()`);
+      assert.equal(bar.hidden, false, "电脑端轮次条也显示");
+      assert.equal(bar.phase, "write");
+      assert.ok(bar.text.includes("该你写"), bar.text);
+      const id = (await real.api("/api/notebooks")).find((b) => b.title === "看见我").id;
+      let events = [];
+      for (let i = 0; i < 30 && !events.some((e) => e.kind === "read_result"); i++) { await sleep(150); events = (await real.api(`/api/interaction?notebookId=${id}`)).events; }
+      const kinds = events.map((e) => e.kind);
+      for (const k of ["ai_turn_start", "read_result", "ai_turn_end"]) assert.ok(kinds.includes(k), `事件日志缺 ${k}：${kinds.join(",")}`);
+      const read = events.find((e) => e.kind === "read_result");
+      assert.ok(read.quote.includes("我看到你写了") && read.quote.length <= 40);
+      assert.ok(events.every((e) => e.notebookId === id && typeof e.at === "string"));
+      fakeMode = "array";
+      await clickSel(page, "#btnBack");
+      assert.ok(await page.waitFor(SHELF));
     });
     // 放在用真实回合那一台的最后一个：它会改掉那一台的接口配置
     await t.test("设置没存上时不关设置框：换了接口地址又没带新 Key → 那句人话写在框里、Key 输入框能改；改好再存才关", async () => {

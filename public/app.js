@@ -3,7 +3,8 @@ import { t, setLang, getLang, applyI18n, readPreferredLang, rememberLang } from 
 import {guides,matchGuide,courseFor} from "./guide-data.js";
 import {lessonShelf,mountPaper} from './paper-session.js';
 let paperSession = null;
-import { echo, extend, glyphRuns, localAction, place, repeats, validAction } from "./roam.js";
+import {logInteraction, flushInteraction} from './interaction-log.js';
+import {echo, extend, glyphRuns, localAction, place, repeats, validAction} from "./roam.js";
 const W = 1200, H = 1600;                 // 一页纸的逻辑尺寸
 const IDLE_MS = 1200;                     // 停笔多久后自动回应（汉字笔间停顿常在 0.3–1s：再短会在字没写完时发请求；落笔时 clearTimeout 会取消它）
 const FONT_ZH = 'KaiTi, STKaiti, "楷体", "Kaiti SC", serif';
@@ -58,6 +59,8 @@ const bctx = base.getContext("2d");
 const mctx = document.createElement("canvas").getContext("2d"); // 量字用
 
 const page = () => nb.pages[nb.pageIndex];
+// 交互事件日志：只记过程（触发 / 读回 / 接受 / 圈问），不存手写图像，不进证据账本。
+const ix = (kind, data = {}) => { if (nb) logInteraction(kind, { notebookId: nb.id, pageId: page()?.id || "p" + nb.pageIndex, ...data }); };
 
 // ---------------- API ----------------
 // 红线 11：把技术性错误映射成学习者语言；原始 message 只进 console
@@ -338,6 +341,7 @@ function applyDevice() {
   document.body.dataset.device = device;
   if (device === "desktop" && sideOpen) setSide(false);
   syncStageNotice();   // 电脑 ↔ 平板 / 手机之间切换：提示条只在没有常驻状态栏时出现
+  syncTurnBar();
   if (changed && nb) { zoom = clampZoom(zoom); if (zoom === 1) { panX = panY = 0; } }
 }
 let resizeTimer = 0;
@@ -570,7 +574,7 @@ function endStroke(e) {
   }
   if (!live) return;
   const s = live; live = null;
-  if (paperSession) { paperSession.add(s); return; }
+  if (paperSession) { paperSession.add(s, { pointerType: activeType }); return; }
   if (s.kind === "lasso") {
     const b = bboxOf(s);
     if (b[2] < 20 || b[3] < 20) { requestPresent(); return; }
@@ -578,12 +582,14 @@ function endStroke(e) {
     else requestPresent();
     pendingLasso = b.map(Math.round);
     setTool("pen");
+    ix("lasso");
     armIdle(roaming() ? 250 : 1200);
     return;
   }
   // 抬笔就存，不等 800ms 防抖（front1-03）：只发内容、不重画缩略图，所以很便宜；缩略图照旧由防抖的那一次刷新。
   // 这样抬笔后马上刷新 / 关页也不会丢这一笔，离开前的兜底保存只是第二道保险
   commitChange([], [s]);
+  ix("ink_burst", { strokes: 1, pointerType: activeType });
   sendSave();
   armIdle(roaming() ? 1050 : IDLE_MS);
 }
@@ -1339,15 +1345,16 @@ async function runReplay(trigger, lasso = null, why = "") {
 
 async function replayTurn(trigger) {
   if (busy || !nb) return;
-  const book = nb;
+  const book = nb, t0 = Date.now();
   busy = true; clearTimeout(idleTimer); lastTurnTrigger = trigger;
   turnTimedOut = false; turnUserStopped = false; switchToReplayRequested = false;
+  ix("ai_turn_start", { trigger, replay: true });
   const lasso = trigger === "lasso" ? pendingLasso : null;
   pendingLasso = null;
   let done = false;
   try { done = await runReplay(trigger, lasso); if (done) setStatus(t("stReplay")); }
   catch (e) { if (nb === book) setStatus(shown(e), "err", { label: t("retry"), run: () => replayTurn(trigger) }); }
-  finally { if (nb === book) busy = false; }   // 中途离开的话 busy 已经在 cancelTurn 里复位，这里不能再碰（可能已经开着别的本）
+  finally { if (nb === book) { busy = false; ix("ai_turn_end", { trigger, replay: true, totalMs: Date.now() - t0 }); } }   // 中途离开的话 busy 已经在 cancelTurn 里复位，这里不能再碰（可能已经开着别的本）
 }
 
 async function aiTurn(trigger) {
@@ -1358,6 +1365,8 @@ async function aiTurn(trigger) {
   clearTimeout(idleTimer);
   lastTurnTrigger = trigger;
   turnTimedOut = false; turnUserStopped = false; switchToReplayRequested = false;
+  ix("ai_turn_start", { trigger, replay: false });
+  if (trigger === "ask") ix("ask");
   const me = liveTurn = beginTurn();
   const ctl = new AbortController();
   watchAbort(me, ctl);
@@ -1411,6 +1420,7 @@ async function aiTurn(trigger) {
     clearTimeout(turnTimer); clearTimeout(slowTimer);
     if (me.alive()) { turnAbort = null; $("#btnStop").classList.add("hidden"); $("#btnReplay").classList.add("hidden"); }
     if (liveTurn === me) liveTurn = null;
+    ix("ai_turn_end", { trigger, totalMs: Date.now() - turnStart, replay: false });
   }
   // 笔记本在别处被删了：这一回合到此为止，状态栏换成「已经不在了」的说明和回书架的路（walk-04）
   if (nbGone && nb === me.nb) { busy = false; notebookGone(); return; }
@@ -1447,6 +1457,7 @@ function setStatus(text, cls = "", action = null, more = null) {
   // 平板 / 手机上状态栏在收起的抽屉里（front1-04）：出错时主画面上再弹一条提示，立刻看得见。电脑端状态栏常驻，不重复弹；
   // 同一句连着报两次（比如两幅插画都没画出来）只弹一次
   if (cls === "err" && device !== "desktop") { if (lastErrToast !== text) toast(text, 6000); lastErrToast = text; } else lastErrToast = null;
+  syncTurnBar();
 }
 
 // ---------------- 主画面提示条（front1-04）----------------
@@ -1472,6 +1483,23 @@ function syncStageNotice() {
   for (const a of acts) stageNotice.append(btn(a.textContent, () => a.click()));
 }
 for (const el of [$("#status"), $("#btnStop"), $("#btnReplay")]) new MutationObserver(syncStageNotice).observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+
+// ---------------- 轮次条（M0）----------------
+// 常显「现在轮到谁」：该你写 / 正在看你的字 / 边讲边画 / 这一页写完了。电脑、平板、手机都显示；颜色之外有文字，墨水屏可读。
+const turnBar = $("#turnBar");
+function turnPhase() {
+  if (paperSession) return paperSession.phase?.() || "write";
+  if (busy) return drawing ? "draw" : "read";
+  return "write";
+}
+function syncTurnBar() {
+  if (!turnBar) return;
+  if (!nb || $("#notebook").classList.contains("hidden")) { turnBar.hidden = true; return; }
+  const phase = turnPhase();
+  turnBar.hidden = false;
+  turnBar.dataset.phase = phase;
+  turnBar.textContent = t({ write: "turnWrite", read: "turnRead", draw: "turnDraw", done: "turnDone" }[phase] || "turnWrite");
+}
 
 // ---------------- 指令执行 ----------------
 const clampX = (x) => Math.max(10, Math.min(W - 10, Number(x) || 0));
@@ -1905,7 +1933,7 @@ async function execOp(op, me) {
   const ok = me?.alive;
   switch (op.op) {
     case "see":
-      if (op.text && !/^(开场|opening)$/i.test(op.text.trim())) { nb.log.push({ who: "see", text: op.text, at: Date.now() }); addSee(op.text); }
+      if (op.text && !/^(开场|opening)$/i.test(op.text.trim())) { nb.log.push({ who: "see", text: op.text, at: Date.now() }); addSee(op.text); showSee(op.text); ix("read_result", { quote: op.text, trigger: lastTurnTrigger }); }
       setStatus(t("stWriting"), "busy");
       return;
     case "write": case "path": case "arrow": case "circle": case "ellipse": {
@@ -1969,12 +1997,14 @@ function updateGhostBar() {
   $("#ghostBar").classList.toggle("hidden", !has && !draft);
 }
 $("#btnAccept").onclick = () => {
+  ix("accept");
   if (roaming()) return finishDraft(true);
   const ghosts = page().items.filter((i) => i.ghost && i.prog === undefined);
   commitChange(ghosts, ghosts.map((g) => ({ ...g, id: uid(), ghost: false })));
   nb.log.push({ who: "sys", text: M().accepted, at: Date.now() });
 };
 $("#btnDismiss").onclick = () => {
+  ix("dismiss");
   if (roaming()) return finishDraft(false);
   const ghosts = page().items.filter((i) => i.ghost && i.prog === undefined);
   commitChange(ghosts, []);
@@ -2004,6 +2034,17 @@ function addSee(text) {
   ul.prepend(li);
   while (ul.children.length > 8) ul.lastChild.remove();
 }
+// 自由纸的「我读到」上主画面：大字浮层停 4.5 秒（侧栏照旧留档）。只在新回应时弹，重新打开笔记本时不逐条回放。
+let seeToastTimer = null;
+function showSee(text) {
+  const el = $("#seeToast");
+  if (!el || !text) return;
+  el.textContent = t("seeOnPaper", text);
+  el.classList.remove("hidden");
+  clearTimeout(seeToastTimer);
+  seeToastTimer = setTimeout(() => el.classList.add("hidden"), 4500);
+}
+function hideSee() { clearTimeout(seeToastTimer); $("#seeToast")?.classList.add("hidden"); }
 function goPage(i) {
   if (roaming()) clearRoam();
   nb.pageIndex = Math.max(0, Math.min(nb.pages.length - 1, i));
@@ -2647,6 +2688,7 @@ async function openNotebook(id, sharedLesson = false) {
   $("#btnRemix .lbl").textContent = t("remix");
   nb.log ||= []; nb.profileNotes ||= []; nb.pages ||= [{ items: [] }];
   history.clear();
+  hideSee();
   $("#shelf").classList.add("hidden");
   $("#notebook").classList.remove("hidden");
   document.body.dataset.page = "immersive-notebook";   // 进入沉浸态：导航壳卸下（shell.js 监听 data-page）
@@ -2656,8 +2698,9 @@ async function openNotebook(id, sharedLesson = false) {
     $('#notebook').classList.add('cp-active');
     $('#cpDock').hidden=$('#cpHeader').hidden=false;
     paperSession=mountPaper(book, {redraw:renderBase,resize,draw:drawItem,colors:COLORS,
-      isWriting:()=>activePointer!==null, open:id=>openNotebook(id,true),leave:leaveLesson});
+      isWriting:()=>activePointer!==null, open:id=>openNotebook(id,true),leave:leaveLesson,onPhase:syncTurnBar});
     resize();
+    syncTurnBar();
     return;
   }
   $("#nbTitle").textContent = nb.title;
@@ -2684,8 +2727,10 @@ function leaveLesson() {
   $('#cpDock').hidden=$('#cpHeader').hidden=true;
   touches.clear();pinch=null;blockTouch=false;
   nb=null;
+  hideSee();
   document.body.classList.remove('pen-down','zoomed');
   setSide(false);resetZoom();
+  syncTurnBar();
   $('#notebook').classList.add('hidden');$('#shelf').classList.remove('hidden');
   document.body.dataset.page='learn';
   loadShelf({returning:true});
@@ -2707,9 +2752,11 @@ async function backToShelf(force = false) {
   $("#btnReplay").classList.add("hidden");
   hideReplayWarn();
   nb = null;
+  hideSee();
   document.body.classList.remove("pen-down", "zoomed");
   setSide(false); resetZoom();
   syncStageNotice();
+  syncTurnBar();
   $("#notebook").classList.add("hidden");
   $("#shelf").classList.remove("hidden");
   document.body.dataset.page = "learn";   // 回到书架态：导航壳装回

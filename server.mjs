@@ -1,5 +1,5 @@
 // Dynabook 本地服务：只负责启动与路由装配（M3-1 拆分）。
-// 业务路由在 routes/（data / notebooks / p0 / ai / static），HTTP 工具在 lib/http.mjs，
+// 业务路由在 routes/（data / notebooks / p0 / interaction / ai / static），HTTP 工具在 lib/http.mjs，
 // 存储与配置在 lib/store.mjs，AI 客户端在 lib/ai-client.mjs，演示回放在 lib/mock.mjs，LAN 口令门在 lib/lan.mjs。
 import http from "node:http";
 import os from "node:os";
@@ -11,6 +11,7 @@ import { handleStatic } from "./routes/static.mjs";
 import { handleData } from "./routes/data.mjs";
 import { handleNotebooks } from "./routes/notebooks.mjs";
 import { handleP0 } from "./routes/p0.mjs";
+import { handleInteraction } from "./routes/interaction.mjs";
 import { handleAi } from "./routes/ai.mjs";
 
 // 默认 5179（2026-12-27 第六轮 T6 起）：与同机的原版快照（基础/，默认 5178）分开，两个版本同时跑不抢端口。
@@ -26,6 +27,7 @@ async function handleApi(req, res, url) {
   if (await handleData(req, res, url, p, m)) return;
   if (await handleNotebooks(req, res, url, p, m)) return;
   if (await handleP0(req, res, url, p, m)) return;
+  if (await handleInteraction(req, res, url, p, m)) return;
   if (await handleAi(req, res, url, p, m)) return;
   throw httpError(404, "no such api");
 }

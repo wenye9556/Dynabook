@@ -5,6 +5,8 @@ import {cardFor, coursePages} from './lesson-gravity.js';
 import {courses, getCard, lessonBeats} from './lesson-cards.js';
 import {paintCard} from './lesson-art.js';
 import {createQueue, request, drafts, removeDraft} from './lesson-save.js';
+import {readBackLabel} from './read-back.js';
+import {logInteraction} from './interaction-log.js';
 
 const $ = id=>document.getElementById(id);
 const L = (zh,en)=>getLang()==='en'?en:zh;
@@ -146,6 +148,8 @@ function paint(c,p,colors) {
       if(row<5)label(s,80,top+108+row*49,37,colors.user);
     }
   }
+  // 读回上纸：确认之后，用黑笔在学生红字旁写「我读到：…」（标题行右侧，不盖住红字）。
+  if (p.reading?.quote) label(readBackLabel(p.reading.quote,getLang()),600,879,28,colors.ai,540);
   c.restore();
 }
 function crop(pg,draw) {
@@ -158,10 +162,13 @@ function crop(pg,draw) {
   return el.toDataURL('image/png');
 }
 
-export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}) {
+export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,onPhase}) {
   const pg=()=>book.pages[book.pageIndex];
   const tools=$('cpTools'), status=$('cpSave'), help=$('cpHelp'), message=$('cpMessage');
-  let caps={}, alive=true, locked=false, generation=0, ctl=null, undoStack=[], redoStack=[];
+  let caps={}, alive=true, locked=false, generation=0, ctl=null, undoStack=[], redoStack=[], stepAt=Date.now(), inkLogged=new Set();
+  const hintLevels=new Map();   // 每页已看到的提示层数（只在内存里，不写进页面存档）
+  // 交互事件日志：只记过程（读 / 确认 / 改读 / 揭示 / 落笔），不存手写图像，不进证据账本。
+  const ix=(kind,data={})=>logInteraction(kind,{notebookId:book.id,pageId:pg().id,slot:pg().step,step:pg().step,...data});
   const spec=book.dialogueLesson, course=lessonBeats(spec), stage=spec.scriptVersion==='stage';
   const readonly = spec.v!==1 || !validPages(book.pages,spec);
   const clock=$('cpClock'), began=performance.now();
@@ -197,12 +204,15 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
     if (locked || readonly) return;
     invalidate(); fn(pg()); queue.mark(); show(); redraw();
   }
-  function next(step) {change(p=>{p.step=step;undoStack=[];redoStack=[];});}
-  function add(item) {
+  function next(step) {const from=pg().step;change(p=>{p.step=step;undoStack=[];redoStack=[];});stepAt=Date.now();inkLogged.clear();if(from==='predict'&&step==='reason')ix('reveal',{step:'path'});else if(from==='test'&&step==='explain')ix('reveal',{step:'compare'});}
+  function add(item,meta={}) {
     if (!canWrite()) return;
     const p=pg();
     item.slot=p.step; item.w=5;
+    const first=Boolean(meta.pointerType)&&!inkLogged.has(p.id+':'+p.step);
+    if(first)inkLogged.add(p.id+':'+p.step);
     change(()=>{p.items.push(item);undoStack.push(item);redoStack=[];});
+    if(first)ix('ink_burst',{strokes:1,pointerType:meta.pointerType,firstStrokeMs:Date.now()-stepAt});
     if (p.step==='launch'&&!speed(p)) message.textContent=L('请撤销，再从圆点向右画长一点，尽量水平。','Undo and draw a longer, level arrow from the dot.');
   }
   function canWrite(){ return alive && !readonly && !locked && pg().step!=='done'; }
@@ -219,13 +229,14 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
   }
   function writeWords() {
     const key=pg().step;
-    openEditor(pg().words[key],value=>change(p=>{p.words[key]=value;}),L('代笔 · 写在当前这格','Type in this space'));
+    openEditor(pg().words[key],value=>{change(p=>{p.words[key]=value;});ix('type',{slot:key,step:key,chars:value.length});},L('代笔 · 写在当前这格','Type in this space'));
   }
   function newAttempt() {
     if (book.pages.length>=32) return;
-    change(()=>{book.pages.push(freshPage(uid(),true));book.pageIndex=book.pages.length-1;undoStack=[];redoStack=[];});
+    change(()=>{book.pages.push(freshPage(uid(),true));book.pageIndex=book.pages.length-1;undoStack=[];redoStack=[];});stepAt=Date.now();inkLogged.clear();
   }
   function compare() {
+    ix('compare');
     const d=dialog(course&&!stage?courses[spec.subject][getLang()]:L('同一初速 · 对照我的两次解释','Same speed · compare my explanations'));
     for (const [i,p] of book.pages.entries()) {
       if (!p.reading) continue;
@@ -237,23 +248,44 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
     closeButton(d);
   }
   function confirmReading(r) {
+    ix('read_result',{origin:r.origin,intent:r.intent,quote:r.quote});
     const d=dialog(originName(r.origin));
     text(d,L('我读成了：','I read: ')+r.quote);
     const card=cardFor(pg());
     const choices=card ? {a:card.routes.a.name[getLang()],b:card.routes.b.name[getLang()]} : {orbit_without_gravity:L('没有引力','No gravity'),gravity_turns_velocity:L('引力仍在','Gravity still acts'),net_force_zero:L('合力为零','Zero net force')};
-    const commit=c=>{d.close();change(p=>{p.reading=c;p.step='test';undoStack=[];redoStack=[];});};
+    const commit=c=>{d.close();ix('reading_confirm',{origin:c.origin,intent:c.intent,quote:c.quote});change(p=>{p.reading=c;p.step='test';undoStack=[];redoStack=[];});stepAt=Date.now();inkLogged.clear();};
     if(choices[r.intent]) {
       text(d,L('你的意思是：','Did you mean: ')+choices[r.intent]+'?');
       button(d,'cpConfirm',L('是，继续','Yes, continue'),()=>commit(r),true);
-    } else text(d,L('这是一句提问或意思不明确。请改读法，或亲自标出要检验的说法。','Is this a question? Clarify it or choose the claim you want to test.'));
+    } else {
+      text(d,L('这是一句提问或意思不明确。请改读法，或亲自标出要检验的说法。','Is this a question? Clarify it or choose the claim you want to test.'));
+      if(card?.hints?.length) button(d,'cpUnclearHint',L('给一点提示','A small hint'),()=>{d.close();showHint();});
+    }
     button(d,'cpCorrect',L('改读法','Correct reading'),()=>{d.close();openEditor(r.quote,value=>{
-      change(p=>{p.words.reason=value;});confirmReading(reading(pg(),value,'manual'));
+      change(p=>{p.words.reason=value;});ix('reading_correct',{origin:'manual',quote:value});confirmReading(reading(pg(),value,'manual'));
     },L('只改读法，原笔保留','Correct the reading, keep the ink'));});
-    for(const [k,v] of Object.entries(choices)) if(k!==r.intent) button(d,'cp-'+k,v,()=>commit(reading(pg(),r.quote,'manual',k)));
+    for(const [k,v] of Object.entries(choices)) if(k!==r.intent) button(d,'cp-'+k,v,()=>{ix('reading_correct',{origin:'manual',intent:k,quote:r.quote});commit(reading(pg(),r.quote,'manual',k));});
     closeButton(d);
+  }
+  // 阶梯提示：只给方向或示范第一步，不揭结论；每页最多两层，按层记进交互事件（不写页面存档）。
+  function showHint() {
+    const card=cardFor(pg()); if(!card?.hints?.length) return;
+    const id=pg().id; let level=hintLevels.get(id)||0;
+    if(!level){level=1;hintLevels.set(id,level);ix('hint',{level});}
+    const d=dialog(L('一点提示','A small hint'));
+    const body=text(d,'');
+    const more=button(d,'cpMoreHint',L('再提示一点','One more hint'),()=>{},true);
+    const paint=()=>{
+      body.textContent=card.hints[level-1][getLang()];
+      const done=level>=card.hints.length;
+      more.textContent=done?L('回到纸上写','Back to the paper'):L('再提示一点','One more hint');
+      more.onclick=()=>{ if(done){d.close();return;} level++; hintLevels.set(id,level); ix('hint',{level}); paint(); };
+    };
+    paint(); closeButton(d);
   }
   async function read(kind,payload) {
     invalidate(); const token=generation,p=pg(); ctl=new AbortController();const {signal}=ctl;
+    ix('read_request',{origin:kind});
     const timeout=setTimeout(()=>{if(token===generation){invalidate();show();message.textContent=L('没等到回应，请在本机继续。','No reply. Continue locally.');}},12000);
     show();
     try {
@@ -282,7 +314,9 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
     closeButton(d);
   }
   function show() {
+    onPhase?.();
     const p=pg(),k=p.step;
+    $('notebook').dataset.readBack=p.reading?.quote?readBackLabel(p.reading.quote,getLang()):'';
     tools.replaceChildren();
     const lang=getLang(), card=cardFor(p), route=card?.routes[p.reading?.intent];
     if(stage) tick();
@@ -317,6 +351,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
         if (focus(p).length && !p.words.reason) act('cpManual',L('自己标意思','Clarify myself'),()=>{
           openEditor('',value=>{change(page=>{page.words.reason=value;});confirmReading(reading(p,value,'manual'));},L('写出这一笔的原意','What did you mean here?'));
         });
+        if(card?.hints?.length) act('cpHint',L('给一点提示','A small hint'),showHint);
         act('cpRead',p.words.reason?L('核对意思','Check meaning'):L('本机读字','Read locally'),()=>{
           if (p.words.reason) confirmReading(reading(p,p.words.reason,'local'));else read('ink',{});
         },true).disabled=!hasInput(p);
@@ -324,6 +359,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
       }
     } else if(k==='test') {
       act('cpCheck',L('看看对照','Compare'),()=>next('explain'),true).disabled=!hasInput(p);
+      if(!hasInput(p) && card?.hints?.length) act('cpHint',L('给一点提示','A small hint'),showHint);
       if(!hasInput(p)) act('cpRevise',L('改读法','Correct reading'),()=>confirmReading(p.reading));
     } else if (k==='explain') {
       act('cpFinish',L('收笔','Finish'),()=>next('done'),true).disabled=!hasInput(p);
@@ -365,8 +401,9 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
   }
   function flip(n){
     if (locked||isWriting()||!book.pages[book.pageIndex+n]) return;
-    if(readonly){book.pageIndex+=n;show();redraw();return;}
+    if(readonly){book.pageIndex+=n;stepAt=Date.now();inkLogged.clear();show();redraw();return;}
     change(()=>{book.pageIndex+=n;undoStack=pg().items.filter(i=>i.slot===pg().step);redoStack=[];});
+    stepAt=Date.now();inkLogged.clear();ix('step',{step:pg().step,slot:pg().step});
   }
   $('cpPrev').onclick=()=>flip(-1);$('cpNext').onclick=()=>flip(1);
   $('cpUndo').onclick=()=>undo();$('cpRedo').onclick=()=>undo(true);
@@ -396,8 +433,9 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
     if(cardFor(p)&&p.beat!=='P1') paintCard(c,p,getLang(),colors);
     else paint(c,p,colors);
   },add,canWrite,undo,readonly,
+    phase(){return locked||ctl?'read':pg().step==='done'?'done':'write';},
     start(){if(ctl){invalidate();show();}},
     stop(){invalidate();show();},get dirty(){return queue.dirty;},
-    destroy(){alive=false;document.querySelectorAll('.cp-dialog').forEach(el=>el.remove());clearInterval(timer);clock.hidden=true;exportButton.remove();invalidate();observer?.disconnect();for(const id of ['cpPrev','cpNext','cpUndo','cpRedo','cpBack','cpRetry','cpCopy'])$(id).onclick=null;tools.replaceChildren();}
+    destroy(){alive=false;document.querySelectorAll('.cp-dialog').forEach(el=>el.remove());clearInterval(timer);clock.hidden=true;exportButton.remove();invalidate();observer?.disconnect();for(const id of ['cpPrev','cpNext','cpUndo','cpRedo','cpBack','cpRetry','cpCopy'])$(id).onclick=null;tools.replaceChildren();$('notebook').dataset.readBack='';}
   };
 }
