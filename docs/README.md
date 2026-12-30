@@ -17,7 +17,7 @@
 
 | 文件 | 是什么 |
 |---|---|
-| [改造计划-7.md](改造计划-7.md) | **第七轮 · 可交互手写笔记本 M0–M6（当前）**：读回上纸、轮次条、`see` 上主画面、交互事件日志、物理阶梯提示与六条铁律测试；主笔记本一张纸（整页可见、任务句、「写好了」、空白页占位、首启不自动开场）；三科同引擎（`course-specs.js` 作者化六拍脚本 + `course-engine.js` 最小引擎 + `course-art.js` 新拍图）；鼠标可读义（「我来标意思」选路）、修订追踪（初稿→改稿 + 自由纸 undo/redo/erase）；Module 3 DIS 层（`interact-schema.js` 校验 / lint / 干跑 + `interact-library.js` 八模板中英 16 条 + `/api/ai/lesson-activity` 失败回落 + `activity.html` 互动卡渲染页）；真实读义基线（`scripts/reading-baseline.mjs`）；M6 可视化升级（`sketch.js` 共享画布笔触，互动卡两栏布局与六类揭示图重绘，共笔课示意图与 P1 发射页重绘，模型接口切换为 `deepseek-v4.1-flash`） |
+| [改造计划-7.md](改造计划-7.md) | **第七轮 · 可交互手写笔记本 M0–M7（当前）**：读回上纸、轮次条、`see` 上主画面、交互事件日志、物理阶梯提示与六条铁律测试；主笔记本一张纸（整页可见、任务句、「写好了」、空白页占位、首启不自动开场）；三科同引擎（`course-specs.js` 作者化六拍脚本 + `course-engine.js` 最小引擎 + `course-art.js` 新拍图）；鼠标可读义（「我来标意思」选路）、修订追踪（初稿→改稿 + 自由纸 undo/redo/erase）；Module 3 DIS 层（`interact-schema.js` 校验 / lint / 干跑 + `interact-library.js` 八模板中英 16 条 + `/api/ai/lesson-activity` 失败回落 + `activity.html` 互动卡渲染页）；真实读义基线（`scripts/reading-baseline.mjs`）；M6 可视化升级（`sketch.js` 共享画布笔触，互动卡两栏布局与六类揭示图重绘，共笔课示意图与 P1 发射页重绘，模型接口切换为 `deepseek-v4.1-flash`）；M7 局域网测试收集（登录页测试者代号、笔记本 / 回收站 / 交互事件按 tester 隔离、`collect:report` 汇总、`启动-局域网测试-5179.bat`） |
 | [计划回顾与完成度.md](计划回顾与完成度.md) | **M5 收尾时点**：G0–G5 / M0–M5 对照、仍需人与真机的项、环境事实（Key 可用但共笔课在线读义需预算环境变量；模型端点限速） |
 | [改造计划-6.md](改造计划-6.md) | 第六轮 · 体检整改（历史）：变异测试、报告指纹、红线例外、docs 索引、qa 基线刷新 |
 

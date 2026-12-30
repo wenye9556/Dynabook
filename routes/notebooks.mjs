@@ -12,6 +12,7 @@ import { guides, courseFor } from "../public/guide-data.js";
 import { scheduleGuideSync } from "../lib/guide-sync.mjs";
 import { ensureInkWorker } from "../lib/ai-client.mjs";
 import { trashAdd, trashList, trashRestore, trashRemove } from "../lib/trash.mjs";
+import { testerOf } from "../lib/lan.mjs";
 
 // 新建笔记本时「目的」的上限：宽松，但要有个头——它每回合都进模型上下文，不设上限的话 1MB 也会原样入库
 const PURPOSE_MAX = 300;
@@ -54,8 +55,10 @@ function titleFrom(text) {
 
 export async function handleNotebooks(req, res, url, p, m) {
   if (p === "/api/notebooks" && m === "GET") {
+    const tester = testerOf(req);
     const list = fs.readdirSync(NB_DIR).filter((f) => f.endsWith(".json")).map((f) => {
       const nb = readJson(path.join(NB_DIR, f), null);
+      if (!nb || (tester && nb.tester !== tester)) return null;
       // guide：引导课本是哪一门（书架据此画科目封面）；非引导本为 null
       return nb && { id: nb.id, ...(nb.dialogueLesson ? {
         sharedLesson:true, lessonSubject:nb.dialogueLesson.subject, lessonVersion:nb.dialogueLesson.scriptVersion,
@@ -72,9 +75,11 @@ export async function handleNotebooks(req, res, url, p, m) {
     if (typeof body.purpose !== "string" || !body.purpose.trim()) throw httpError(400, ERR[lang].noPurpose);
     for (const k of Object.keys(FIELDS)) if (!isText(body[k])) throw notText(k, lang, CREATED);
     const purpose = body.purpose.trim().slice(0, PURPOSE_MAX);   // 过长截断，不报错
+    const tester = testerOf(req);
     const now = new Date().toISOString();
     const nb = {
       id: crypto.randomUUID(),
+      ...(tester ? { tester } : {}),
       ...(body.mode==="discovery"?{mode:"discovery"}:{}),
       ...(body.mode === "roam" ? { mode: "roam" } : {}),
       ...(Object.hasOwn(guides,body.guide)?{mode:"guide",guide:body.guide,title:courseFor(body.guide,lang).title}:{}),
@@ -105,8 +110,13 @@ export async function handleNotebooks(req, res, url, p, m) {
 
   let mm;
   if ((mm = p.match(/^\/api\/notebooks\/([a-z0-9-]+)$/i))) {
+    const tester = testerOf(req);
+    const owned = (book) => {
+      if (tester && book.tester !== tester) throw httpError(404, ERR[loadConfig().lang].noNotebook);
+      return book;
+    };
     if (m === "GET") {
-      const book = loadNotebook(mm[1]);
+      const book = owned(loadNotebook(mm[1]));
       if (book.dialogueLesson && url.searchParams.get('lessonReader')!=='1') rejectLesson();
       if (book.mode === "roam" && !isMock() && process.platform === "win32" && process.env.DYNA_WINDOWS_INK !== "0") {
         ensureInkWorker();
@@ -116,7 +126,7 @@ export async function handleNotebooks(req, res, url, p, m) {
     }
     if (m === "PUT") {
       const body = await readBody(req);
-      const old = loadNotebook(mm[1]);
+      const old = owned(loadNotebook(mm[1]));
       if (old.dialogueLesson) {
         const next = lessonSave(old,body);
         if (next!==old) writeJson(nbFile(old.id),next);
@@ -140,6 +150,7 @@ export async function handleNotebooks(req, res, url, p, m) {
         if (Number.isSafeInteger(old?.rev) && rev < old.rev) throw httpError(409, say(lang, "staleSave"), "stale_save");
       }
       const nb = { ...old, ...body, id: old.id, createdAt: old.createdAt, updatedAt: new Date().toISOString() };
+      if (old.tester) nb.tester = old.tester; else delete nb.tester;
       writeJson(nbFile(nb.id), nb);
       // P0：引导课保存后异步同步证据，不阻塞/不拖慢保存；读取图谱/报告前会 drain 兜底。
       if (nb.mode === "guide" && nb.journey) scheduleGuideSync(nb);
@@ -149,6 +160,7 @@ export async function handleNotebooks(req, res, url, p, m) {
     if (m === "DELETE") {
       // 不直接删文件：整本挪进回收站，保留期内可以恢复（walk-05，见 lib/trash.mjs）。
       // 文件本来就不在时什么都不做——与原先一样回「成功」，回收站里也不多出条目
+      if (tester && fs.existsSync(nbFile(mm[1]))) owned(loadNotebook(mm[1]));
       trashAdd(mm[1]);
       sendJson(res, 200, { ok: true });
       return true;
@@ -157,19 +169,19 @@ export async function handleNotebooks(req, res, url, p, m) {
 
   // ---------- 回收站（逻辑与文件布局见 lib/trash.mjs）----------
   if (p === "/api/trash" && m === "GET") {
-    sendJson(res, 200, trashList());
+    sendJson(res, 200, trashList({ tester: testerOf(req) }));
     return true;
   }
   let tm;
   // 条目 id 先用宽松的样子接住路由，再由 lib/trash.mjs 按只含数字、字母、连字符的规则校验：带分隔符、点、编码字符的一律 400
   if ((tm = p.match(/^\/api\/trash\/([^/]+)\/restore$/)) && m === "POST") {
     await readBody(req);
-    const notebookId = trashRestore(tm[1]);
+    const notebookId = trashRestore(tm[1], { tester: testerOf(req) });
     sendJson(res, 200, { ok: true, notebookId });
     return true;
   }
   if ((tm = p.match(/^\/api\/trash\/([^/]+)$/)) && m === "DELETE") {
-    trashRemove(tm[1]);
+    trashRemove(tm[1], { tester: testerOf(req) });
     sendJson(res, 200, { ok: true });
     return true;
   }

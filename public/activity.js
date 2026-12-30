@@ -7,6 +7,7 @@ import { gateOpen, classifyLocal } from './interact-schema.js';
 import { fly } from './orbit.js';
 import { getLang, readPreferredLang } from './i18n.js';
 import { palette, text, wrap, pill, pillWidth, panel, roundPath, line, polyline, arrow, dot, circle } from './sketch.js';
+import { logInteraction as ix } from './interaction-log.js';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -22,6 +23,7 @@ const doneBtn = $('actDone'), labelBtn = $('actLabel'), hintBtn = $('actHint'), 
 const pickEl = $('actPick'), templatesEl = $('actTemplates'), titleEl = $('actTitle'), sourceEl = $('actSource');
 
 let activity = null, source = 'library', fallback = true, reason = 'offline', loadSeq = 0;
+let stepAt = Date.now();
 const st = { ink: {}, text: {}, manual: null, revealed: false, branch: null, flipped: false, controls: {}, showFallback: Q.get('fallback') === '1' };
 
 if (Q.get('eink') === '1' || localStorage.getItem('dyna.eink') === '1') document.body.classList.add('eink');
@@ -333,6 +335,7 @@ function showBranch() {
 
 function reveal() {
   if (!activity || !gateOpen(activity, stateOf())) return;
+  ix('reveal', { step: activity.template, slot: 'activity' });
   st.revealed = true; st.branch = null;
   st.showFallback = Q.get('fallback') === '1' || !supported();
   if (st.showFallback) note.textContent = fallbackText(); else showBranch();
@@ -382,6 +385,7 @@ function pickManual(kind, id, label) {
     note.textContent = L('先在框里画一笔，再标意思。', 'Draw in the box first, then label it.');
     return;
   }
+  ix('reading_confirm', { origin: 'manual', intent: String(id).slice(0, 32), quote: String(label).slice(0, 40), step: activity.template, slot: 'activity' });
   st.manual = { kind, id }; st.branch = { kind, id }; st.revealed = true; st.showFallback = false;
   pickEl.hidden = true; pickEl.replaceChildren();
   showBranch(); draw(); refreshDock();
@@ -403,6 +407,7 @@ function renderInputs() {
       input.maxLength = inp.maxChars || 80; input.autocomplete = 'off'; input.value = st.text[inp.id] || '';
       input.setAttribute('aria-label', inp.label);
       input.oninput = () => { st.text[inp.id] = input.value; draw(); refreshDock(); };
+      input.onchange = () => { if ((input.value || '').trim()) ix('type', { slot: inp.id, step: activity.template, chars: input.value.length }); };
       wrapEl.append(span, input); inputsEl.append(wrapEl);
     }
   }
@@ -448,7 +453,7 @@ function renderChips() {
 
 async function load(template, subject) {
   const seq = ++loadSeq;
-  cur = null;
+  cur = null; stepAt = Date.now();
   st.ink = {}; st.text = {}; st.manual = null; st.revealed = false; st.branch = null; st.flipped = false; st.controls = {};
   st.showFallback = Q.get('fallback') === '1';
   note.textContent = ''; nextEl.hidden = true; pickEl.hidden = true; pickEl.replaceChildren(); controlsEl.replaceChildren();
@@ -494,7 +499,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!inp) return;
   const ref = (st.ink[inp.id] ||= { points: 0, strokes: [] });
   const stroke = [[x, y]]; ref.strokes.push(stroke); ref.points += 1;
-  cur = { id: inp.id, stroke, ref };
+  cur = { id: inp.id, stroke, ref, pointerType: e.pointerType || 'mouse', startedAt: Date.now() };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   e.preventDefault(); draw(); refreshDock();
 });
@@ -504,14 +509,19 @@ canvas.addEventListener('pointermove', (e) => {
   if (Math.hypot(x - last[0], y - last[1]) < 1.5) return;
   cur.stroke.push([x, y]); cur.ref.points += 1; draw();
 });
-const endStroke = () => { if (cur) { cur = null; refreshDock(); } };
+const endStroke = () => {
+  if (!cur) return;
+  const { id, pointerType, startedAt } = cur;
+  cur = null; refreshDock();
+  if (activity) ix('ink_burst', { slot: id, step: activity.template, pointerType, strokes: 1, firstStrokeMs: Math.max(0, startedAt - stepAt) });
+};
 canvas.addEventListener('pointerup', endStroke);
 canvas.addEventListener('pointercancel', endStroke);
 canvas.addEventListener('lostpointercapture', endStroke);
 
 // ---------------- 绑定 ----------------
 doneBtn.onclick = reveal;
-hintBtn.onclick = () => { if (activity?.elicit.hint) note.textContent = activity.elicit.hint; };
+hintBtn.onclick = () => { if (activity?.elicit.hint) { note.textContent = activity.elicit.hint; ix('hint', { level: 1, step: activity.template, slot: 'activity' }); } };
 labelBtn.onclick = () => (pickEl.hidden ? openPick() : (pickEl.hidden = true, pickEl.replaceChildren()));
 againBtn.onclick = () => { if (activity) load(activity.template, subjectForRequest(activity)); };
 flipBtn.onclick = () => { st.flipped = !st.flipped; draw(); refreshDock(); };
