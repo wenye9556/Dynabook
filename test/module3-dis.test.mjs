@@ -57,7 +57,7 @@ test("M4/M5 DIS 内置库：八模板 × 中英各一份，全部通过结构 / 
   }
   assert.ok(T3.audit.sourceRef && T3.audit.sourceRef.includes("内容审计"), "历史课带来源定位");
   assert.match(T10.reveal.params.note, /向心|圆心|引力/);
-  assert.equal(ACTIVITY_META["predict-gate-sim"].zh.includes("T1"), true);
+  assert.ok(!/T\d/.test(ACTIVITY_META["predict-gate-sim"].zh) && !/T\d/.test(ACTIVITY_META["predict-gate-sim"].en), "模板标签去掉内部 T 编号（2026-12-30 用户要求）");
   assert.equal(pickActivity("history", "en").template, "source-card");
   assert.equal(pickActivity("physics", "zh").template, "predict-gate-sim");
   assert.equal(pickActivity("chemistry", "zh").template, "error-diagnosis");

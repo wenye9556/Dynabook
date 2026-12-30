@@ -2,11 +2,13 @@
 // 学生先在框里画 / 写 → 门控够了才点「写好了」→ 按所写分路给出回应 → 揭示对照（sim / cards / annotate / timeline / table / curve）。
 // 不执行模型代码、不写证据账本、不打分；离线或接口失败时直接回落到本地内置库。
 // M6 可视化升级：统一用 sketch.js 的卡片 / 胶囊 / 箭头笔触，取色只从 tokens.css。
+// 2026-12-30 纸面输入调整：去掉全部打字输入框，所有框（含原 text/number/symbol 输入）都在纸上手写或画；
+// DIS 数据与 gateRule 不改，页面按手写笔画数判定「写够没有」，具体意思由学生点「我来标意思」标。
 import { pickActivity, templatesFor, ACTIVITY_META } from './interact-library.js';
 import { gateOpen, classifyLocal } from './interact-schema.js';
 import { fly } from './orbit.js';
 import { getLang, readPreferredLang } from './i18n.js';
-import { palette, text, wrap, pill, pillWidth, panel, roundPath, line, polyline, arrow, dot, circle } from './sketch.js';
+import { palette, text, wrap, pill, pillWidth, panel, roundPath, line, polyline, arrow, dot, circle, handFont } from './sketch.js';
 import { logInteraction as ix } from './interaction-log.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,22 +16,101 @@ const Q = new URLSearchParams(location.search);
 let lang = readPreferredLang(location.search, localStorage) || (getLang() === 'en' ? 'en' : 'zh');
 const L = (zh, en) => (lang === 'en' ? en : zh);
 const W = 1200, H = 1600;
-const IN = { x: 50, y: 300, s: 1.1 };
 const REVEAL = { x: 50, y: 1010, w: 1100, h: 490 };
 const KINDS = ['sim', 'cards', 'annotate', 'timeline', 'table', 'curve'];
 
 const canvas = $('actPaper'), note = $('actNote'), nextEl = $('actNext'), inputsEl = $('actInputs'), controlsEl = $('actControls');
-const doneBtn = $('actDone'), labelBtn = $('actLabel'), hintBtn = $('actHint'), againBtn = $('actAgain'), flipBtn = $('actFlip');
+const doneBtn = $('actDone'), undoBtn = $('actUndo'), labelBtn = $('actLabel'), hintBtn = $('actHint'), againBtn = $('actAgain'), flipBtn = $('actFlip');
 const pickEl = $('actPick'), templatesEl = $('actTemplates'), titleEl = $('actTitle'), sourceEl = $('actSource');
 
 let activity = null, source = 'library', fallback = true, reason = 'offline', loadSeq = 0;
 let stepAt = Date.now();
-const st = { ink: {}, text: {}, manual: null, revealed: false, branch: null, flipped: false, controls: {}, showFallback: Q.get('fallback') === '1' };
+const st = { ink: {}, text: {}, lastSlot: null, manual: null, revealed: false, branch: null, flipped: false, controls: {}, showFallback: Q.get('fallback') === '1' };
 
 if (Q.get('eink') === '1' || localStorage.getItem('dyna.eink') === '1') document.body.classList.add('eink');
 document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
 
-const mapBox = (b) => ({ x: IN.x + b.x * IN.s, y: IN.y + b.y * IN.s, w: b.w * IN.s, h: b.h * IN.s });
+// 纸面统一排版（画布 1200×1600 坐标系，左 50 / 右 1150 一条线对齐）：
+// 题面卡 → 题干材料卡（只放动笔前该读到的材料，不泄 markStep / back 等答案）→ 手写/画图框（分配剩余高度）→ 对照区。
+// computeLayout 为纯函数：浏览器传真实 canvas 测宽，测试可传近似测宽，保证行数与卡片高度一致、框不重叠。
+let laidOut = new Map(), lastLayout = null;
+function computeLayout(a, lang, measure) {
+  const L = (zh, en) => (lang === 'en' ? en : zh);
+  const PANEL_X = 50, PANEL_W = 1100, PROMPT_Y = 188, REVEAL_Y = 1010, GAP = 16;
+  const countLines = (str, maxW, size, maxLines = 6) => {
+    const tokens = String(str || '').match(/[A-Za-z0-9'’.,;:!?()\-]+|\s+|[\s\S]/gu) || [];
+    let cur = '', lines = 0;
+    for (const t of tokens) {
+      if (measure(cur + t, size) > maxW && cur.trim()) { lines++; cur = t.trimStart(); } else cur += t;
+    }
+    if (cur.trim()) lines++;
+    return Math.max(1, Math.min(maxLines, lines));
+  };
+
+  // 动笔前必须看到却原来藏在揭示后的题干材料（通病修正）。
+  const rp = a.reveal?.params || {};
+  let rawMat = null;
+  if (a.template === 'source-card' && typeof rp.front === 'string' && rp.front.trim()) {
+    rawMat = { kind: 'text', pill: L('题干材料 · 史料摘录', 'Material · source excerpt'), text: rp.front.replace(/^\s*史料摘录[:：]\s*/, ''), foot: rp.back?.source || '' };
+  } else if (a.template === 'error-diagnosis' && typeof rp.problem === 'string' && rp.problem.trim()) {
+    rawMat = { kind: 'text', pill: L('题干材料 · 同学的解答', 'Material · classmate working'), text: rp.problem, foot: '' };
+  } else if (a.template === 'timeline' && Array.isArray(rp.events) && rp.events.length >= 2) {
+    rawMat = { kind: 'events', pill: L('题干材料 · 年份卡', 'Material · year cards'), events: rp.events };
+  } else if (a.template === 'question-role' && typeof rp.front === 'string' && rp.front.trim()) {
+    rawMat = { kind: 'text', pill: L('题干材料 · 对话人物', 'Material · who you ask'), text: rp.front, foot: rp.back?.source || '' };
+  }
+
+  const promptLines = countLines(a.elicit?.prompt || '', PANEL_W - 80, 34, 4);
+  const promptH = promptLines * 44 + 40;
+  const prompt = { x: PANEL_X, y: PROMPT_Y, w: PANEL_W, h: promptH };
+
+  let material = null;
+  if (rawMat) {
+    const my = prompt.y + prompt.h + GAP, innerX = PANEL_X + 20, innerW = PANEL_W - 40;
+    if (rawMat.kind === 'text') {
+      const ml = countLines(rawMat.text, innerW, 28, 4);
+      const firstBase = my + 84, lastTextBase = firstBase + (ml - 1) * 38;
+      let h = lastTextBase - my + 24, footLines = 0, footY = 0;
+      if (rawMat.foot) {
+        footLines = countLines(rawMat.foot, innerW, 21, 2);
+        footY = lastTextBase + 60;
+        h = (footY - my) + (footLines - 1) * 28 + 20;
+      }
+      material = { ...rawMat, x: PANEL_X, y: my, w: PANEL_W, h, innerX, innerW, textBase: firstBase, textLines: ml, footY, footLines };
+    } else {
+      const n = rawMat.events.length, g = 14, cw = (innerW - (n - 1) * g) / n;
+      const labelSize = cw < 190 ? 20 : 23;
+      let ml = 1;
+      for (const e of rawMat.events) ml = Math.max(ml, countLines(e.label, cw - 20, labelSize, 3));
+      const cy = my + 58, labelRel = 78, cardH = labelRel + (ml - 1) * 28 + 18;
+      material = { ...rawMat, x: PANEL_X, y: my, w: PANEL_W, h: (cy - my) + cardH + 16, innerX, innerW, cardY: cy, cardW: cw, cardH, cardGap: g, labelSize, labelRel, labelLines: ml };
+    }
+  }
+
+  // 手写/画图框：水平沿用 DIS 相对位置与宽度映射到 [50, 1150]，标准框恰好铺满整宽、与题面/材料/对照卡同边。
+  const inputsY0 = (material ? material.y + material.h : prompt.y + prompt.h) + 18;
+  const inputsY1 = REVEAL_Y - 18;
+  const bandH = Math.max(120, inputsY1 - inputsY0);
+  const inputs = a.elicit?.inputs || [], n = inputs.length, sx = 1100 / 880;
+  const boxes = new Map();
+  if (n === 1) {
+    const h = Math.min(bandH, 320), y = inputsY0 + (bandH - h) / 2, b = inputs[0].box || { x: 60, w: 880 };
+    boxes.set(inputs[0].id, { x: PANEL_X + (b.x - 60) * sx, y, w: b.w * sx, h });
+  } else if (n > 1) {
+    const weights = inputs.map((inp) => (inp.kind === 'draw' ? Math.max(inp.box?.h || 300, 240) : Math.max((inp.box?.h || 80) * 1.6, 160)));
+    const sumW = weights.reduce((s, w) => s + w, 0), usable = Math.max(80 * n, bandH - 16 * (n - 1));
+    let y = inputsY0;
+    inputs.forEach((inp, idx) => {
+      const h = idx === n - 1 ? Math.max(80, inputsY1 - y) : (usable * weights[idx] / sumW);
+      const b = inp.box || { x: 60, w: 880 };
+      boxes.set(inp.id, { x: PANEL_X + (b.x - 60) * sx, y, w: b.w * sx, h });
+      y += h + 16;
+    });
+  }
+  return { prompt, promptLines, material, boxes };
+}
+// ==== 布局结束 ====
+const mapBox = (inp) => laidOut.get(inp.id) || { x: 50, y: 400, w: 1100, h: 160 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // 页面固定文案（按钮 / 标题 / 无障碍标签）都按界面语言设置，英文界面不留中文。
@@ -38,6 +119,7 @@ function applyChrome() {
   document.title = 'Dynabook · ' + L('互动卡', 'Interactive cards');
   if (!activity) titleEl.textContent = L('互动卡', 'Interactive cards');
   doneBtn.textContent = L('写好了', 'Done');
+  undoBtn.textContent = L('撤销一笔', 'Undo stroke');
   hintBtn.textContent = L('给一点提示', 'A hint');
   againBtn.textContent = L('换一张', 'Another card');
   labelBtn.textContent = L('我来标意思', 'I’ll label it');
@@ -49,9 +131,14 @@ function applyChrome() {
 function stateOf() {
   const out = {};
   for (const inp of activity.elicit.inputs) {
-    const ink = st.ink[inp.id] || { points: 0 };
+    const ink = st.ink[inp.id] || { points: 0, strokes: [] };
     if (inp.kind === 'draw') out[inp.id] = { minPoints: ink.points, points: ink.points };
-    else out[inp.id] = { chars: (st.text[inp.id] || '').trim().length };
+    else {
+      // 手写框：每画一笔折算 2 字当量（不依赖设备采样点密度）；学生标过意思时取标签字数。
+      const strokes = Array.isArray(ink.strokes) ? ink.strokes.length : 0;
+      const labelChars = (st.text[inp.id] || '').trim().length;
+      out[inp.id] = { chars: Math.max(strokes * 2, labelChars) };
+    }
   }
   return out;
 }
@@ -72,10 +159,15 @@ function draw() {
   const meta = ACTIVITY_META[activity.template]?.[lang] || activity.template;
   pill(c, meta, 50, 36, { size: 26, fg: P.paper, bg: P.accent, padX: 16, padY: 8 });
   wrap(c, activity.goal, 50, 116, 1100, 44, 34, P.soft, 2);
-  // 题面：一张浅色卡片 + 左侧强调条，和下面的输入框、对照区形成三层。
-  panel(c, 40, 192, 1120, 154, { fill: P.paper2, stroke: P.line, lw: 2, r: 16 });
-  panel(c, 58, 214, 6, 110, { fill: P.accent, r: 3 });
-  wrap(c, activity.elicit.prompt, 82, 246, 1052, 44, 34, P.ink, 3);
+  lastLayout = computeLayout(activity, lang, (s, size) => {
+    c.save(); c.font = handFont(size); const w = c.measureText(String(s ?? '')).width; c.restore(); return w;
+  });
+  laidOut = lastLayout.boxes;
+  const pr = lastLayout.prompt;
+  panel(c, pr.x, pr.y, pr.w, pr.h, { fill: P.paper2, stroke: P.line, lw: 2, r: 16 });
+  panel(c, pr.x + 18, pr.y + 20, 6, pr.h - 40, { fill: P.accent, r: 3 });
+  wrap(c, activity.elicit.prompt, pr.x + 40, pr.y + 54, pr.w - 80, 44, 34, P.ink, lastLayout.promptLines);
+  if (lastLayout.material) drawMaterial(c, P, lastLayout.material);
   for (const inp of activity.elicit.inputs) drawInput(c, inp, P);
   if (st.revealed) {
     if (st.showFallback || !supported()) drawFallback(c, P);
@@ -93,22 +185,36 @@ function draw() {
   text(c, foot, 78, 1562, 24, P.muted, { maxW: 1060 });
 }
 
+function drawMaterial(c, P, m) {
+  panel(c, m.x, m.y, m.w, m.h, { fill: P.paper, stroke: P.lineStrong, lw: 2, r: 14 });
+  pill(c, m.pill, m.x + 16, m.y + 12, { size: 22, fg: P.paper, bg: P.accent, padX: 13, padY: 5, maxW: m.w - 32 });
+  if (m.kind === 'text') {
+    wrap(c, m.text, m.innerX, m.textBase, m.innerW, 38, 28, P.ink, m.textLines);
+    if (m.foot && m.footLines) wrap(c, m.foot, m.innerX, m.footY, m.innerW, 28, 21, P.muted, m.footLines);
+  } else {
+    m.events.forEach((e, i) => {
+      const x = m.innerX + i * (m.cardW + m.cardGap);
+      panel(c, x, m.cardY, m.cardW, m.cardH, { fill: P.paper2, stroke: P.line, lw: 1.5, r: 12 });
+      const yl = yearLabel(e.year), pw = pillWidth(c, yl, 24, 12);
+      pill(c, yl, x + (m.cardW - pw) / 2, m.cardY + 10, { size: 24, fg: P.accent, bg: P.paper3, stroke: P.line, padX: 12, padY: 5, maxW: m.cardW - 20 });
+      wrap(c, e.label, x + m.cardW / 2, m.cardY + m.labelRel, m.cardW - 20, 28, m.labelSize, P.ink, m.labelLines, { align: 'center' });
+    });
+  }
+}
+
 function drawInput(c, inp, P) {
-  const b = mapBox(inp.box);
+  const b = mapBox(inp);
   const ink = st.ink[inp.id];
   const hasInk = Boolean(ink && ink.points > 0);
-  const hasText = inp.kind !== 'draw' && Boolean((st.text[inp.id] || '').trim());
-  panel(c, b.x, b.y, b.w, b.h, { fill: P.paper2, stroke: hasInk || hasText ? P.accent : P.lineStrong, lw: hasInk || hasText ? 3 : 2.5, r: 14 });
+  panel(c, b.x, b.y, b.w, b.h, { fill: P.paper2, stroke: hasInk ? P.accent : P.lineStrong, lw: hasInk ? 3 : 2.5, r: 14 });
   pill(c, '✎ ' + inp.label, b.x + 14, b.y + 12, { size: 24, fg: P.paper, bg: P.accent, padX: 13, padY: 6, maxW: b.w - 28 });
-  if (inp.kind === 'draw') {
-    if (!hasInk) text(c, L('在这里画 · 鼠标、手指或笔都行', 'Sketch here · mouse, finger or pen'), b.x + b.w / 2, b.y + b.h / 2 + 22, 28, P.muted, { align: 'center', maxW: b.w - 60 });
-    if (ink) for (const s of ink.strokes) polyline(c, s, P.user, 5.5);
-  } else {
-    const single = b.h <= 120;
-    const baseY = single ? b.y + b.h / 2 + 30 : b.y + 86;
-    if (!hasText) text(c, L('写一句…', 'Type here…'), b.x + 20, baseY, 29, P.muted, { maxW: b.w - 40 });
-    else if (single) text(c, st.text[inp.id], b.x + 20, baseY, 30, P.ink, { maxW: b.w - 40 });
-    else wrap(c, st.text[inp.id], b.x + 20, baseY, b.w - 40, 40, 32, P.ink, Math.max(1, Math.floor((b.h - 100) / 40)));
+  if (!hasInk) {
+    const ph = inp.kind === 'draw' ? L('在这里画 · 鼠标、手指或笔都行', 'Sketch here · mouse, finger or pen') : L('在这里写或画 · 鼠标、手指或笔都行', 'Write or draw here · mouse, finger or pen');
+    text(c, ph, b.x + b.w / 2, b.y + b.h / 2 + 16, inp.kind === 'draw' ? 28 : 27, P.muted, { align: 'center', maxW: b.w - 60 });
+  }
+  if (ink) for (const s of ink.strokes) polyline(c, s, P.user, 5.5);
+  if (inp.kind !== 'draw' && (st.text[inp.id] || '').trim()) {
+    text(c, '✓ ' + L('已标意思', 'Meaning set'), b.x + b.w - 16, b.y + 36, 21, P.accent, { align: 'right', maxW: 200 });
   }
 }
 
@@ -198,19 +304,21 @@ function drawAnnotate(c, P, R) {
 const yearLabel = (y) => (y < 0 ? (lang === 'zh' ? `前 ${-y} 年` : `${-y} BCE`) : (lang === 'zh' ? `${y} 年` : `${y} CE`));
 
 function drawTimeline(c, P, R) {
-  const events = activity.reveal.params.events || [];
-  const n = events.length, x0 = R.x + 70, x1 = R.x + R.w - 70, y = R.y + 160;
-  arrow(c, x0, y, x1, y, P.accent, 4, 14);
-  const spacing = n > 1 ? (x1 - x0) / (n - 1) : 0;
-  const cardW = n > 1 ? Math.min(236, spacing - 16) : 260;
+  // 时间轴从左到右升序排列（公元前 -44 在 -43 左边），与「时间向右」一致；胶囊、圆点、事件卡同中线，卡片收在框内。
+  const events = [...(activity.reveal.params.events || [])].sort((x, y) => Number(x.year) - Number(y.year));
+  const n = events.length, cardW = Math.max(70, Math.min(236, (R.w - 48 - (n - 1) * 14) / n));
+  const totalSpan = n * cardW + (n - 1) * 14, left0 = R.x + (R.w - totalSpan) / 2;
+  const step = n > 1 ? cardW + 14 : 0, y = R.y + 158;
+  const centers = events.map((_, i) => (n === 1 ? R.x + R.w / 2 : left0 + cardW / 2 + step * i));
+  arrow(c, centers[0] - cardW / 2 + 12, y, centers[n - 1] + cardW / 2 - 12, y, P.accent, 4, 14);
   for (let i = 0; i < n; i++) {
-    const e = events[i], x = n === 1 ? (x0 + x1) / 2 : x0 + spacing * i;
-    const label = yearLabel(e.year), w = pillWidth(c, label, 28, 15);
-    pill(c, label, x - w / 2, y - 78, { size: 28, fg: P.accent, bg: P.paper3, stroke: P.line, padX: 15, padY: 8 });
-    dot(c, x, y, 10, P.accent);
-    line(c, x, y + 10, x, y + 30, P.lineStrong, 2);
-    panel(c, x - cardW / 2, y + 30, cardW, 122, { fill: P.paper, stroke: P.line, lw: 2, r: 12 });
-    wrap(c, e.label, x - cardW / 2 + 12, y + 60, cardW - 24, 30, 25, P.ink, 3);
+    const e = events[i], cx = centers[i];
+    const label = yearLabel(e.year), w = pillWidth(c, label, 26, 13);
+    pill(c, label, cx - w / 2, y - 76, { size: 26, fg: P.accent, bg: P.paper3, stroke: P.line, padX: 13, padY: 7, maxW: cardW });
+    dot(c, cx, y, 10, P.accent);
+    line(c, cx, y + 10, cx, y + 26, P.lineStrong, 2);
+    panel(c, cx - cardW / 2, y + 26, cardW, 124, { fill: P.paper, stroke: P.line, lw: 2, r: 12 });
+    wrap(c, e.label, cx, y + 56, cardW - 20, 28, n > 5 ? 21 : 24, P.ink, 3, { align: 'center' });
   }
   text(c, L('时间向右 · 非等距', 'Time moves right · not to scale'), R.x + 16, R.y + R.h - 12, 22, P.muted, { maxW: 420 });
 }
@@ -319,14 +427,18 @@ function drawFallback(c, P) {
 }
 
 // ---------------- 分支与文案 ----------------
-const fillInputs = (str) => String(str || '').replace(/\{input:([a-zA-Z0-9_-]+)\}/g, (_, id) => (st.text[id] || '').trim() || L('（你画的）', '(your sketch)'));
+const fillInputs = (str) => String(str || '').replace(/\{input:([a-zA-Z0-9_-]+)\}/g, (_, id) => {
+  const t = (st.text[id] || '').trim();
+  if (t) return t;
+  return L('（手写的，没逐字认出）', '(handwritten, not read word by word)');
+});
 const fallbackText = () => `${activity.fallback.static.caption} ${activity.fallback.static.question}`;
 
 function showBranch() {
   if (!st.revealed || !activity) return;
   if (!st.branch) {
     const said = activity.elicit.inputs.filter((i) => i.kind !== 'draw').map((i) => st.text[i.id] || '').join(' ');
-    st.branch = classifyLocal(activity, { text: said });
+    st.branch = st.manual ? { kind: st.manual.kind, id: st.manual.id } : classifyLocal(activity, { text: said });
   }
   const when = st.branch.kind === 'unread' ? 'unread' : `${st.branch.kind}:${st.branch.id}`;
   const br = (activity.branches || []).find((b) => b.when === when);
@@ -347,6 +459,7 @@ function refreshDock() {
   const open = Boolean(activity) && gateOpen(activity, stateOf());
   doneBtn.hidden = !activity || st.revealed;
   doneBtn.disabled = !open;
+  undoBtn.hidden = !activity || st.revealed || !Object.values(st.ink).some((r) => r.strokes && r.strokes.length);
   hintBtn.hidden = !activity || st.revealed || !activity.elicit.hint;
   againBtn.hidden = !activity || !st.revealed;
   flipBtn.hidden = !(activity && st.revealed && !st.showFallback && activity.reveal.kind === 'cards');
@@ -379,10 +492,11 @@ function openPick() {
 }
 
 function pickManual(kind, id, label) {
-  for (const inp of activity.elicit.inputs) if (inp.kind !== 'draw' && !(st.text[inp.id] || '').trim()) st.text[inp.id] = label;
-  syncTextInputs();
+  const textInputs = activity.elicit.inputs.filter((i) => i.kind !== 'draw');
+  const inked = textInputs.filter((i) => (st.ink[i.id]?.points || 0) > 0);
+  for (const inp of (inked.length ? inked : textInputs)) st.text[inp.id] = label;
   if (!gateOpen(activity, stateOf())) {
-    note.textContent = L('先在框里画一笔，再标意思。', 'Draw in the box first, then label it.');
+    note.textContent = L('先在框里写或画几笔，再标意思。', 'Write or sketch a few strokes in the box first, then label it.');
     return;
   }
   ix('reading_confirm', { origin: 'manual', intent: String(id).slice(0, 32), quote: String(label).slice(0, 40), step: activity.template, slot: 'activity' });
@@ -396,27 +510,12 @@ function renderInputs() {
   inputsEl.replaceChildren();
   if (!activity) return;
   for (const inp of activity.elicit.inputs) {
-    if (inp.kind === 'draw') {
-      const s = document.createElement('span'); s.className = 'chip'; s.dataset.input = inp.id;
-      s.textContent = L('✎ 在纸上框内画：', '✎ Draw in the box on the paper: ') + inp.label;
-      inputsEl.append(s);
-    } else {
-      const wrapEl = document.createElement('label'); wrapEl.className = 'field'; wrapEl.dataset.input = inp.id;
-      const span = document.createElement('span'); span.textContent = L('写一句：', 'Write: ') + inp.label;
-      const input = document.createElement('input'); input.type = 'text'; input.id = 'act-in-' + inp.id;
-      input.maxLength = inp.maxChars || 80; input.autocomplete = 'off'; input.value = st.text[inp.id] || '';
-      input.setAttribute('aria-label', inp.label);
-      input.oninput = () => { st.text[inp.id] = input.value; draw(); refreshDock(); };
-      input.onchange = () => { if ((input.value || '').trim()) ix('type', { slot: inp.id, step: activity.template, chars: input.value.length }); };
-      wrapEl.append(span, input); inputsEl.append(wrapEl);
-    }
-  }
-}
-function syncTextInputs() {
-  for (const inp of activity?.elicit.inputs || []) {
-    if (inp.kind === 'draw') continue;
-    const el = document.getElementById('act-in-' + inp.id);
-    if (el && el.value !== (st.text[inp.id] || '')) el.value = st.text[inp.id] || '';
+    const s = document.createElement('span');
+    s.className = 'chip'; s.dataset.input = inp.id;
+    s.textContent = (inp.kind === 'draw'
+      ? L('✎ 在纸上框内画：', '✎ Draw in the box on the paper: ')
+      : L('✎ 在纸上框内写或画：', '✎ Write or draw in the box on the paper: ')) + inp.label;
+    inputsEl.append(s);
   }
 }
 function defaultControl(c) {
@@ -473,6 +572,8 @@ async function load(template, subject) {
   }
   if (!activity) { note.textContent = L('没有找到这张互动卡。', 'No card found.'); draw(); refreshDock(); return; }
   for (const c of activity.reveal.controls || []) st.controls[c.key] = defaultControl(c);
+  st.lastSlot = null;
+  note.textContent = L('在纸上的框里直接写或画；写够后点「写好了」，也可以先点「我来标意思」告诉我你写的意思。', 'Write or draw directly in the boxes on the paper. Tap Done when ready, or tap I’ll label it to tell me what you meant.');
   sourceEl.textContent = fallback ? L('本机练习卡', 'Local practice card') : L('为你的问题生成', 'Generated for your question');
   applyChrome();
   renderInputs(); renderControls(); updateChips(); draw(); refreshDock();
@@ -487,7 +588,7 @@ function toPaper(e) {
 function hitInput(x, y) {
   if (!activity) return null;
   for (const inp of [...activity.elicit.inputs].reverse()) {
-    const b = mapBox(inp.box);
+    const b = mapBox(inp);
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return inp;
   }
   return null;
@@ -499,6 +600,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!inp) return;
   const ref = (st.ink[inp.id] ||= { points: 0, strokes: [] });
   const stroke = [[x, y]]; ref.strokes.push(stroke); ref.points += 1;
+  st.lastSlot = inp.id;
   cur = { id: inp.id, stroke, ref, pointerType: e.pointerType || 'mouse', startedAt: Date.now() };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   e.preventDefault(); draw(); refreshDock();
@@ -520,7 +622,20 @@ canvas.addEventListener('pointercancel', endStroke);
 canvas.addEventListener('lostpointercapture', endStroke);
 
 // ---------------- 绑定 ----------------
+function undoInk() {
+  if (!activity || st.revealed) return;
+  const withInk = activity.elicit.inputs.filter((i) => (st.ink[i.id]?.strokes || []).length > 0);
+  if (!withInk.length) return;
+  const target = withInk.find((i) => i.id === st.lastSlot) || withInk[withInk.length - 1];
+  const id = target.id, ref = st.ink[id];
+  ref.strokes.pop();
+  ref.points = ref.strokes.reduce((n, s) => n + s.length, 0);
+  if (!ref.strokes.length) { delete st.ink[id]; delete st.text[id]; }
+  ix('revision', { action: 'undo', slot: id, step: activity.template });
+  draw(); refreshDock();
+}
 doneBtn.onclick = reveal;
+undoBtn.onclick = undoInk;
 hintBtn.onclick = () => { if (activity?.elicit.hint) { note.textContent = activity.elicit.hint; ix('hint', { level: 1, step: activity.template, slot: 'activity' }); } };
 labelBtn.onclick = () => (pickEl.hidden ? openPick() : (pickEl.hidden = true, pickEl.replaceChildren()));
 againBtn.onclick = () => { if (activity) load(activity.template, subjectForRequest(activity)); };
@@ -532,3 +647,13 @@ const startTpl = Q.get('template');
 const startSubject = ['physics', 'chemistry', 'history'].includes(Q.get('subject')) ? Q.get('subject') : 'physics';
 const entry = startTpl ? templatesFor(lang).find((a) => a.template === startTpl) : null;
 load(entry ? entry.template : null, entry ? (entry.subject === 'generic' ? 'physics' : entry.subject) : startSubject);
+
+// 调试钩子（仅 ?dev=1，界面不可见）：供回归测试按实际框位落笔、核对对齐与材料框。
+if (Q.get('dev') === '1') {
+  window.__actLayout = () => ({
+    inputs: activity ? activity.elicit.inputs.map((inp) => ({ id: inp.id, kind: inp.kind, ...mapBox(inp) })) : [],
+    material: lastLayout?.material ? { x: lastLayout.material.x, y: lastLayout.material.y, w: lastLayout.material.w, h: lastLayout.material.h } : null,
+    prompt: lastLayout?.prompt ? { ...lastLayout.prompt } : null,
+    reveal: { ...REVEAL },
+  });
+}

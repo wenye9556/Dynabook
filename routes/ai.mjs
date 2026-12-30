@@ -21,7 +21,7 @@ import {
   writeJson, PROFILE_FILE,
 } from "../lib/store.mjs";
 import { sendJson, readBody, httpError, apiErrorMessage, ownMessage } from "../lib/http.mjs";
-import { buildRequest, extractJson, buildTurnContext, textTurn, flashReply, recognizeInk, TEXT_PARTNER, anthropicStream, readLearningMap } from "../lib/ai-client.mjs";
+import { buildRequest, extractJson, buildTurnContext, textTurn, flashReply, recognizeInk, TEXT_PARTNER, anthropicStream, readLearningMap, createWithBackup, streamWithBackup, backupEndpoints } from "../lib/ai-client.mjs";
 import { mockTurn, mockTurnLines, mockDraw, mockTutorReply, mockRoamAction, demoDiscovery, mockReflect } from "../lib/mock.mjs";
 
 // 显式超时（毫秒）：与课堂回合的 DYNA_TURN_TIMEOUT_MS 同一口径——默认值见各调用点，测试用环境变量注入短值，下限 1 秒、上限 10 分钟
@@ -142,15 +142,18 @@ async function studioTurn(req,res) {
         });
       stop=msg.stop_reason==="end_turn"?"stop":msg.stop_reason;
     }else{
-      const request=()=>fetch(flash.baseURL+"/v1/chat/completions",{
+      const request=(withThinking=true)=>fetch(flash.baseURL+"/v1/chat/completions",{
         method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+flash.key},
-        signal:ac.signal,body:JSON.stringify({model:flash.model,thinking:{type:"disabled"},max_tokens:6500,stream:true,
+        signal:ac.signal,body:JSON.stringify({model:flash.model,...(withThinking?{thinking:{type:"disabled"}}:{}),max_tokens:6500,stream:true,
           messages:[{role:"system",content:discovery?discoverPrompt:studioPrompt},{role:"user",content}]})
       });
-      const response=await request().catch(err=>{
+      const sendReq=(withThinking=true)=>request(withThinking).catch(err=>{
         if(ac.signal.aborted||!err.cause?.message?.includes("before secure TLS connection"))throw err;
-        return request();
+        return request(withThinking);
       });
+      let response=await sendReq(true);
+      // 网关不支持 thinking 参数时（400/422 且点名 thinking）去掉该参数重试一次
+      if(!response.ok && (response.status===400 || response.status===422) && (await response.clone().text().catch(()=>"")).includes("thinking")) response=await sendReq(false);
       if(!response.ok){
         console.warn("[studio]", flash.label, "HTTP", response.status);
         throw own(studioHttpMessage(response.status));
@@ -172,6 +175,19 @@ async function studioTurn(req,res) {
     const action=parseScene(raw,context);
     finish(200,{...action,model:flash.label});
   } catch(e) {
+    // 主接口失败且还没吐出任何场景文字时，尝试备用模型（未配 fallbacks 时列表为空，行为与原来一致）
+    if(!res.destroyed && !ac.signal.aborted && !raw){
+      for(const be of backupEndpoints(loadConfig())){
+        try{
+          const bmsg=await anthropicStream({model:be.model,system:discovery?discoverPrompt:studioPrompt,content,max_tokens:6500},
+            {signal:ac.signal,timeout:timeoutMs,endpoint:be},text=>{raw+=text;draft(raw);});
+          if(bmsg.stop_reason==="end_turn" && raw.trim()){
+            const action=parseScene(raw,context);
+            return finish(200,{...action,model:be.label || flash.label});
+          }
+        }catch(e2){ console.warn("[studio] 备用模型也未完成：", e2?.status || e2?.message); }
+      }
+    }
     // 回给界面的一律是人话：超时、Key 不对、找不到模型各有各的一句；其余（连接失败、代码缺陷）用通用的一句，原始报错进 console
     if(!res.destroyed){
       const message = ac.signal.aborted ? STUDIO_TEXT.slow : e.own ? e.message : (ownMessage(e) || (console.warn("[studio] 失败：", e), L.api));
@@ -323,12 +339,12 @@ async function aiTurn(req, res) {
   let stream;
   res.on("close", () => { ac.abort(); if (!res.writableEnded) stream?.abort(); });
   try {
-    const { api, params } = buildRequest(cfg, { system: SYSTEM[lang], messages: [{ role: "user", content }], live: true });
-    if (process.env.DYNA_DUMP) fs.writeFileSync(process.env.DYNA_DUMP, JSON.stringify(params));   // 调试：保存最近一次请求
     const t0 = Date.now(); let tFirst = 0;
-    stream = api.stream(params, { signal: ac.signal, maxRetries: 0 });
-    stream.on("text", (t) => { if (ac.signal.aborted) return; if (!tFirst) tFirst = Date.now() - t0; send("delta", { t }); });
-    const msg = await stream.finalMessage();
+    const { msg, params } = await streamWithBackup(cfg, { system: SYSTEM[lang], messages: [{ role: "user", content }], live: true }, { signal: ac.signal, maxRetries: 0 }, {
+      onParams: (p) => { if (process.env.DYNA_DUMP) fs.writeFileSync(process.env.DYNA_DUMP, JSON.stringify(p)); },
+      onStream: (s) => { stream = s; },
+      onText: (t) => { if (ac.signal.aborted) return; if (!tFirst) tFirst = Date.now() - t0; send("delta", { t }); },
+    });
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     console.log(`[turn] ${params.model} ${body.trigger} first=${(tFirst / 1000).toFixed(1)}s total=${((Date.now() - t0) / 1000).toFixed(1)}s out=${msg.usage?.output_tokens} think=${msg.usage?.output_tokens_details?.thinking_tokens}`);
     if (msg.stop_reason === "refusal") send("error", { message: ERR[lang].refusal });
@@ -338,7 +354,7 @@ async function aiTurn(req, res) {
     send("done", { stop: msg.stop_reason, model: msg.model, usage: msg.usage });
   } catch (e) {
     if (!res.destroyed && !res.writableEnded) {
-      send("error", { message: timedOut ? ERR[lang].timeout : apiErrorMessage(e, cfg, providerOf(cfg)) });
+      send("error", { message: timedOut ? ERR[lang].timeout : apiErrorMessage(e, { ...cfg, lang }, providerOf(cfg)) });
     }
   } finally { clearTimeout(timer); }
   res.end();
@@ -366,10 +382,10 @@ async function aiDraw(req, res) {
   let stream;
   res.on("close", () => { if (!res.writableEnded) stream?.abort(); });
   try {
-    const { api, params } = buildRequest(cfg, { system: ILLUSTRATOR, messages: [{ role: "user", content: ILLUSTRATOR_USER(w, h, subject, nb.purpose) }], quick: true });
-    stream = api.stream(params, { signal: ac.signal, timeout: timeoutMs, maxRetries: 0 });
-    stream.on("text", (t) => { clearTimeout(timer); send("delta", { t }); });
-    const msg = await stream.finalMessage();
+    const { msg } = await streamWithBackup(cfg, { system: ILLUSTRATOR, messages: [{ role: "user", content: ILLUSTRATOR_USER(w, h, subject, nb.purpose) }], quick: true }, { signal: ac.signal, timeout: timeoutMs, maxRetries: 0 }, {
+      onStream: (s) => { stream = s; },
+      onText: (t) => { clearTimeout(timer); send("delta", { t }); },
+    });
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     console.log(`[draw] ${((Date.now() - t0) / 1000).toFixed(1)}s stop=${msg.stop_reason} out=${msg.usage?.output_tokens} think=${msg.usage?.output_tokens_details?.thinking_tokens} lines=${text.split("\n").filter((l) => l.includes("\"op\"")).length} blocks=${msg.content.map((b) => b.type).join(",")}`);
     if (msg.stop_reason === "refusal") send("error", { message: ERR[lang].refusal });
@@ -377,7 +393,7 @@ async function aiDraw(req, res) {
     send("done", { stop: msg.stop_reason, usage: msg.usage });
   } catch (e) {
     // 自己放弃的那一次（超时）回「等得太久」；其余照旧按错误类型翻译
-    if (!res.writableEnded) send("error", { message: timedOut ? ERR[lang].timeout : apiErrorMessage(e, cfg, providerOf(cfg)) });
+    if (!res.writableEnded) send("error", { message: timedOut ? ERR[lang].timeout : apiErrorMessage(e, { ...cfg, lang }, providerOf(cfg)) });
   } finally { clearTimeout(timer); }
   res.end();
 }
@@ -409,7 +425,7 @@ async function reflect(res, nb) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const { api, params } = buildRequest(cfg, {
+    const msg = await createWithBackup(cfg, {
       system: REFLECT[lang],
       messages: [{ role: "user", content: userText }],
       // Claude 用结构化输出保证格式；MiniMax 文档没有列出这个参数，靠提示词约束 + 宽松解析
@@ -422,8 +438,7 @@ async function reflect(res, nb) {
           additionalProperties: false,
         },
       },
-    });
-    const msg = await api.create(params, { signal: ac.signal, timeout: timeoutMs, maxRetries: 0 });
+    }, { signal: ac.signal, timeout: timeoutMs, maxRetries: 0 });
     if (msg.stop_reason === "refusal") throw new Error(ERR[lang].refusal);
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     const out = extractJson(text, lang);
@@ -457,12 +472,11 @@ async function activityTurn(req, res) {
     const timer = setTimeout(() => ac.abort(), 12000);
     res.once('close', () => ac.abort());
     try {
-      const { api, params } = buildRequest(loadConfig(), {
+      const reply = await createWithBackup(loadConfig(), {
         system,
         messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify({ subject, language: lang, beat: typeof body.beat === 'string' ? body.beat.slice(0, 16) : null, question: typeof body.question === 'string' ? body.question.slice(0, 200) : '' }) }] }],
         max_tokens: 1800, live: true,
-      });
-      const reply = await api.create(params, { signal: ac.signal, maxRetries: 0, timeout: 11500 });
+      }, { signal: ac.signal, maxRetries: 0, timeout: 11500 });
       return reply.content.filter((c) => c.type === 'text').map((c) => c.text).join('');
     } catch (e) {
       if (ac.signal.aborted) { const t = new Error('timeout'); t.code = 'timeout'; throw t; }
