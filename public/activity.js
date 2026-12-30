@@ -2,6 +2,8 @@
 // 学生先在框里画 / 写 → 门控够了才点「写好了」→ 按所写分路给出回应 → 揭示对照（sim / cards / annotate / timeline / table / curve）。
 // 不执行模型代码、不写证据账本、不打分；离线或接口失败时直接回落到本地内置库。
 // M6 可视化升级：统一用 sketch.js 的卡片 / 胶囊 / 箭头笔触，取色只从 tokens.css。
+// 2026-12-30 纸面输入调整：去掉全部打字输入框，所有框（含原 text/number/symbol 输入）都在纸上手写或画；
+// DIS 数据与 gateRule 不改，页面按手写笔画数判定「写够没有」，具体意思由学生点「我来标意思」标。
 import { pickActivity, templatesFor, ACTIVITY_META } from './interact-library.js';
 import { gateOpen, classifyLocal } from './interact-schema.js';
 import { fly } from './orbit.js';
@@ -19,17 +21,53 @@ const REVEAL = { x: 50, y: 1010, w: 1100, h: 490 };
 const KINDS = ['sim', 'cards', 'annotate', 'timeline', 'table', 'curve'];
 
 const canvas = $('actPaper'), note = $('actNote'), nextEl = $('actNext'), inputsEl = $('actInputs'), controlsEl = $('actControls');
-const doneBtn = $('actDone'), labelBtn = $('actLabel'), hintBtn = $('actHint'), againBtn = $('actAgain'), flipBtn = $('actFlip');
+const doneBtn = $('actDone'), undoBtn = $('actUndo'), labelBtn = $('actLabel'), hintBtn = $('actHint'), againBtn = $('actAgain'), flipBtn = $('actFlip');
 const pickEl = $('actPick'), templatesEl = $('actTemplates'), titleEl = $('actTitle'), sourceEl = $('actSource');
 
 let activity = null, source = 'library', fallback = true, reason = 'offline', loadSeq = 0;
 let stepAt = Date.now();
-const st = { ink: {}, text: {}, manual: null, revealed: false, branch: null, flipped: false, controls: {}, showFallback: Q.get('fallback') === '1' };
+const st = { ink: {}, text: {}, lastSlot: null, manual: null, revealed: false, branch: null, flipped: false, controls: {}, showFallback: Q.get('fallback') === '1' };
 
 if (Q.get('eink') === '1' || localStorage.getItem('dyna.eink') === '1') document.body.classList.add('eink');
 document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
 
-const mapBox = (b) => ({ x: IN.x + b.x * IN.s, y: IN.y + b.y * IN.s, w: b.w * IN.s, h: b.h * IN.s });
+// 纸面输入框布局（DIS 1000×620 坐标系）：所有框都能手写，非 draw 输入给足高度，避免互相遮挡与压住对照区。
+const IN_TOP = 50, IN_BOTTOM = 630, IN_GAP = 20;
+let laidOut = new Map();
+function layoutInputBoxes(inputs) {
+  const out = new Map(inputs.map((inp) => [inp.id, { ...inp.box }]));
+  let i = 0;
+  while (i < inputs.length) {
+    if (inputs[i].kind === 'draw') { i++; continue; }
+    let j = i;
+    while (j < inputs.length && inputs[j].kind !== 'draw') j++;
+    const run = inputs.slice(i, j), k = run.length;
+    const h = inputs.length === 1 ? 230 : k >= 2 ? 150 : 170;
+    const total = k * h + (k - 1) * IN_GAP;
+    let top = Math.max(IN_TOP, Math.min(run[0].box.y, IN_BOTTOM - total));
+    const prevDraw = inputs.slice(0, i).reverse().find((d) => d.kind === 'draw');
+    if (prevDraw) {
+      const pr = out.get(prevDraw.id);
+      if (pr.y + pr.h > top - 16) {
+        const nh = (top - 16) - pr.y;
+        if (nh >= 200) {
+          out.set(prevDraw.id, { ...pr, h: nh });
+        } else {
+          out.set(prevDraw.id, { ...pr, h: 200 });
+          top = pr.y + 200 + 16;
+        }
+      }
+    }
+    run.forEach((inp, idx) => {
+      const y = Math.min(top + idx * (h + IN_GAP), IN_BOTTOM - h - (k - 1 - idx) * (h + IN_GAP));
+      out.set(inp.id, { ...inp.box, y, h });
+    });
+    i = j;
+  }
+  return out;
+}
+const boxOf = (inp) => laidOut.get(inp.id) || inp.box;
+const mapBox = (inp) => { const b = boxOf(inp); return { x: IN.x + b.x * IN.s, y: IN.y + b.y * IN.s, w: b.w * IN.s, h: b.h * IN.s }; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // 页面固定文案（按钮 / 标题 / 无障碍标签）都按界面语言设置，英文界面不留中文。
@@ -38,6 +76,7 @@ function applyChrome() {
   document.title = 'Dynabook · ' + L('互动卡', 'Interactive cards');
   if (!activity) titleEl.textContent = L('互动卡', 'Interactive cards');
   doneBtn.textContent = L('写好了', 'Done');
+  undoBtn.textContent = L('撤销一笔', 'Undo stroke');
   hintBtn.textContent = L('给一点提示', 'A hint');
   againBtn.textContent = L('换一张', 'Another card');
   labelBtn.textContent = L('我来标意思', 'I’ll label it');
@@ -49,9 +88,14 @@ function applyChrome() {
 function stateOf() {
   const out = {};
   for (const inp of activity.elicit.inputs) {
-    const ink = st.ink[inp.id] || { points: 0 };
+    const ink = st.ink[inp.id] || { points: 0, strokes: [] };
     if (inp.kind === 'draw') out[inp.id] = { minPoints: ink.points, points: ink.points };
-    else out[inp.id] = { chars: (st.text[inp.id] || '').trim().length };
+    else {
+      // 手写框：每画一笔折算 2 字当量（不依赖设备采样点密度）；学生标过意思时取标签字数。
+      const strokes = Array.isArray(ink.strokes) ? ink.strokes.length : 0;
+      const labelChars = (st.text[inp.id] || '').trim().length;
+      out[inp.id] = { chars: Math.max(strokes * 2, labelChars) };
+    }
   }
   return out;
 }
@@ -94,21 +138,18 @@ function draw() {
 }
 
 function drawInput(c, inp, P) {
-  const b = mapBox(inp.box);
+  const b = mapBox(inp);
   const ink = st.ink[inp.id];
   const hasInk = Boolean(ink && ink.points > 0);
-  const hasText = inp.kind !== 'draw' && Boolean((st.text[inp.id] || '').trim());
-  panel(c, b.x, b.y, b.w, b.h, { fill: P.paper2, stroke: hasInk || hasText ? P.accent : P.lineStrong, lw: hasInk || hasText ? 3 : 2.5, r: 14 });
+  panel(c, b.x, b.y, b.w, b.h, { fill: P.paper2, stroke: hasInk ? P.accent : P.lineStrong, lw: hasInk ? 3 : 2.5, r: 14 });
   pill(c, '✎ ' + inp.label, b.x + 14, b.y + 12, { size: 24, fg: P.paper, bg: P.accent, padX: 13, padY: 6, maxW: b.w - 28 });
-  if (inp.kind === 'draw') {
-    if (!hasInk) text(c, L('在这里画 · 鼠标、手指或笔都行', 'Sketch here · mouse, finger or pen'), b.x + b.w / 2, b.y + b.h / 2 + 22, 28, P.muted, { align: 'center', maxW: b.w - 60 });
-    if (ink) for (const s of ink.strokes) polyline(c, s, P.user, 5.5);
-  } else {
-    const single = b.h <= 120;
-    const baseY = single ? b.y + b.h / 2 + 30 : b.y + 86;
-    if (!hasText) text(c, L('写一句…', 'Type here…'), b.x + 20, baseY, 29, P.muted, { maxW: b.w - 40 });
-    else if (single) text(c, st.text[inp.id], b.x + 20, baseY, 30, P.ink, { maxW: b.w - 40 });
-    else wrap(c, st.text[inp.id], b.x + 20, baseY, b.w - 40, 40, 32, P.ink, Math.max(1, Math.floor((b.h - 100) / 40)));
+  if (!hasInk) {
+    const ph = inp.kind === 'draw' ? L('在这里画 · 鼠标、手指或笔都行', 'Sketch here · mouse, finger or pen') : L('在这里写或画 · 鼠标、手指或笔都行', 'Write or draw here · mouse, finger or pen');
+    text(c, ph, b.x + b.w / 2, b.y + b.h / 2 + 16, inp.kind === 'draw' ? 28 : 27, P.muted, { align: 'center', maxW: b.w - 60 });
+  }
+  if (ink) for (const s of ink.strokes) polyline(c, s, P.user, 5.5);
+  if (inp.kind !== 'draw' && (st.text[inp.id] || '').trim()) {
+    text(c, '✓ ' + L('已标意思', 'Meaning set'), b.x + b.w - 16, b.y + 36, 21, P.accent, { align: 'right', maxW: 200 });
   }
 }
 
@@ -319,14 +360,18 @@ function drawFallback(c, P) {
 }
 
 // ---------------- 分支与文案 ----------------
-const fillInputs = (str) => String(str || '').replace(/\{input:([a-zA-Z0-9_-]+)\}/g, (_, id) => (st.text[id] || '').trim() || L('（你画的）', '(your sketch)'));
+const fillInputs = (str) => String(str || '').replace(/\{input:([a-zA-Z0-9_-]+)\}/g, (_, id) => {
+  const t = (st.text[id] || '').trim();
+  if (t) return t;
+  return L('（手写的，没逐字认出）', '(handwritten, not read word by word)');
+});
 const fallbackText = () => `${activity.fallback.static.caption} ${activity.fallback.static.question}`;
 
 function showBranch() {
   if (!st.revealed || !activity) return;
   if (!st.branch) {
     const said = activity.elicit.inputs.filter((i) => i.kind !== 'draw').map((i) => st.text[i.id] || '').join(' ');
-    st.branch = classifyLocal(activity, { text: said });
+    st.branch = st.manual ? { kind: st.manual.kind, id: st.manual.id } : classifyLocal(activity, { text: said });
   }
   const when = st.branch.kind === 'unread' ? 'unread' : `${st.branch.kind}:${st.branch.id}`;
   const br = (activity.branches || []).find((b) => b.when === when);
@@ -347,6 +392,7 @@ function refreshDock() {
   const open = Boolean(activity) && gateOpen(activity, stateOf());
   doneBtn.hidden = !activity || st.revealed;
   doneBtn.disabled = !open;
+  undoBtn.hidden = !activity || st.revealed || !Object.values(st.ink).some((r) => r.strokes && r.strokes.length);
   hintBtn.hidden = !activity || st.revealed || !activity.elicit.hint;
   againBtn.hidden = !activity || !st.revealed;
   flipBtn.hidden = !(activity && st.revealed && !st.showFallback && activity.reveal.kind === 'cards');
@@ -379,10 +425,11 @@ function openPick() {
 }
 
 function pickManual(kind, id, label) {
-  for (const inp of activity.elicit.inputs) if (inp.kind !== 'draw' && !(st.text[inp.id] || '').trim()) st.text[inp.id] = label;
-  syncTextInputs();
+  const textInputs = activity.elicit.inputs.filter((i) => i.kind !== 'draw');
+  const inked = textInputs.filter((i) => (st.ink[i.id]?.points || 0) > 0);
+  for (const inp of (inked.length ? inked : textInputs)) st.text[inp.id] = label;
   if (!gateOpen(activity, stateOf())) {
-    note.textContent = L('先在框里画一笔，再标意思。', 'Draw in the box first, then label it.');
+    note.textContent = L('先在框里写或画几笔，再标意思。', 'Write or sketch a few strokes in the box first, then label it.');
     return;
   }
   ix('reading_confirm', { origin: 'manual', intent: String(id).slice(0, 32), quote: String(label).slice(0, 40), step: activity.template, slot: 'activity' });
@@ -396,27 +443,12 @@ function renderInputs() {
   inputsEl.replaceChildren();
   if (!activity) return;
   for (const inp of activity.elicit.inputs) {
-    if (inp.kind === 'draw') {
-      const s = document.createElement('span'); s.className = 'chip'; s.dataset.input = inp.id;
-      s.textContent = L('✎ 在纸上框内画：', '✎ Draw in the box on the paper: ') + inp.label;
-      inputsEl.append(s);
-    } else {
-      const wrapEl = document.createElement('label'); wrapEl.className = 'field'; wrapEl.dataset.input = inp.id;
-      const span = document.createElement('span'); span.textContent = L('写一句：', 'Write: ') + inp.label;
-      const input = document.createElement('input'); input.type = 'text'; input.id = 'act-in-' + inp.id;
-      input.maxLength = inp.maxChars || 80; input.autocomplete = 'off'; input.value = st.text[inp.id] || '';
-      input.setAttribute('aria-label', inp.label);
-      input.oninput = () => { st.text[inp.id] = input.value; draw(); refreshDock(); };
-      input.onchange = () => { if ((input.value || '').trim()) ix('type', { slot: inp.id, step: activity.template, chars: input.value.length }); };
-      wrapEl.append(span, input); inputsEl.append(wrapEl);
-    }
-  }
-}
-function syncTextInputs() {
-  for (const inp of activity?.elicit.inputs || []) {
-    if (inp.kind === 'draw') continue;
-    const el = document.getElementById('act-in-' + inp.id);
-    if (el && el.value !== (st.text[inp.id] || '')) el.value = st.text[inp.id] || '';
+    const s = document.createElement('span');
+    s.className = 'chip'; s.dataset.input = inp.id;
+    s.textContent = (inp.kind === 'draw'
+      ? L('✎ 在纸上框内画：', '✎ Draw in the box on the paper: ')
+      : L('✎ 在纸上框内写或画：', '✎ Write or draw in the box on the paper: ')) + inp.label;
+    inputsEl.append(s);
   }
 }
 function defaultControl(c) {
@@ -473,6 +505,9 @@ async function load(template, subject) {
   }
   if (!activity) { note.textContent = L('没有找到这张互动卡。', 'No card found.'); draw(); refreshDock(); return; }
   for (const c of activity.reveal.controls || []) st.controls[c.key] = defaultControl(c);
+  laidOut = layoutInputBoxes(activity.elicit.inputs);
+  st.lastSlot = null;
+  note.textContent = L('在纸上的框里直接写或画；写够后点「写好了」，也可以先点「我来标意思」告诉我你写的意思。', 'Write or draw directly in the boxes on the paper. Tap Done when ready, or tap I’ll label it to tell me what you meant.');
   sourceEl.textContent = fallback ? L('本机练习卡', 'Local practice card') : L('为你的问题生成', 'Generated for your question');
   applyChrome();
   renderInputs(); renderControls(); updateChips(); draw(); refreshDock();
@@ -487,7 +522,7 @@ function toPaper(e) {
 function hitInput(x, y) {
   if (!activity) return null;
   for (const inp of [...activity.elicit.inputs].reverse()) {
-    const b = mapBox(inp.box);
+    const b = mapBox(inp);
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return inp;
   }
   return null;
@@ -499,6 +534,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!inp) return;
   const ref = (st.ink[inp.id] ||= { points: 0, strokes: [] });
   const stroke = [[x, y]]; ref.strokes.push(stroke); ref.points += 1;
+  st.lastSlot = inp.id;
   cur = { id: inp.id, stroke, ref, pointerType: e.pointerType || 'mouse', startedAt: Date.now() };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   e.preventDefault(); draw(); refreshDock();
@@ -520,7 +556,20 @@ canvas.addEventListener('pointercancel', endStroke);
 canvas.addEventListener('lostpointercapture', endStroke);
 
 // ---------------- 绑定 ----------------
+function undoInk() {
+  if (!activity || st.revealed) return;
+  const withInk = activity.elicit.inputs.filter((i) => (st.ink[i.id]?.strokes || []).length > 0);
+  if (!withInk.length) return;
+  const target = withInk.find((i) => i.id === st.lastSlot) || withInk[withInk.length - 1];
+  const id = target.id, ref = st.ink[id];
+  ref.strokes.pop();
+  ref.points = ref.strokes.reduce((n, s) => n + s.length, 0);
+  if (!ref.strokes.length) { delete st.ink[id]; delete st.text[id]; }
+  ix('revision', { action: 'undo', slot: id, step: activity.template });
+  draw(); refreshDock();
+}
 doneBtn.onclick = reveal;
+undoBtn.onclick = undoInk;
 hintBtn.onclick = () => { if (activity?.elicit.hint) { note.textContent = activity.elicit.hint; ix('hint', { level: 1, step: activity.template, slot: 'activity' }); } };
 labelBtn.onclick = () => (pickEl.hidden ? openPick() : (pickEl.hidden = true, pickEl.replaceChildren()));
 againBtn.onclick = () => { if (activity) load(activity.template, subjectForRequest(activity)); };
