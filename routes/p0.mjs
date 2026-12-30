@@ -68,7 +68,7 @@ export async function handleP0(req, res, url, p, m) {
       try { book = loadNotebook(body.notebookId); } catch { /* 原服务负责缺本报错 */ }
       if (book?.dialogueLesson) {
         const pg = book.pages[book.pageIndex];
-        if (isMock() || process.env.DYNA_LESSON_RECORD!=='1' || pg?.step!=='done' || !pg.record ||
+        if (book.dialogueLesson.scriptVersion!=='r1' || isMock() || process.env.DYNA_LESSON_RECORD!=='1' || pg?.step!=='done' || !pg.record ||
             body.turn!==`cp:${pg.id}` || body.nodeId!==lessonNode || body.note!==pg.record.note ||
             body.selfRating!==pg.record.rating || req.headers['x-lesson-confirm']!=='1') rejectLesson(403);
       }

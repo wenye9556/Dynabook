@@ -610,6 +610,72 @@ test("课堂页 AI 回合生命周期（隔离 --mock 实例 + 无头 Edge）", 
   }
 });
 
+test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离主机）',{skip:SKIP,timeout:120000},async t=>{
+  const host=await startServer(true);
+  let browser, page;
+  try {
+    browser=await startBrowser();
+    page=await newPage(browser);
+    const shot=async name=>{
+      if(process.env.DYNA_CP_SHOTS!=='1')return;
+      await sleep(250);
+      const png=await page.cdp.send('Page.captureScreenshot',{format:'png'});
+      fs.mkdirSync('tmp/qa-cp',{recursive:true});
+      fs.writeFileSync(`tmp/qa-cp/${name}.png`,Buffer.from(png.data,'base64'));
+    };
+    const run=async (id,answers,width,height,lang)=>{
+      await page.cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+      await page.go(`${host.base}/index.html?lang=${lang}${width===390?'&eink=1':''}`);
+      assert.ok(await page.waitFor(`document.getElementById('${id}').textContent && !document.querySelector('#dlgOnboard').open`));
+      await clickSel(page,'#'+id);
+      assert.ok(await page.waitFor(`!!document.querySelector('#notebook.cp-active') && !!document.querySelector('#cpTools button')`),id);
+      if(id==='cpStage') assert.ok(await page.ev(`!document.querySelector('#cpClock').hidden && /\\/ 3:00$/.test(document.querySelector('#cpClock').textContent)`),'stage clock');
+      const click=key=>page.ev(`(()=>{const b=document.getElementById('${key}'); if(!b||b.disabled) throw Error('${key} unavailable: '+document.querySelector('#cpHelp').textContent);b.click();return true;})()`);
+      const type=async s=>{
+        await click('cpType');
+        await page.ev(`document.querySelector('dialog[open] textarea').value=${JSON.stringify(s)};document.querySelector('dialog[open] #cpApply').click();true`);
+      };
+      for(const [i,reason] of answers.entries()){
+        if(i) await click('cpContinue');
+        if(id==='cpGravity'&&!i){await click('cpSpeed0.5');await click('cpLock');await type('↓');await click('cpReveal');}
+        assert.ok(await page.ev(`document.querySelector('#cpRead').disabled && document.querySelector('#cpEvidence').hidden`));
+        await type(reason);await click('cpRead');await click('cpConfirm');
+        assert.ok(await page.ev(`document.querySelector('#cpCheck').disabled && !document.querySelector('#cpRecord')`));
+        if(id!=='cpStage' && !(id==='cpGravity'&&i===1)) assert.ok(await page.ev(`!document.querySelector('#cpEvidence').hidden && document.querySelector('#cpEvidence').textContent.trim().length>0`),'card evidence');
+        if(i===0 || id==='cpStage') await shot(id+'-'+i);
+        await type(lang==='en'?'I checked the comparison.':'我标了证据'); await click('cpCheck');
+        await type(lang==='en'?'My reason changed.':'我补充了条件'); await click('cpFinish');
+        assert.equal(await page.ev(`document.querySelector('#cpPage').textContent`),`${i+1} / ${answers.length}`);
+      }
+      await click('cpCompare');
+      if(id==='cpStage'){
+        const txt=await page.ev(`document.querySelector('dialog[open]').textContent`);
+        assert.match(txt,/没有引力/);assert.match(txt,/速度箭头/);
+        await shot('stage-comparison');
+      }
+      await click('cpCancel');await click('cpBack');assert.ok(await page.waitFor(SHELF));
+      const latest=(await host.api('/api/notebooks')).find(b=>b.sharedLesson);
+      const saved=await host.api('/api/notebooks/'+latest.id+'?lessonReader=1');
+      assert.deepEqual(saved.pages.map(p=>p.reading?.quote),answers);
+      assert.ok(saved.pages.every(p=>p.step==='done'&&!p.record));
+      await clickBook(page,latest.title);
+      const resumed=await page.waitFor(`!!document.querySelector('#cpCompare')`,5000);
+      if (!resumed) await shot(id+'-resume');
+      assert.ok(resumed,JSON.stringify({id,errors:page.errors,requests:page.reqs.slice(-4).map(r=>r.url),state:await page.ev(`document.body.innerText.slice(0,500)`)}));
+      await click('cpBack');assert.ok(await page.waitFor(SHELF));
+    };
+    await run('cpHistory',['马上恢复','谁能表决？','土地','海战','可能'],1440,900,'zh');
+    await run('cpChemistry',['Oil floats','Oil separates','The boundary stays','Ions','It looks clear'],390,844,'en');
+    await run('cpGravity',['直落','没有引力','速度','出屏','一起下落'],1024,1366,'zh');
+    await run('cpStage',['没有引力','引力一直改变方向'],1440,900,'zh');
+    assert.deepEqual(page.errors,[]);
+    assert.deepEqual(page.reqs.filter(r=>/\/api\/(ai|evidence)\/|\/reflect/.test(r.url)),[]);
+  } finally {
+    await page?.close().catch(()=>{});
+    try { await browser?.stop(); } finally { await host.stop(); }
+  }
+});
+
 test('共笔路由：原子建本、旧路拒绝、条件保存、显式自评去重（隔离主机）',async t=>{
   const host=await startServer(false,true);t.after(()=>host.stop());
   const post=async (url,data,method='POST',headers={})=>fetch(host.base+url,{method,headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});

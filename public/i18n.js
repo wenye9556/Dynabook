@@ -61,7 +61,9 @@ export const STR = {
     // 打磨轮（front1）：没配 Key 时的横幅（指向设置，而不是「等模型恢复」）；保存失败；列表取不到
     replayWarnNoKey: "演示回放 · 预置内容，不读你写的字。想让它真的回应你，去设置填一个 Key。",
     saveFailed: "还没保存上：改动暂时留在屏幕上。", saveFailedHint: "还没保存上：改动暂时留在屏幕上，再写一笔会自动重试。", saveFailedStay: "还没保存上，先留在这本笔记本里，改动都还在。点「再试一次」，或稍后再点一次「书架」。",
-    cpStart: '✎ 共笔课 · 为什么能绕行？', cpCopy:'另存我的副本', cpPrevious:'上次尝试', cpNext:'下次尝试',
+    cpCover:'共笔课', cpResumeHint:'回到上次书写的位置', cpStageHint:'两次试写 · 只留在这本里', cpWritten:(n,total,date)=>`已落笔 ${n}/${total} 页 · ${date}`,
+    cpShelfTitle:'共笔课 · 先写，再找证据', cpHistory:'历史 · 凯撒之后，谁说了算？', cpChemistry:'化学 · 浮在上面，所以不溶？', cpGravity:'物理 · 绕行时，还在下落吗？', cpStage:'三分钟 · 同轨换理由',
+    cpStart: '✎ 快速试写 · 牛顿大炮', cpCopy:'另存我的副本', cpPrevious:'上次尝试', cpNext:'下次尝试',
     shelfLoading: "正在更新书架…",
     shelfListFailed: "笔记本列表没有取到，不代表笔记本没了。点「再试一次」。",
     // 打磨轮（课堂页第二批）：本子在别处被删；回合输出不成形；切到回放时保留原因；新建对话框的显式选择；主画面提示条；存不上时的出口
@@ -218,7 +220,9 @@ export const STR = {
     replayWarn: "Demo replay · preset content; it does not read what you write. Click “Back to live” when the model is back.",
     replayWarnNoKey: "Demo replay · preset content; it does not read what you write. For real replies, add a key in Settings.",
     saveFailed: "Not saved yet: your changes are still on screen.", saveFailedHint: "Not saved yet: your changes stay on screen; writing again retries automatically.", saveFailedStay: "Not saved yet, so you are staying in this notebook — nothing is lost. Click “Try again”, or tap Shelf again in a moment.",
-    cpStart: '✎ Shared paper · Why orbit?', cpCopy:'Save my copy', cpPrevious:'Previous attempt', cpNext:'Next attempt',
+    cpCover:'Shared paper', cpResumeHint:'Return to your last page', cpStageHint:'Two attempts · kept in this notebook', cpWritten:(n,total,date)=>`Marks on ${n}/${total} pages · ${date}`,
+    cpShelfTitle:'Shared paper · Write first, then investigate', cpHistory:'History · Who held power after Caesar?', cpChemistry:'Chemistry · Does floating mean insoluble?', cpGravity:'Physics · Still falling in orbit?', cpStage:'3 min · Same orbit, new reason',
+    cpStart: '✎ Quick sketch · Newton’s cannon', cpCopy:'Save my copy', cpPrevious:'Previous attempt', cpNext:'Next attempt',
     shelfLoading: "Updating your bookshelf…",
     shelfListFailed: "The notebook list didn't load — that doesn't mean your notebooks are gone. Click “Try again”.",
     nbGoneHint: "Anything you write on this page from now on will not be saved. Tap “Back to shelf” to reopen a notebook or start a new one.",

@@ -57,7 +57,10 @@ export async function handleNotebooks(req, res, url, p, m) {
     const list = fs.readdirSync(NB_DIR).filter((f) => f.endsWith(".json")).map((f) => {
       const nb = readJson(path.join(NB_DIR, f), null);
       // guide：引导课本是哪一门（书架据此画科目封面）；非引导本为 null
-      return nb && { id: nb.id, ...(nb.dialogueLesson ? {sharedLesson:true} : {}), title: nb.title, purpose: nb.purpose, lang: langOf(nb.lang), createdAt: nb.createdAt, updatedAt: nb.updatedAt, pages: nb.pages?.length || 0, plan: nb.plan, mode: nb.mode || null, guide: nb.mode === "guide" ? nb.guide || null : null, thumbnail: nb.thumbnail || null };
+      return nb && { id: nb.id, ...(nb.dialogueLesson ? {
+        sharedLesson:true, lessonSubject:nb.dialogueLesson.subject, lessonVersion:nb.dialogueLesson.scriptVersion,
+        writtenPages:Array.isArray(nb.pages)?nb.pages.filter(pg=>pg?.items?.length || Object.values(pg?.words || {}).some(Boolean)).length:0,
+      } : {}), title: nb.title, purpose: nb.purpose, lang: langOf(nb.lang), createdAt: nb.createdAt, updatedAt: nb.updatedAt, pages: nb.pages?.length || 0, plan: nb.plan, mode: nb.mode || null, guide: nb.mode === "guide" ? nb.guide || null : null, thumbnail: nb.thumbnail || null };
     }).filter(Boolean).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
     sendJson(res, 200, list);
     return true;
@@ -88,7 +91,8 @@ export async function handleNotebooks(req, res, url, p, m) {
       for (const file of fs.readdirSync(NB_DIR).filter(f=>f.endsWith('.json'))) {
         const prior = readJson(path.join(NB_DIR,file),null);
         if (prior?.dialogueLesson?.createId !== body.lessonSpec.createId) continue;
-        if (prior.purpose!==purpose || prior.lang!==lang) rejectLesson();
+        if (prior.purpose!==purpose || prior.lang!==lang || prior.dialogueLesson.subject!==body.lessonSpec.subject ||
+            prior.dialogueLesson.scriptVersion!==body.lessonSpec.scriptVersion) rejectLesson();
         sendJson(res,200,prior);
         return true;
       }

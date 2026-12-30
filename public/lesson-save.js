@@ -37,7 +37,7 @@ export function createQueue(book,notify,send=request,store=draftOp) {
   function mark() {
     const version = ++seq;
     const data = structuredClone(snapshot());
-    store('put',{key,id:book.id,rev:book.rev,title:book.title,at:Date.now(),...data},key).then(()=>{
+    store('put',{key,id:book.id,rev:book.rev,title:book.title,dialogueLesson:book.dialogueLesson,at:Date.now(),...data},key).then(()=>{
       durable = version;
       if (blocked && seq===version) notify(blocked,true);
     }).catch(()=>{if (confirmed<version) notify('memory',false);});

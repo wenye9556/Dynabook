@@ -47,6 +47,14 @@
   <div id="offlineWarn" class="warn hidden" data-i18n="offlineHint" role="alert"></div>
   <!-- 服务连得上、但笔记本列表没取到（瞬断）：说明这不代表笔记本没了，并给「再试一次」；不显示成空书架 -->
   <div id="listWarn" class="warn hidden" role="alert"><span data-i18n="shelfListFailed"></span> <button id="btnListRetry" class="btn" type="button" data-i18n="retry"></button></div>
+  <section class="cp-shelf" aria-labelledby="cpShelfTitle">
+    <div class="cp-heading"><h2 id="cpShelfTitle" data-i18n="cpShelfTitle"></h2><button id="cpStage" class="btn" data-i18n="cpStage"></button></div>
+    <div class="cp-subjects">
+      <button id="cpHistory" data-i18n="cpHistory"></button>
+      <button id="cpChemistry" data-i18n="cpChemistry"></button>
+      <button id="cpGravity" data-i18n="cpGravity"></button>
+    </div>
+  </section>
   <nav class="lessons" aria-label="Dynabook">
     <button id="cpStart" class="btn primary" data-i18n="cpStart"></button>
     <a href="studio.html"><b>✦</b><span data-i18n="studio"></span> ↗</a>
@@ -105,10 +113,11 @@
   </div>
   <header id="cpHeader" hidden>
     <div class="cpRow">
-      <button class="btn" id="cpBack" data-i18n="shelf"></button><strong id="cpOrigin"></strong>
+      <button class="btn" id="cpBack" data-i18n="shelf"></button><strong id="cpOrigin"></strong><span id="cpClock" hidden></span>
       <span id="cpSave" role="status"></span>
       <div id="cpRecovery" hidden><button class="btn" id="cpRetry" data-i18n="retry"></button><button class="btn" id="cpCopy" data-i18n="cpCopy"></button></div>
     </div>
+    <div id="cpEvidence" hidden></div>
     <div id="cpHelp" aria-live="polite"></div><div id="cpMessage" role="status"></div>
     <div id="cpWords"></div>
   </header>

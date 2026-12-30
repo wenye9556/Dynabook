@@ -2042,7 +2042,7 @@ function guideCover(b) {
   box.innerHTML = COVER_ART[b.guide];   // 只放这里写死的线稿
   const text = document.createElement("span"); text.className = "cv-text";
   const name = document.createElement("b"); name.className = "cv-name"; name.textContent = t(nameKey);
-  const kind = document.createElement("span"); kind.className = "cv-kind"; kind.textContent = t("coverGuide") + " · " + b.pages + " " + t("coverPages");
+  const kind = document.createElement("span"); kind.className = "cv-kind"; kind.textContent = t(b.sharedLesson ? 'cpCover' : 'coverGuide') + " · " + b.pages + " " + t("coverPages");
   text.append(name, kind); box.appendChild(text);
   return box;
 }
@@ -2580,6 +2580,8 @@ async function loadShelf({ returning = false } = {}) {
       const img = document.createElement("img");
       img.src = b.thumbnail; img.alt = ""; img.decoding = "async"; img.loading = "lazy";
       th.appendChild(img);
+    } else if (b.sharedLesson && Object.hasOwn(COVER_ART,b.lessonSubject)) {
+      th.appendChild(guideCover({...b,guide:b.lessonSubject}));
     } else if (b.mode === "guide" && COVER_ART[b.guide]) {
       th.appendChild(guideCover(b));
     } else {
@@ -2592,8 +2594,9 @@ async function loadShelf({ returning = false } = {}) {
     del.onclick = () => deleteNotebook(b, title);
     if (title) el.title = title;   // 卡片上的标题可能折不下：悬停能看到全名（walk-31）
     el.querySelector("h4").textContent = title;
-    el.querySelector("p").textContent = b.purpose;
-    el.querySelector(".meta").textContent = t("meta", b.pages, done, total, new Date(b.updatedAt).toLocaleDateString(getLang() === "en" ? "en-US" : "zh-CN"));
+    el.querySelector("p").textContent = b.sharedLesson ? t(b.lessonVersion==='stage'?'cpStageHint':'cpResumeHint') : b.purpose;
+    const date=new Date(b.updatedAt).toLocaleDateString(getLang() === 'en' ? 'en-US' : 'zh-CN');
+    el.querySelector(".meta").textContent = b.sharedLesson ? t('cpWritten',b.writtenPages,b.pages,date) : t('meta',b.pages,done,total,date);
     el.querySelector(".book-open").onclick = () => openNotebook(b.id, b.sharedLesson);
     books.appendChild(el);
   }

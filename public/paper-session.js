@@ -1,6 +1,9 @@
 import {getLang} from './i18n.js';
 import {steps, launch, radius, focus, speed, prediction, trace, point, freshPage, reading, hasInput, uid, ratings, nodeId, validPages} from './lesson-gravity.js';
 import {surface} from './orbit.js';
+import {cardFor, coursePages} from './lesson-gravity.js';
+import {courses, getCard, lessonBeats} from './lesson-cards.js';
+import {paintCard} from './lesson-art.js';
 import {createQueue, request, drafts, removeDraft} from './lesson-save.js';
 
 const $ = id=>document.getElementById(id);
@@ -27,6 +30,8 @@ function button(parent,id,text,run,primary=false) {
 }
 function text(parent,str) { const p=document.createElement('p'); p.textContent=str; parent.append(p); return p; }
 function dialog(label) {
+  // close 事件在下一轮才派发。立即移除旧窗口，避免同名按钮落在已关闭的窗口里。
+  document.querySelectorAll('.cp-dialog:not([open])').forEach(el=>el.remove());
   const d=document.createElement('dialog'); d.className='dlg cp-dialog'; d.setAttribute('aria-label',label);
   const h=document.createElement('h3'); h.textContent=label; d.append(h);
   document.body.append(d); d.onclose=()=>d.remove(); d.showModal(); return d;
@@ -34,15 +39,19 @@ function dialog(label) {
 function closeButton(d) {button(d,'cpCancel',L('返回纸面','Back to paper'),()=>d.close());}
 
 export function lessonShelf(open,fail) {
-  const entry=$('cpStart'); let createId;
-  entry.onclick=async()=>{
-    entry.disabled=true;
-    try {
-      createId ||= uid();
-      const b=await request('/api/notebooks',{purpose:title(),lang:getLang(),lessonSpec:{subject:'gravity',scriptVersion:'r1',createId}});
-      createId=null; await open(b.id);
-    } catch {fail();} finally {entry.disabled=false;}
-  };
+  const entries=[['cpStart','gravity','r1'],['cpStage','gravity','stage'],['cpGravity','gravity','r2'],['cpHistory','history','r2'],['cpChemistry','chemistry','r2']];
+  for (const [id,subject,scriptVersion] of entries) {
+    let pending;
+    $(id).onclick=async()=>{
+      for(const [key] of entries) $(key).disabled=true;
+      try {
+        const purpose=scriptVersion==='r1'?title():scriptVersion==='stage'?L('三分钟 · 同轨换理由','3 min · Same orbit, new reason'):courses[subject][getLang()];
+        if(pending?.lang!==getLang()) pending={purpose,lang:getLang(),lessonSpec:{subject,scriptVersion,createId:uid()}};
+        const b=await request('/api/notebooks',pending);
+        pending=null; await open(b.id);
+      } catch {fail();} finally {for(const [key] of entries) $(key).disabled=false;}
+    };
+  }
   let refreshId=0;
   const refresh=async()=>{
     const current=++refreshId;
@@ -50,7 +59,7 @@ export function lessonShelf(open,fail) {
     const list=await drafts().catch(()=>[]);
     if (current!==refreshId) return;
     for(const d of list) {
-      if (!validPages(d.pages)) continue;
+      if (!validPages(d.pages,d.dialogueLesson)) continue;
       const name=L('恢复为副本 · ','Restore a copy · ')+d.title+' · '+new Date(d.at).toLocaleString();
       const b=button(tray,'recover-'+d.key,name,async()=>{
         b.disabled=true;
@@ -61,7 +70,8 @@ export function lessonShelf(open,fail) {
   return refresh;
 }
 async function copy(data,open) {
-  const book=await request('/api/notebooks',{purpose:L('副本 · ','Copy · ')+data.title,lang:getLang(),lessonSpec:{subject:'gravity',scriptVersion:'r1',createId:uid()}});
+  const {subject,scriptVersion}=data.dialogueLesson || {subject:'gravity',scriptVersion:'r1'};
+  const book=await request('/api/notebooks',{purpose:L('副本 · ','Copy · ')+data.title,lang:getLang(),lessonSpec:{subject,scriptVersion,createId:uid()}});
   const pages=data.pages.map(p=>({...p,id:uid(),record:null}));
   await request('/api/notebooks/'+book.id,{pages,pageIndex:data.pageIndex,expectedRev:0,rev:1,sessionId:book.dialogueLesson.sessionId,saveId:uid()},'PUT');
   await removeDraft(data.key).catch(()=>{});
@@ -118,7 +128,7 @@ function paint(c,p,colors) {
         circle(u,w,10,true); label(i?'B':'A',u+18,w+4,38);
         if (stage>=4) arrow(u,w,a);
       }
-    } else if (stage>=4) {
+    } else if (stage>=4 && p.beat!=='P1') {
       line([[x,y],[1100,y]],accent,5,[4,10]); label(L('合力为零','Zero net force'),850,148,32,accent,320);
     }
   }
@@ -152,14 +162,25 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
   const pg=()=>book.pages[book.pageIndex];
   const tools=$('cpTools'), status=$('cpSave'), help=$('cpHelp'), message=$('cpMessage');
   let caps={}, alive=true, locked=false, generation=0, ctl=null, undoStack=[], redoStack=[];
-  const readonly = book.dialogueLesson.v!==1 || book.dialogueLesson.scriptVersion!=='r1' || !validPages(book.pages);
+  const spec=book.dialogueLesson, course=lessonBeats(spec), stage=spec.scriptVersion==='stage';
+  const readonly = spec.v!==1 || !validPages(book.pages,spec);
+  const clock=$('cpClock'), began=performance.now();
+  clock.hidden=!stage;
+  function tick(){
+    const elapsed=Math.floor((performance.now()-began)/1000);
+    clock.textContent=`${Math.floor(elapsed/60)}:${String(elapsed%60).padStart(2,'0')} / 3:00`;
+  }
+  const timer=stage&&!document.body.classList.contains('eink')?setInterval(tick,1000):null;
   const exportButton=button($('cpRecovery'),'cpExport',L('导出本页副本','Export page copy'),()=>{
     // 标准备份子集；换身份、不继承自评。过大时保留本页原始矢量并说明不能直接重导。
     const date=new Date().toISOString(), id=uid();
     const first=pg().reference?[freshPage(uid())]:[];
-    const notebook={id,title:L('副本 · ','Copy · ')+title(),purpose:title(),lang:getLang(),createdAt:date,updatedAt:date,
-      rev:0,dialogueLesson:{...book.dialogueLesson,sessionId:uid(),createId:uid()},pageIndex:first.length,
-      pages:[...first,{...pg(),id:uid(),record:null}],log:[],profileNotes:[],plan:null};
+    const pages=course ? coursePages(spec) : [...first,pg()];
+    const pageIndex=course?book.pageIndex:first.length;
+    pages[pageIndex]={...pg(),id:uid(),record:null};
+    const notebook={id,title:L('副本 · ','Copy · ')+book.title,purpose:book.purpose,lang:getLang(),createdAt:date,updatedAt:date,
+      rev:0,dialogueLesson:{...spec,sessionId:uid(),createId:uid()},pageIndex,
+      pages,log:[],profileNotes:[],plan:null};
     const data=new Blob([JSON.stringify({schema:'dynabook-backup',version:1,notebooks:[notebook]})],{type:'application/json'});
     const link=document.createElement('a');link.href=URL.createObjectURL(data);link.download=`Dynabook-${id}.json`;
     document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
@@ -205,11 +226,12 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
     change(()=>{book.pages.push(freshPage(uid(),true));book.pageIndex=book.pages.length-1;undoStack=[];redoStack=[];});
   }
   function compare() {
-    const d=dialog(L('同一初速 · 对照我的两次解释','Same speed · compare my explanations'));
+    const d=dialog(course&&!stage?courses[spec.subject][getLang()]:L('同一初速 · 对照我的两次解释','Same speed · compare my explanations'));
     for (const [i,p] of book.pages.entries()) {
       if (!p.reading) continue;
       text(d,`${i+1} · ${originName(p.reading.origin)} · ${p.reading.quote}`);
-      text(d,prompt(p.reading.taskId));
+      const route=cardFor(p)?.routes[p.reading.intent];
+      text(d,route?route.task[getLang()]:prompt(p.reading.taskId));
       if(p.words.explain) text(d,p.words.explain);
     }
     closeButton(d);
@@ -217,7 +239,8 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
   function confirmReading(r) {
     const d=dialog(originName(r.origin));
     text(d,L('我读成了：','I read: ')+r.quote);
-    const choices={orbit_without_gravity:L('没有引力','No gravity'),gravity_turns_velocity:L('引力仍在','Gravity still acts'),net_force_zero:L('合力为零','Zero net force')};
+    const card=cardFor(pg());
+    const choices=card ? {a:card.routes.a.name[getLang()],b:card.routes.b.name[getLang()]} : {orbit_without_gravity:L('没有引力','No gravity'),gravity_turns_velocity:L('引力仍在','Gravity still acts'),net_force_zero:L('合力为零','Zero net force')};
     const commit=c=>{d.close();change(p=>{p.reading=c;p.step='test';undoStack=[];redoStack=[];});};
     if(choices[r.intent]) {
       text(d,L('你的意思是：','Did you mean: ')+choices[r.intent]+'?');
@@ -250,7 +273,9 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
   function preview() {
     const value=pg().words.reason;
     const d=dialog(L('只发送这一次？','Send just this once?'));
-    text(d,L('只把下方内容发给在线同桌，请它读出你对引力的解释。停止不能撤回已经发送的内容。','Only the content below goes to your online partner to interpret your explanation of gravity. Stopping cannot recall it.'));
+    text(d,L('只把下方作答与本题说明发给在线同桌。停止不能撤回已发送的内容。','Only this response and task description go to your online partner. Stopping cannot recall them.'));
+    const card=cardFor(pg());
+    if(card) text(d,[card.ask,card.routes.a.name,card.routes.b.name].map(t=>t[getLang()]).join(' · '));
     const payload=value?{text:value}:{crop:crop(pg(),draw)};
     if(value) text(d,value);else {const img=new Image();img.src=payload.crop;img.alt=L('这次发送的笔迹','Marks to send');d.append(img);}
     button(d,'cpSend',L('同意，仅这次','Send once'),()=>{d.close();read(value?'text':'image',{...payload,consent:true});});
@@ -259,7 +284,12 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
   function show() {
     const p=pg(),k=p.step;
     tools.replaceChildren();
-    $('cpOrigin').textContent=L('本机计算','Local simulation')+(p.reading?' · '+originName(p.reading.origin):'');
+    const lang=getLang(), card=cardFor(p), route=card?.routes[p.reading?.intent];
+    if(stage) tick();
+    const label=stage?L('演示 · 本机计算','Demo · local simulation'):course?getCard(p.beat)?.title[lang]:L('本机计算','Local simulation');
+    $('cpOrigin').textContent=label+(p.reading?' · '+originName(p.reading.origin):'');
+    $('cpEvidence').hidden=!route;
+    $('cpEvidence').textContent=route?.evidence[lang]||'';
     $('cpUndo').disabled=!undoStack.length || locked; $('cpRedo').disabled=!redoStack.length || locked;
     $('cpPage').textContent=`${book.pageIndex+1} / ${book.pages.length}`;
     $('cpPrev').disabled=book.pageIndex===0||locked;$('cpNext').disabled=book.pageIndex===book.pages.length-1||locked;
@@ -269,7 +299,10 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
     const v=speed(p);
     let hint=k==='test'?p.reading.taskId:k==='reason'&&!p.reference?prediction(p):k;
     help.textContent=prompt(hint);
-    if(k==='reason' || k==='predict') help.textContent=(v?'v₀ = '+v[0].toFixed(2)+' × '+L('圆速','circular speed')+' · ':'')+help.textContent;
+    if(card && k==='reason') help.textContent=card.ask[lang];
+    if(route && k==='test') help.textContent=route.task[lang];
+    if(card && k==='explain') help.textContent=card.reflect[lang];
+    if((k==='reason' || k==='predict') && (!card||p.beat==='P1')) help.textContent=(v?'v₀ = '+v[0].toFixed(2)+' × '+L('圆速','circular speed')+' · ':'')+help.textContent;
     if (ctl) {help.textContent=L('正在看这一次的理由…','Reading this reason…');act('cpStop',L('停止','Stop'),()=>{invalidate();show();});return;}
     if(k==='launch') {
       if(v){help.textContent=L('水平向右 · 初速为圆速的 ','Rightward · initial speed is ')+v[0].toFixed(2)+L(' 倍',' × circular speed');act('cpLock',L('画预测','Predict'),()=>next('predict'),true);}
@@ -277,7 +310,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
     } else if(k==='predict') {
       act('cpReveal',L('对照轨迹','Reveal path'),()=>next('reason'),true).disabled=!hasInput(p);
     } else if(k==='reason') {
-      if (v?.[0]!==1) {
+      if (!card && v?.[0]!==1) {
         help.textContent=result(trace(v).kind)+' · '+L('写下你看到的差别，再用圆速重试。','Note the difference. Try circular speed next.');
         act('cpCircle',L('另页用圆速','New page · circular speed'),newAttempt,true).disabled=!hasInput(p);
       } else {
@@ -295,9 +328,10 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
     } else if (k==='explain') {
       act('cpFinish',L('收笔','Finish'),()=>next('done'),true).disabled=!hasInput(p);
     } else {
-      act('cpAgain',L('同轨换理由','Same orbit, new reason'),newAttempt,true).disabled=book.pages.length>=32;
+      if(!course) act('cpAgain',L('同轨换理由','Same orbit, new reason'),newAttempt,true).disabled=book.pages.length>=32;
+      else if(book.pageIndex+1<book.pages.length) act('cpContinue',stage?L('同轨换理由','Same orbit, new reason'):L('下一页','Next page'),()=>flip(1),true);
       act('cpCompare',L('看前后想法','Review reasons'),compare);
-      if (caps.record && p.record?.status!=='saved') act('cpRecord',L('自愿记自评','Self-assessment'),record);
+      if (!course && caps.record && p.record?.status!=='saved') act('cpRecord',L('自愿记自评','Self-assessment'),record);
       if (!p.record) act('cpResume',L('继续写','Keep writing'),()=>next('explain'));
     }
     if (!['launch','done'].includes(k)) act('cpType',L('键盘代笔','Type here'),writeWords);
@@ -356,9 +390,14 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting}
   fetch('/api/lesson-capabilities').then(r=>r.ok?r.json():{}).then(c=>{if(alive){caps=c;show();}}).catch(()=>{});
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{if(alive)resize();}):null;
   observer?.observe($('stage'));
-  return {paint:c=>{if(!readonly)paint(c,pg(),colors);},add,canWrite,undo,readonly,
+  return {paint:c=>{
+    if(readonly)return;
+    const p=pg();
+    if(cardFor(p)&&p.beat!=='P1') paintCard(c,p,getLang(),colors);
+    else paint(c,p,colors);
+  },add,canWrite,undo,readonly,
     start(){if(ctl){invalidate();show();}},
     stop(){invalidate();show();},get dirty(){return queue.dirty;},
-    destroy(){alive=false;exportButton.remove();invalidate();observer?.disconnect();for(const id of ['cpPrev','cpNext','cpUndo','cpRedo','cpBack','cpRetry','cpCopy'])$(id).onclick=null;tools.replaceChildren();}
+    destroy(){alive=false;document.querySelectorAll('.cp-dialog').forEach(el=>el.remove());clearInterval(timer);clock.hidden=true;exportButton.remove();invalidate();observer?.disconnect();for(const id of ['cpPrev','cpNext','cpUndo','cpRedo','cpBack','cpRetry','cpCopy'])$(id).onclick=null;tools.replaceChildren();}
   };
 }
