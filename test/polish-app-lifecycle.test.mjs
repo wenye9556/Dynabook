@@ -649,6 +649,11 @@ test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离�
           assert.ok((await page.ev(`document.querySelector('#cpMoreHint').textContent`)).includes('回到纸上写'),'提示到此为止，不揭答案');
           await click('cpCancel');
         }
+        if(id==='cpGravity'&&i===1){
+          await click('cpHint');
+          assert.ok((await page.ev(`document.querySelector('dialog[open] p').textContent`)).length>0,'P2 也有提示（读义仍走旧三义）');
+          await click('cpCancel');
+        }
         assert.ok(await page.ev(`document.querySelector('#cpRead').disabled && document.querySelector('#cpEvidence').hidden`));
         await type(reason);await click('cpRead');await click('cpConfirm');
         assert.ok(await page.ev(`(document.querySelector('#notebook').dataset.readBack||'').includes(${JSON.stringify(reason)})`),'读回上纸：'+reason);

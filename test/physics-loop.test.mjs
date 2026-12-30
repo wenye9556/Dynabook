@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cards, classify, lessonBeats } from "../public/lesson-cards.js";
-import { coursePages, reading, validPages, hasInput, taskFor, focus, launch } from "../public/lesson-gravity.js";
+import { coursePages, reading, validPages, hasInput, taskFor, focus, launch, cardFor } from "../public/lesson-gravity.js";
 import { readBackLabel, readBackLine, READ_BACK_BOX } from "../public/read-back.js";
 import { lessonPrompt } from "../lib/lesson-reader.mjs";
 
@@ -126,6 +126,9 @@ test("M1 铁律 3 一拍一事：每拍一问、每路一个动笔任务、提�
     assert.notEqual(card.hints[0].zh, card.hints[1].zh, beat + "：第二层比第一层更进一步");
     assert.ok(card.hints[1].zh.length >= card.hints[0].zh.length, beat + "：第二层更具体");
   }
+  const session = read("public/paper-session.js");
+  assert.match(session, /getCard\(p\.beat\)\?\.hints/, "P2 也通过 getCard 拿到提示（读义仍走 cardFor）");
+  assert.match(session, /getCard\(pg\(\)\.beat\)\?\.hints/, "提示弹窗同样按 beat 取卡");
 });
 
 test("M1 铁律 4 不碰学生的墨：读回行在标题行，学生红字从下一行开始", () => {
@@ -178,6 +181,7 @@ test("M1 物理仍是五拍一科，与 stage 两拍互不串", () => {
   for (const beat of beats) {
     const { p } = pageAt(beat, "reason");
     if (beat === "P2") {
+      assert.equal(cardFor(p), null, "P2 读义仍走 G2 旧三义");
       assert.equal(taskFor(p, "orbit_without_gravity"), "draw_no_gravity");
       assert.equal(taskFor(p, "gravity_turns_velocity"), "mark_two_velocities");
     } else assert.equal(taskFor(p, "a"), beat + "_a");

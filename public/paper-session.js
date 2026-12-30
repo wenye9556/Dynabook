@@ -252,6 +252,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
     const d=dialog(originName(r.origin));
     text(d,L('我读成了：','I read: ')+r.quote);
     const card=cardFor(pg());
+    const hints=getCard(pg().beat)?.hints;
     const choices=card ? {a:card.routes.a.name[getLang()],b:card.routes.b.name[getLang()]} : {orbit_without_gravity:L('没有引力','No gravity'),gravity_turns_velocity:L('引力仍在','Gravity still acts'),net_force_zero:L('合力为零','Zero net force')};
     const commit=c=>{d.close();ix('reading_confirm',{origin:c.origin,intent:c.intent,quote:c.quote});change(p=>{p.reading=c;p.step='test';undoStack=[];redoStack=[];});stepAt=Date.now();inkLogged.clear();};
     if(choices[r.intent]) {
@@ -259,7 +260,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
       button(d,'cpConfirm',L('是，继续','Yes, continue'),()=>commit(r),true);
     } else {
       text(d,L('这是一句提问或意思不明确。请改读法，或亲自标出要检验的说法。','Is this a question? Clarify it or choose the claim you want to test.'));
-      if(card?.hints?.length) button(d,'cpUnclearHint',L('给一点提示','A small hint'),()=>{d.close();showHint();});
+      if(hints?.length) button(d,'cpUnclearHint',L('给一点提示','A small hint'),()=>{d.close();showHint();});
     }
     button(d,'cpCorrect',L('改读法','Correct reading'),()=>{d.close();openEditor(r.quote,value=>{
       change(p=>{p.words.reason=value;});ix('reading_correct',{origin:'manual',quote:value});confirmReading(reading(pg(),value,'manual'));
@@ -269,15 +270,15 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
   }
   // 阶梯提示：只给方向或示范第一步，不揭结论；每页最多两层，按层记进交互事件（不写页面存档）。
   function showHint() {
-    const card=cardFor(pg()); if(!card?.hints?.length) return;
+    const hints=getCard(pg().beat)?.hints; if(!hints?.length) return;
     const id=pg().id; let level=hintLevels.get(id)||0;
     if(!level){level=1;hintLevels.set(id,level);ix('hint',{level});}
     const d=dialog(L('一点提示','A small hint'));
     const body=text(d,'');
     const more=button(d,'cpMoreHint',L('再提示一点','One more hint'),()=>{},true);
     const paint=()=>{
-      body.textContent=card.hints[level-1][getLang()];
-      const done=level>=card.hints.length;
+      body.textContent=hints[level-1][getLang()];
+      const done=level>=hints.length;
       more.textContent=done?L('回到纸上写','Back to the paper'):L('再提示一点','One more hint');
       more.onclick=()=>{ if(done){d.close();return;} level++; hintLevels.set(id,level); ix('hint',{level}); paint(); };
     };
@@ -318,7 +319,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
     const p=pg(),k=p.step;
     $('notebook').dataset.readBack=p.reading?.quote?readBackLabel(p.reading.quote,getLang()):'';
     tools.replaceChildren();
-    const lang=getLang(), card=cardFor(p), route=card?.routes[p.reading?.intent];
+    const lang=getLang(), card=cardFor(p), hints=getCard(p.beat)?.hints, route=card?.routes[p.reading?.intent];
     if(stage) tick();
     const label=stage?L('演示 · 本机计算','Demo · local simulation'):course?getCard(p.beat)?.title[lang]:L('本机计算','Local simulation');
     $('cpOrigin').textContent=label+(p.reading?' · '+originName(p.reading.origin):'');
@@ -351,7 +352,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
         if (focus(p).length && !p.words.reason) act('cpManual',L('自己标意思','Clarify myself'),()=>{
           openEditor('',value=>{change(page=>{page.words.reason=value;});confirmReading(reading(p,value,'manual'));},L('写出这一笔的原意','What did you mean here?'));
         });
-        if(card?.hints?.length) act('cpHint',L('给一点提示','A small hint'),showHint);
+        if(hints?.length) act('cpHint',L('给一点提示','A small hint'),showHint);
         act('cpRead',p.words.reason?L('核对意思','Check meaning'):L('本机读字','Read locally'),()=>{
           if (p.words.reason) confirmReading(reading(p,p.words.reason,'local'));else read('ink',{});
         },true).disabled=!hasInput(p);
@@ -359,7 +360,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
       }
     } else if(k==='test') {
       act('cpCheck',L('看看对照','Compare'),()=>next('explain'),true).disabled=!hasInput(p);
-      if(!hasInput(p) && card?.hints?.length) act('cpHint',L('给一点提示','A small hint'),showHint);
+      if(!hasInput(p) && hints?.length) act('cpHint',L('给一点提示','A small hint'),showHint);
       if(!hasInput(p)) act('cpRevise',L('改读法','Correct reading'),()=>confirmReading(p.reading));
     } else if (k==='explain') {
       act('cpFinish',L('收笔','Finish'),()=>next('done'),true).disabled=!hasInput(p);
