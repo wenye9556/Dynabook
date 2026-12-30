@@ -658,8 +658,8 @@ test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离�
         await type(reason);await click('cpRead');await click('cpConfirm');
         assert.ok(await page.ev(`(document.querySelector('#notebook').dataset.readBack||'').includes(${JSON.stringify(reason)})`),'读回上纸：'+reason);
         assert.ok(await page.ev(`document.querySelector('#cpCheck').disabled && !document.querySelector('#cpRecord')`));
-        if(id!=='cpStage' && !(id==='cpGravity'&&i===1)) assert.ok(await page.ev(`!document.querySelector('#cpEvidence').hidden && document.querySelector('#cpEvidence').textContent.trim().length>0`),'card evidence');
-        if(i===0 || id==='cpStage') await shot(id+'-'+i);
+        if(id!=='cpStage') assert.ok(await page.ev(`!document.querySelector('#cpEvidence').hidden && document.querySelector('#cpEvidence').textContent.trim().length>0`),'card evidence');
+        if(i===0 || i===answers.length-1 || id==='cpStage') await shot(id+'-'+i);
         await type(lang==='en'?'I checked the comparison.':'我标了证据'); await click('cpCheck');
         await type(lang==='en'?'My reason changed.':'我补充了条件'); await click('cpFinish');
         assert.equal(await page.ev(`document.querySelector('#turnBar').dataset.phase`),'done','写完一页：轮次条显示这一页写完了');
@@ -691,9 +691,9 @@ test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离�
       assert.ok(resumed,JSON.stringify({id,errors:page.errors,requests:page.reqs.slice(-4).map(r=>r.url),state:await page.ev(`document.body.innerText.slice(0,500)`)}));
       await click('cpBack');assert.ok(await page.waitFor(SHELF));
     };
-    await run('cpHistory',['马上恢复','谁能表决？','土地','海战','可能'],1440,900,'zh');
-    await run('cpChemistry',['Oil floats','Oil separates','The boundary stays','Ions','It looks clear'],390,844,'en');
-    await run('cpGravity',['直落','没有引力','速度','出屏','一起下落'],1024,1366,'zh');
+    await run('cpHistory',['马上恢复','谁能表决？','土地','海战','可能','更早'],1440,900,'zh');
+    await run('cpChemistry',['Oil floats','Oil separates','The boundary stays','Ions','It looks clear','particles'],390,844,'en');
+    await run('cpGravity',['直落','没有引力','速度','出屏','一起下落','same fall'],1024,1366,'zh');
     await run('cpStage',['没有引力','引力一直改变方向'],1440,900,'zh');
     assert.deepEqual(page.errors,[]);
     assert.deepEqual(page.reqs.filter(r=>/\/api\/(ai|evidence)\/|\/reflect/.test(r.url)),[]);

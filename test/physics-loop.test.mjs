@@ -127,8 +127,8 @@ test("M1 铁律 3 一拍一事：每拍一问、每路一个动笔任务、提�
     assert.ok(card.hints[1].zh.length >= card.hints[0].zh.length, beat + "：第二层更具体");
   }
   const session = read("public/paper-session.js");
-  assert.match(session, /getCard\(p\.beat\)\?\.hints/, "P2 也通过 getCard 拿到提示（读义仍走 cardFor）");
-  assert.match(session, /getCard\(pg\(\)\.beat\)\?\.hints/, "提示弹窗同样按 beat 取卡");
+  assert.match(session, /engine\.hints\(p\)/, "提示经引擎按拍取（r3 三科与 r2 P2 都走同一入口）");
+  assert.match(session, /engine\.hints\(pg\(\)\)/, "提示弹窗同样按拍取提示");
 });
 
 test("M1 铁律 4 不碰学生的墨：读回行在标题行，学生红字从下一行开始", () => {
