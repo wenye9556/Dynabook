@@ -1,10 +1,12 @@
 // Module 3 · 互动卡渲染页（M5）：把声明式 DIS-0 实例画到同一张纸上。
 // 学生先在框里画 / 写 → 门控够了才点「写好了」→ 按所写分路给出回应 → 揭示对照（sim / cards / annotate / timeline / table / curve）。
 // 不执行模型代码、不写证据账本、不打分；离线或接口失败时直接回落到本地内置库。
+// M6 可视化升级：统一用 sketch.js 的卡片 / 胶囊 / 箭头笔触，取色只从 tokens.css。
 import { pickActivity, templatesFor, ACTIVITY_META } from './interact-library.js';
 import { gateOpen, classifyLocal } from './interact-schema.js';
 import { fly } from './orbit.js';
 import { getLang, readPreferredLang } from './i18n.js';
+import { palette, text, wrap, pill, pillWidth, panel, roundPath, line, polyline, arrow, dot, circle } from './sketch.js';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -26,6 +28,7 @@ if (Q.get('eink') === '1' || localStorage.getItem('dyna.eink') === '1') document
 document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
 
 const mapBox = (b) => ({ x: IN.x + b.x * IN.s, y: IN.y + b.y * IN.s, w: b.w * IN.s, h: b.h * IN.s });
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // 页面固定文案（按钮 / 标题 / 无障碍标签）都按界面语言设置，英文界面不留中文。
 function applyChrome() {
@@ -38,41 +41,6 @@ function applyChrome() {
   labelBtn.textContent = L('我来标意思', 'I’ll label it');
   templatesEl.setAttribute('aria-label', L('互动模板', 'Interactive templates'));
   canvas.setAttribute('aria-label', L('互动纸面', 'Interactive paper'));
-}
-const palette = () => {
-  const s = getComputedStyle(document.body), g = (k) => s.getPropertyValue(k).trim();
-  return { paper: g('--paper'), paper2: g('--paper-2'), ink: g('--ink'), soft: g('--ink-soft'), muted: g('--muted'), line: g('--line-strong'), accent: g('--accent'), user: g('--ink-user') };
-};
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-
-function text(c, str, x, y, size, color, maxW = 1080) {
-  c.save(); c.fillStyle = color; c.font = `${size}px KaiTi, 'Segoe Print', serif`; c.textBaseline = 'alphabetic';
-  c.fillText(String(str ?? ''), x, y, maxW); c.restore();
-}
-// 按字 / 词折行；返回下一行基线。超出行数时末行加省略号（不静默截断学生原文，只截显示）。
-function drawWrapped(c, str, x, y, maxW, lineH, size, color, maxLines = 3) {
-  c.save(); c.fillStyle = color; c.font = `${size}px KaiTi, 'Segoe Print', serif`; c.textBaseline = 'alphabetic';
-  const tokens = String(str || '').match(/[A-Za-z0-9'’.,;:!?()\-]+|\s+|[\s\S]/gu) || [];
-  const lines = []; let cur = '';
-  for (const t of tokens) {
-    if (c.measureText(cur + t).width > maxW && cur.trim()) { lines.push(cur); cur = t.trimStart(); } else cur += t;
-  }
-  if (cur.trim()) lines.push(cur);
-  const use = lines.slice(0, maxLines);
-  if (lines.length > maxLines && use.length) use[use.length - 1] = use[use.length - 1].slice(0, -1) + '…';
-  use.forEach((ln, i) => c.fillText(ln, x, y + i * lineH, maxW));
-  c.restore();
-  return y + Math.max(1, use.length) * lineH;
-}
-function roundRect(c, x, y, w, h, r) {
-  c.beginPath();
-  if (c.roundRect) c.roundRect(x, y, w, h, r);
-  else { c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-}
-function polyline(c, pts, color, width) {
-  if (!pts || pts.length < 2) return;
-  c.save(); c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round';
-  c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); c.restore();
 }
 
 // ---------------- 状态与门控 ----------------
@@ -95,43 +63,56 @@ function draw() {
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, W, H);
   c.fillStyle = P.paper; c.fillRect(0, 0, W, H);
-  c.save(); c.strokeStyle = P.line; c.globalAlpha = 0.22; c.lineWidth = 1;
+  c.save(); c.strokeStyle = P.line; c.globalAlpha = 0.2; c.lineWidth = 1;
   for (let y = 120; y < H; y += 56) { c.beginPath(); c.moveTo(40, y); c.lineTo(W - 40, y); c.stroke(); }
   c.restore();
-  if (!activity) { text(c, L('正在取互动卡…', 'Loading the card…'), 60, 200, 38, P.ink, 1080); return; }
+  if (!activity) { text(c, L('正在取互动卡…', 'Loading the card…'), 60, 200, 38, P.ink, { maxW: 1080 }); return; }
   const meta = ACTIVITY_META[activity.template]?.[lang] || activity.template;
-  text(c, meta, 56, 78, 32, P.accent, 1080);
-  drawWrapped(c, activity.goal, 56, 132, 1080, 40, 30, P.ink, 2);
-  drawWrapped(c, activity.elicit.prompt, 56, 224, 1080, 44, 34, P.ink, 2);
+  pill(c, meta, 50, 36, { size: 26, fg: P.paper, bg: P.accent, padX: 16, padY: 8 });
+  wrap(c, activity.goal, 50, 116, 1100, 44, 34, P.soft, 2);
+  // 题面：一张浅色卡片 + 左侧强调条，和下面的输入框、对照区形成三层。
+  panel(c, 40, 192, 1120, 154, { fill: P.paper2, stroke: P.line, lw: 2, r: 16 });
+  panel(c, 58, 214, 6, 110, { fill: P.accent, r: 3 });
+  wrap(c, activity.elicit.prompt, 82, 246, 1052, 44, 34, P.ink, 3);
   for (const inp of activity.elicit.inputs) drawInput(c, inp, P);
   if (st.revealed) {
     if (st.showFallback || !supported()) drawFallback(c, P);
     else drawReveal(c, P);
   } else {
-    c.save(); c.setLineDash([12, 10]); c.strokeStyle = P.line; c.lineWidth = 3; c.strokeRect(REVEAL.x, REVEAL.y, REVEAL.w, REVEAL.h); c.restore();
-    text(c, L('写完后点「写好了」，这里出现对照。', 'Finish writing, then tap Done to see the comparison.'), REVEAL.x + 70, REVEAL.y + 230, 32, P.muted, REVEAL.w - 140);
+    panel(c, REVEAL.x, REVEAL.y, REVEAL.w, REVEAL.h, { stroke: P.lineStrong, lw: 3, r: 18, dash: [12, 10] });
+    const cx = REVEAL.x + REVEAL.w / 2;
+    circle(c, cx, REVEAL.y + 164, 38, { fill: P.paper3, stroke: P.accent, lw: 3 });
+    text(c, '✎', cx, REVEAL.y + 178, 42, P.accent, { align: 'center' });
+    text(c, L('写完后点「写好了」', 'Finish writing, then tap Done'), cx, REVEAL.y + 268, 34, P.ink, { align: 'center', maxW: 900 });
+    text(c, L('这里会出现对照：图、卡或表。', 'Your comparison appears here: a diagram, card or table.'), cx, REVEAL.y + 316, 27, P.muted, { align: 'center', maxW: 900 });
   }
   const foot = fallback ? L('本机练习卡 · 不记入证据、不打分', 'Local practice card · no evidence, no grade') : L('按你的问题生成 · 不记入证据、不打分', 'Generated for your question · no evidence, no grade');
-  text(c, foot, 56, 1568, 24, P.muted, 1080);
+  dot(c, 62, 1554, 6, P.muted);
+  text(c, foot, 78, 1562, 24, P.muted, { maxW: 1060 });
 }
 
 function drawInput(c, inp, P) {
   const b = mapBox(inp.box);
-  c.save();
-  c.strokeStyle = P.line; c.lineWidth = 3; c.strokeRect(b.x, b.y, b.w, b.h);
-  text(c, '✎ ' + inp.label, b.x + 14, b.y + 38, 28, P.accent, b.w - 28);
   const ink = st.ink[inp.id];
-  if (ink) for (const s of ink.strokes) polyline(c, s, P.user, 5);
-  if (inp.kind !== 'draw' && (st.text[inp.id] || '').trim()) {
-    drawWrapped(c, st.text[inp.id], b.x + 16, b.y + 88, b.w - 32, 40, 32, P.ink, Math.max(1, Math.floor((b.h - 96) / 40)));
+  const hasInk = Boolean(ink && ink.points > 0);
+  const hasText = inp.kind !== 'draw' && Boolean((st.text[inp.id] || '').trim());
+  panel(c, b.x, b.y, b.w, b.h, { fill: P.paper2, stroke: hasInk || hasText ? P.accent : P.lineStrong, lw: hasInk || hasText ? 3 : 2.5, r: 14 });
+  pill(c, '✎ ' + inp.label, b.x + 14, b.y + 12, { size: 24, fg: P.paper, bg: P.accent, padX: 13, padY: 6, maxW: b.w - 28 });
+  if (inp.kind === 'draw') {
+    if (!hasInk) text(c, L('在这里画 · 鼠标、手指或笔都行', 'Sketch here · mouse, finger or pen'), b.x + b.w / 2, b.y + b.h / 2 + 22, 28, P.muted, { align: 'center', maxW: b.w - 60 });
+    if (ink) for (const s of ink.strokes) polyline(c, s, P.user, 5.5);
+  } else {
+    const single = b.h <= 120;
+    const baseY = single ? b.y + b.h / 2 + 30 : b.y + 86;
+    if (!hasText) text(c, L('写一句…', 'Type here…'), b.x + 20, baseY, 29, P.muted, { maxW: b.w - 40 });
+    else if (single) text(c, st.text[inp.id], b.x + 20, baseY, 30, P.ink, { maxW: b.w - 40 });
+    else wrap(c, st.text[inp.id], b.x + 20, baseY, b.w - 40, 40, 32, P.ink, Math.max(1, Math.floor((b.h - 100) / 40)));
   }
-  c.restore();
 }
 
 function drawReveal(c, P) {
-  c.save(); c.strokeStyle = P.line; c.lineWidth = 3; c.strokeRect(REVEAL.x, REVEAL.y, REVEAL.w, REVEAL.h);
-  text(c, L('对照结果', 'What the model shows'), 72, 1056, 30, P.accent, 400);
-  c.restore();
+  panel(c, REVEAL.x, REVEAL.y, REVEAL.w, REVEAL.h, { fill: P.paper2, stroke: P.line, lw: 2.5, r: 18 });
+  pill(c, L('对照结果', 'What the model shows'), 68, 1024, { size: 24, fg: P.paper, bg: P.accent, padX: 14, padY: 6 });
   const R = { x: 70, y: 1078, w: 1060, h: 400 };
   const kind = activity.reveal.kind;
   if (kind === 'sim') drawSim(c, P, R);
@@ -147,68 +128,89 @@ const kindLabel = (k) => ({
   hit: L('落到地面', 'Hits Earth'), circle: L('圆轨道', 'Circular orbit'), ellipse: L('椭圆轨道', 'Ellipse'),
   escape: L('逃逸', 'Escape'), wide: L('仍受束缚', 'Bound'), return: L('将返回', 'Returns'), straight: L('直线', 'Straight'),
 }[k] || k);
+const kindTone = (k, P) => (k === 'hit' ? P.red : k === 'escape' ? P.amber : k === 'return' ? P.teal : k === 'circle' || k === 'wide' || k === 'ellipse' ? P.green : P.accent);
 
 function drawSim(c, P, R) {
   const p = activity.reveal.params;
   const range = Array.isArray(p.speedRange) ? p.speedRange : [0, 2];
-  const v = Number(st.controls.speed ?? clamp(1, range[0], range[1]));
-  const cx = R.x + R.w / 2, cy = R.y + R.h / 2, rad = Math.min(R.h / 2 - 8, 168);
-  c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip();
-  c.beginPath(); c.arc(cx, cy, (p.surface || 0.77) * rad, 0, 2 * Math.PI); c.strokeStyle = P.line; c.lineWidth = 3; c.stroke();
+  const v = clamp(Number(st.controls.speed ?? clamp(1, range[0], range[1])), range[0], range[1]);
   const { path, kind } = fly([v, 0], true);
-  c.beginPath(); c.strokeStyle = P.accent; c.lineWidth = 4;
-  path.forEach(([x, y], i) => { const px = cx + x * rad, py = cy + y * rad; i ? c.lineTo(px, py) : c.moveTo(px, py); });
-  c.stroke();
-  c.beginPath(); c.arc(cx, cy - rad, 6, 0, 2 * Math.PI); c.fillStyle = P.accent; c.fill();
+  const cx = R.x + R.w / 2, cy = R.y + R.h / 2 + 8, rad = Math.min(R.h / 2 - 14, 166);
+  const earthR = (p.surface || 0.77) * rad;
+  c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip();
+  circle(c, cx, cy, rad, { stroke: P.line, lw: 2, dash: [4, 9] });
+  circle(c, cx, cy, earthR, { fill: P.accent, fillAlpha: 0.15, stroke: P.accent, lw: 3 });
+  text(c, L('地球', 'Earth'), cx, cy + 10, 28, P.accent, { align: 'center', maxW: earthR * 1.6 });
+  polyline(c, path.map(([x, y]) => [cx + x * rad, cy + y * rad]), P.accent, 5);
+  const sx = cx, sy = cy - rad;
+  arrow(c, sx, sy, sx + 58, sy, P.soft, 4, 14);
+  text(c, 'v', sx + 68, sy + 9, 27, P.soft, { maxW: 60 });
+  arrow(c, sx, sy + 12, sx, sy + 60, P.accent, 4, 14);
+  text(c, 'F', sx + 12, sy + 50, 27, P.accent, { maxW: 60 });
+  circle(c, sx, sy, 9, { fill: P.accent });
+  circle(c, sx, sy, 16, { stroke: P.accent, lw: 2 });
   c.restore();
-  text(c, `v = ${v.toFixed(2)} × ${L('圆速', 'circular speed')}`, R.x + 14, R.y + 36, 28, P.ink, 420);
-  text(c, kindLabel(kind), R.x + 14, R.y + R.h - 16, 28, P.ink, 420);
-  if (Array.isArray(activity.reveal.overlay) && activity.reveal.overlay.length) text(c, L('你的预测在红笔框里', 'Your sketch stays in red above'), R.x + R.w - 360, R.y + R.h - 16, 24, P.muted, 350);
+  pill(c, `v = ${v.toFixed(2)} × ${L('圆速', 'circular speed')}`, R.x + 14, R.y + 12, { size: 26, fg: P.ink, bg: P.paper3, stroke: P.line, padX: 16, padY: 8 });
+  pill(c, kindLabel(kind), R.x + 14, R.y + R.h - 56, { size: 27, fg: P.paper, bg: kindTone(kind, P), padX: 18, padY: 9 });
+  if (Array.isArray(activity.reveal.overlay) && activity.reveal.overlay.length) text(c, L('上方红笔框 = 你的预测', 'Red box above = your sketch'), R.x + R.w - 14, R.y + 40, 23, P.muted, { align: 'right', maxW: 420 });
 }
 
 function drawCards(c, P, R) {
   const p = activity.reveal.params;
-  c.save(); c.fillStyle = P.paper2; c.strokeStyle = P.line; c.lineWidth = 3;
-  roundRect(c, R.x + 40, R.y + 4, R.w - 80, R.h - 8, 16); c.fill(); c.stroke();
+  panel(c, R.x + 30, R.y + 6, R.w - 60, R.h - 12, { fill: P.paper, stroke: P.lineStrong, lw: 2.5, r: 18 });
+  panel(c, R.x + 46, R.y + 30, 6, R.h - 60, { fill: P.accent, r: 3 });
   if (!st.flipped) {
-    drawWrapped(c, p.front || '', R.x + 84, R.y + 78, R.w - 168, 48, 36, P.ink, 5);
+    wrap(c, p.front || '', R.x + 80, R.y + 88, R.w - 156, 50, 36, P.ink, 5);
+    text(c, L('翻面看来源、立场与对照', 'Flip to see source, stance and contrast'), R.x + 80, R.y + R.h - 28, 24, P.muted, { maxW: R.w - 160 });
   } else {
     const b = p.back || {};
     const rows = [[L('来源', 'Source'), b.source], [L('立场', 'Stance'), b.stance], [L('背景', 'Context'), b.context], [L('对照', 'Contrast'), b.contrast]];
-    let y = R.y + 56;
+    let y = R.y + 50;
     for (const [k, v] of rows) {
       if (!v) continue;
-      text(c, k, R.x + 84, y, 24, P.accent, 150);
-      y = drawWrapped(c, v, R.x + 250, y, R.w - 340, 32, 25, P.ink, 2) + 4;
+      pill(c, k, R.x + 74, y, { size: 21, fg: P.accent, bg: P.paper3, stroke: P.line, padX: 12, padY: 4 });
+      const bottom = wrap(c, v, R.x + 224, y + 24, R.w - 300, 29, 24, P.ink, 2);
+      y = Math.max(bottom, y + 34) + 6;
     }
-    if (Array.isArray(b.tags) && b.tags.length) text(c, b.tags.join(' · '), R.x + 84, Math.min(y + 6, R.y + R.h - 22), 24, P.muted, R.w - 168);
+    if (Array.isArray(b.tags) && b.tags.length) {
+      let tx = R.x + 74;
+      const ty = Math.min(y + 2, R.y + R.h - 42);
+      for (const t of b.tags) { const r = pill(c, t, tx, ty, { size: 21, fg: P.muted, bg: P.paper3, stroke: P.line, padX: 12, padY: 4 }); tx += r.w + 8; }
+    }
   }
-  c.restore();
 }
 
 function drawAnnotate(c, P, R) {
   const p = activity.reveal.params;
-  let y = drawWrapped(c, p.problem || '', R.x + 10, R.y + 44, R.w - 20, 42, 30, P.ink, 4);
+  let y = wrap(c, p.problem || '', R.x + 14, R.y + 44, R.w - 28, 42, 30, P.ink, 4);
   y = Math.max(y, R.y + 150);
-  text(c, L(`✎ 被圈出的第 ${p.markStep} 步`, `✎ Step ${p.markStep} is marked`), R.x + 10, y + 14, 28, P.user, R.w - 20);
-  y = drawWrapped(c, p.note || '', R.x + 10, y + 58, R.w - 20, 34, 26, P.ink, 2);
-  drawWrapped(c, p.fix || '', R.x + 10, y + 4, R.w - 20, 34, 26, P.ink, 2);
+  pill(c, L(`✎ 被圈出的第 ${p.markStep} 步`, `✎ Step ${p.markStep} is marked`), R.x + 14, y + 6, { size: 26, fg: P.user, bg: P.paper, stroke: P.user, lw: 2, padX: 16, padY: 8 });
+  y += 68;
+  pill(c, L('注', 'Note'), R.x + 14, y, { size: 22, fg: P.accent, bg: P.paper3, stroke: P.line, padX: 12, padY: 5 });
+  const y2 = wrap(c, p.note || '', R.x + 104, y + 26, R.w - 124, 34, 26, P.ink, 2);
+  const y3 = Math.max(y2, y + 42) + 12;
+  pill(c, L('改', 'Fix'), R.x + 14, y3, { size: 22, fg: P.paper, bg: P.accent, padX: 12, padY: 5 });
+  wrap(c, p.fix || '', R.x + 104, y3 + 26, R.w - 124, 34, 26, P.ink, 2);
 }
 
 const yearLabel = (y) => (y < 0 ? (lang === 'zh' ? `前 ${-y} 年` : `${-y} BCE`) : (lang === 'zh' ? `${y} 年` : `${y} CE`));
 
 function drawTimeline(c, P, R) {
   const events = activity.reveal.params.events || [];
-  const n = events.length, x0 = R.x + 90, x1 = R.x + R.w - 90, y = R.y + 190;
-  c.save(); c.strokeStyle = P.accent; c.lineWidth = 4; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke();
+  const n = events.length, x0 = R.x + 70, x1 = R.x + R.w - 70, y = R.y + 160;
+  arrow(c, x0, y, x1, y, P.accent, 4, 14);
+  const spacing = n > 1 ? (x1 - x0) / (n - 1) : 0;
+  const cardW = n > 1 ? Math.min(236, spacing - 16) : 260;
   for (let i = 0; i < n; i++) {
-    const e = events[i], x = n === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1);
-    c.beginPath(); c.arc(x, y, 8, 0, 2 * Math.PI); c.fillStyle = P.accent; c.fill();
-    text(c, yearLabel(e.year), x - 70, y - 26, 26, P.ink, 140);
-    drawWrapped(c, e.label, x - 72, y + 44, 150, 28, 21, P.ink, 2);
+    const e = events[i], x = n === 1 ? (x0 + x1) / 2 : x0 + spacing * i;
+    const label = yearLabel(e.year), w = pillWidth(c, label, 28, 15);
+    pill(c, label, x - w / 2, y - 78, { size: 28, fg: P.accent, bg: P.paper3, stroke: P.line, padX: 15, padY: 8 });
+    dot(c, x, y, 10, P.accent);
+    line(c, x, y + 10, x, y + 30, P.lineStrong, 2);
+    panel(c, x - cardW / 2, y + 30, cardW, 122, { fill: P.paper, stroke: P.line, lw: 2, r: 12 });
+    wrap(c, e.label, x - cardW / 2 + 12, y + 60, cardW - 24, 30, 25, P.ink, 3);
   }
-  c.restore();
-  text(c, L('时间向右 · 非等距', 'Time moves right · not to scale'), R.x + 10, R.y + R.h - 8, 22, P.muted, 420);
+  text(c, L('时间向右 · 非等距', 'Time moves right · not to scale'), R.x + 16, R.y + R.h - 12, 22, P.muted, { maxW: 420 });
 }
 
 function drawTable(c, P, R) {
@@ -216,84 +218,102 @@ function drawTable(c, P, R) {
   const header = Array.isArray(cols) && cols.length ? cols : null;
   const cells = header ? [header, ...rows] : rows;
   const nCols = Math.max(...cells.map((r) => r.length));
-  const rowH = Math.min(64, (R.h - 10) / cells.length), colW = (R.w - 10) / nCols;
-  c.save(); c.strokeStyle = P.line; c.lineWidth = 2;
-  for (let r = 0; r <= cells.length; r++) { const y = R.y + r * rowH; c.beginPath(); c.moveTo(R.x, y); c.lineTo(R.x + nCols * colW, y); c.stroke(); }
-  for (let k = 0; k <= nCols; k++) { const x = R.x + k * colW; c.beginPath(); c.moveTo(x, R.y); c.lineTo(x, R.y + cells.length * rowH); c.stroke(); }
-  c.restore();
+  const rowH = Math.min(68, (R.h - 12) / cells.length), colW = R.w / nCols, totalH = rowH * cells.length;
+  panel(c, R.x, R.y, R.w, totalH, { fill: P.paper, stroke: P.lineStrong, lw: 2.5, r: 12 });
+  if (header) {
+    c.save(); roundPath(c, R.x, R.y, R.w, rowH, 12); c.clip(); c.globalAlpha = 0.14; c.fillStyle = P.accent; c.fillRect(R.x, R.y, R.w, rowH); c.restore();
+  }
+  for (let r = 1; r < cells.length; r++) line(c, R.x, R.y + r * rowH, R.x + R.w, R.y + r * rowH, P.line, 1.5);
+  for (let k = 1; k < nCols; k++) line(c, R.x + k * colW, R.y + (header ? rowH : 0), R.x + k * colW, R.y + totalH, P.line, 1.5);
   for (let r = 0; r < cells.length; r++) for (let k = 0; k < cells[r].length; k++) {
-    text(c, String(cells[r][k] ?? ''), R.x + k * colW + 8, R.y + r * rowH + rowH / 2 + 9, 24, r === 0 && header ? P.accent : P.ink, colW - 16);
+    const isHead = r === 0 && header;
+    text(c, String(cells[r][k] ?? ''), R.x + k * colW + 14, R.y + r * rowH + rowH / 2 + 9, isHead ? 25 : 24, isHead ? P.accent : P.ink, { maxW: colW - 28 });
   }
 }
 
 function drawCurve(c, P, R) {
   const { points, xLabel, yLabel } = activity.reveal.params;
   const x0 = R.x + 70, x1 = R.x + R.w - 40, y0 = R.y + R.h - 40, y1 = R.y + 20;
-  c.save(); c.strokeStyle = P.line; c.lineWidth = 2; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y0); c.moveTo(x0, y0); c.lineTo(x0, y1); c.stroke();
-  c.strokeStyle = P.accent; c.lineWidth = 4; c.beginPath();
-  points.forEach(([px, py], i) => { const x = x0 + px * (x1 - x0), y = y0 - py * (y0 - y1); i ? c.lineTo(x, y) : c.moveTo(x, y); });
-  c.stroke(); c.restore();
-  if (xLabel) text(c, xLabel, x1 - 90, y0 + 28, 22, P.muted, 180);
-  if (yLabel) text(c, yLabel, x0 + 8, y1 + 4, 22, P.muted, 180);
+  for (let i = 1; i <= 3; i++) {
+    line(c, x0, y0 - ((y0 - y1) * i) / 4, x1, y0 - ((y0 - y1) * i) / 4, P.line, 1);
+    line(c, x0 + ((x1 - x0) * i) / 4, y0, x0 + ((x1 - x0) * i) / 4, y1, P.line, 1);
+  }
+  arrow(c, x0, y0, x1, y0, P.lineStrong, 2, 11);
+  arrow(c, x0, y0, x0, y1, P.lineStrong, 2, 11);
+  const pts = points.map(([px, py]) => [x0 + px * (x1 - x0), y0 - py * (y0 - y1)]);
+  polyline(c, pts, P.accent, 4.5);
+  for (const [px, py] of pts) dot(c, px, py, 4.5, P.accent);
+  if (xLabel) text(c, xLabel, x1 - 6, y0 + 30, 22, P.muted, { align: 'right', maxW: 220 });
+  if (yLabel) text(c, yLabel, x0 + 10, y1 + 4, 22, P.muted, { maxW: 220 });
 }
 
 function drawArt(c, cmds, P, R) {
   const ax = (x) => R.x + (x / 1000) * R.w, ay = (y) => R.y + (y / 620) * R.h;
-  c.save(); c.strokeStyle = P.ink; c.fillStyle = P.ink; c.lineWidth = 3;
   for (const cmd of cmds || []) {
     if (!cmd || typeof cmd !== 'object') continue;
-    if (cmd.op === 'line') { c.beginPath(); c.moveTo(ax(cmd.x), ay(cmd.y)); c.lineTo(ax(cmd.u), ay(cmd.v)); c.stroke(); }
-    else if (cmd.op === 'dot') { c.beginPath(); c.arc(ax(cmd.x), ay(cmd.y), Math.max(2, (cmd.r || 6) * (R.w / 1000)), 0, 2 * Math.PI); c.fill(); }
-    else if (cmd.op === 'circle') { c.beginPath(); c.arc(ax(cmd.x), ay(cmd.y), Math.max(3, (cmd.r || 20) * (R.w / 1000)), 0, 2 * Math.PI); c.stroke(); }
-    else if (cmd.op === 'arrow') {
-      const x1 = ax(cmd.x), y1 = ay(cmd.y), x2 = ax(cmd.u), y2 = ay(cmd.v), a = Math.atan2(y2 - y1, x2 - x1);
-      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
-      c.beginPath(); c.moveTo(x2, y2); c.lineTo(x2 - 16 * Math.cos(a - 0.4), y2 - 16 * Math.sin(a - 0.4)); c.moveTo(x2, y2); c.lineTo(x2 - 16 * Math.cos(a + 0.4), y2 - 16 * Math.sin(a + 0.4)); c.stroke();
-    } else if (cmd.op === 'arc') {
-      c.beginPath(); c.arc(ax(cmd.x), ay(cmd.y), Math.max(3, (cmd.r || 20) * (R.w / 1000)), Number(cmd.a || 0), Number(cmd.b || Math.PI * 2)); c.stroke();
+    if (cmd.op === 'line') line(c, ax(cmd.x), ay(cmd.y), ax(cmd.u), ay(cmd.v), P.ink, 3);
+    else if (cmd.op === 'dot') dot(c, ax(cmd.x), ay(cmd.y), Math.max(2, (cmd.r || 6) * (R.w / 1000)), P.ink);
+    else if (cmd.op === 'circle') circle(c, ax(cmd.x), ay(cmd.y), Math.max(3, (cmd.r || 20) * (R.w / 1000)), { stroke: P.ink, lw: 3 });
+    else if (cmd.op === 'arrow') arrow(c, ax(cmd.x), ay(cmd.y), ax(cmd.u), ay(cmd.v), P.ink, 3, 14);
+    else if (cmd.op === 'arc') {
+      c.save(); c.beginPath(); c.arc(ax(cmd.x), ay(cmd.y), Math.max(3, (cmd.r || 20) * (R.w / 1000)), Number(cmd.a || 0), Number(cmd.b || Math.PI * 2)); c.strokeStyle = P.ink; c.lineWidth = 3; c.stroke(); c.restore();
     } else if (cmd.op === 'poly' && Array.isArray(cmd.pts) && cmd.pts.length >= 2) {
-      c.beginPath(); cmd.pts.forEach(([px, py], i) => (i ? c.lineTo(ax(px), ay(py)) : c.moveTo(ax(px), ay(py)))); c.stroke();
+      polyline(c, cmd.pts.map(([px, py]) => [ax(px), ay(py)]), P.ink, 3);
     } else if (cmd.op === 'text') {
-      text(c, String(cmd.text ?? ''), ax(cmd.x), ay(cmd.y), Math.max(18, (cmd.size || 26) * (R.w / 1000)), P.ink, Math.max(60, R.x + R.w - ax(cmd.x) - 4));
+      text(c, String(cmd.text ?? ''), ax(cmd.x), ay(cmd.y), Math.max(18, (cmd.size || 26) * (R.w / 1000)), P.ink, { maxW: Math.max(60, R.x + R.w - ax(cmd.x) - 4) });
     }
   }
-  c.restore();
 }
 
 function drawPreset(c, P, R, ref) {
-  c.save();
   if (ref === 'preset://orbit-three-cases') {
-    const cx = R.x + R.w / 2, cy = R.y + 170, rad = 104;
-    c.beginPath(); c.arc(cx, cy, 0.77 * rad, 0, 2 * Math.PI); c.strokeStyle = P.line; c.lineWidth = 3; c.stroke();
+    const cx = R.x + R.w * 0.68, cy = R.y + 190, rad = 96;
+    circle(c, cx, cy, 0.77 * rad, { fill: P.accent, fillAlpha: 0.15, stroke: P.accent, lw: 2.5 });
+    text(c, L('地球', 'Earth'), cx, cy + 9, 24, P.accent, { align: 'center' });
     [0.6, 1, 1.4].forEach((v, i) => {
-      const { path } = fly([v, 0], true);
-      c.beginPath(); c.strokeStyle = i === 1 ? P.accent : P.soft; c.lineWidth = i === 1 ? 4 : 2.5;
-      path.forEach(([x, y], j) => { const px = cx + x * rad, py = cy + y * rad; j ? c.lineTo(px, py) : c.moveTo(px, py); });
-      c.stroke();
-      text(c, `${v}×`, R.x + 14, R.y + 60 + i * 42, 26, i === 1 ? P.accent : P.soft, 120);
+      const { path, kind } = fly([v, 0], true);
+      const col = i === 1 ? P.accent : P.soft, dash = i === 1 ? undefined : [6, 6];
+      c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip();
+      polyline(c, path.map(([x, y]) => [cx + x * rad, cy + y * rad]), col, i === 1 ? 4.5 : 2.5, { dash });
+      c.restore();
+      const ly = R.y + 74 + i * 68;
+      line(c, R.x + 40, ly, R.x + 96, ly, col, i === 1 ? 4.5 : 2.5, dash);
+      text(c, `${v}×`, R.x + 112, ly + 9, 28, i === 1 ? P.accent : P.ink, { maxW: 80 });
+      text(c, kindLabel(kind), R.x + 184, ly + 9, 23, P.muted, { maxW: 180 });
     });
   } else if (ref === 'preset://source-card') {
-    c.fillStyle = P.paper2; c.strokeStyle = P.line; c.lineWidth = 3; roundRect(c, R.x + 120, R.y + 20, R.w - 240, R.h - 130, 14); c.fill(); c.stroke();
-    for (let i = 0; i < 4; i++) { c.beginPath(); c.strokeStyle = P.line; c.moveTo(R.x + 180, R.y + 86 + i * 44); c.lineTo(R.x + R.w - 180 - i * 30, R.y + 86 + i * 44); c.stroke(); }
-    text(c, L('史料卡', 'Source card'), R.x + 150, R.y + 62, 28, P.accent, 200);
+    panel(c, R.x + 120, R.y + 14, R.w - 240, R.h - 110, { fill: P.paper, stroke: P.lineStrong, lw: 2.5, r: 16 });
+    pill(c, L('史料卡', 'Source card'), R.x + 156, R.y + 40, { size: 24, fg: P.paper, bg: P.accent, padX: 14, padY: 6 });
+    text(c, '“', R.x + R.w - 190, R.y + 116, 84, P.line, { align: 'center' });
+    for (let i = 0; i < 4; i++) {
+      const y = R.y + 124 + i * 44, x2 = R.x + R.w - 190 - (i % 2 ? 90 : 20);
+      line(c, R.x + 160, y, x2, y, P.lineStrong, 3);
+    }
+    let tx = R.x + 156;
+    for (const t of [L('史实', 'Fact'), L('解释', 'Interpretation'), L('拟写', 'Reconstruction')]) { const r = pill(c, t, tx, R.y + R.h - 78, { size: 21, fg: P.muted, bg: P.paper3, stroke: P.line, padX: 12, padY: 5 }); tx += r.w + 8; }
   } else if (ref === 'preset://error-diagnosis') {
-    c.fillStyle = P.paper2; c.strokeStyle = P.line; c.lineWidth = 3; roundRect(c, R.x + 140, R.y + 20, R.w - 280, R.h - 130, 14); c.fill(); c.stroke();
-    for (let i = 0; i < 3; i++) text(c, `${i + 1}. ` + '———'.repeat(4), R.x + 190, R.y + 86 + i * 48, 28, P.ink, R.w - 420);
-    c.beginPath(); c.strokeStyle = P.user; c.lineWidth = 4; c.ellipse(R.x + 420, R.y + 134, 110, 26, -0.05, 0, 2 * Math.PI); c.stroke();
+    panel(c, R.x + 130, R.y + 14, R.w - 260, R.h - 110, { fill: P.paper, stroke: P.lineStrong, lw: 2.5, r: 16 });
+    for (let i = 0; i < 3; i++) {
+      const y = R.y + 86 + i * 52;
+      dot(c, R.x + 176, y - 8, 15, P.accent, { fill: false, lw: 2 });
+      text(c, String(i + 1), R.x + 176, y - 1, 20, P.accent, { align: 'center' });
+      line(c, R.x + 204, y - 8, R.x + R.w - 190 - (i === 1 ? 120 : 20), y - 8, P.lineStrong, 3);
+    }
+    c.save(); c.strokeStyle = P.user; c.lineWidth = 4; c.beginPath(); c.ellipse(R.x + R.w / 2, R.y + 136, 190, 26, -0.03, 0, 2 * Math.PI); c.stroke(); c.restore();
+    text(c, L('这一步错了', 'This step is wrong'), R.x + R.w / 2, R.y + 190, 26, P.user, { align: 'center' });
   }
-  c.restore();
 }
 
 function drawFallback(c, P) {
-  c.save(); c.strokeStyle = P.line; c.lineWidth = 3; c.strokeRect(REVEAL.x, REVEAL.y, REVEAL.w, REVEAL.h);
-  text(c, L('静态卡', 'Static card'), 72, 1056, 30, P.accent, 400); c.restore();
+  panel(c, REVEAL.x, REVEAL.y, REVEAL.w, REVEAL.h, { fill: P.paper2, stroke: P.line, lw: 2.5, r: 18 });
+  pill(c, L('静态卡', 'Static card'), 68, 1024, { size: 24, fg: P.paper, bg: P.accent, padX: 14, padY: 6 });
   const R = { x: 70, y: 1078, w: 1060, h: 400 };
   const fb = activity.fallback.static;
   if (fb.artRef) drawPreset(c, P, R, fb.artRef);
   else if (Array.isArray(fb.art)) drawArt(c, fb.art, P, R);
   let y = R.y + R.h - 78;
-  y = drawWrapped(c, fb.caption, R.x + 10, y, R.w - 20, 30, 26, P.ink, 1);
-  drawWrapped(c, fb.question, R.x + 10, y + 6, R.w - 20, 30, 26, P.accent, 1);
+  y = wrap(c, fb.caption, R.x + 10, y, R.w - 20, 30, 26, P.ink, 1);
+  wrap(c, fb.question, R.x + 10, y + 6, R.w - 20, 30, 26, P.accent, 1);
 }
 
 // ---------------- 分支与文案 ----------------
@@ -377,13 +397,13 @@ function renderInputs() {
       s.textContent = L('✎ 在纸上框内画：', '✎ Draw in the box on the paper: ') + inp.label;
       inputsEl.append(s);
     } else {
-      const wrap = document.createElement('label'); wrap.className = 'field'; wrap.dataset.input = inp.id;
+      const wrapEl = document.createElement('label'); wrapEl.className = 'field'; wrapEl.dataset.input = inp.id;
       const span = document.createElement('span'); span.textContent = L('写一句：', 'Write: ') + inp.label;
       const input = document.createElement('input'); input.type = 'text'; input.id = 'act-in-' + inp.id;
       input.maxLength = inp.maxChars || 80; input.autocomplete = 'off'; input.value = st.text[inp.id] || '';
       input.setAttribute('aria-label', inp.label);
       input.oninput = () => { st.text[inp.id] = input.value; draw(); refreshDock(); };
-      wrap.append(span, input); inputsEl.append(wrap);
+      wrapEl.append(span, input); inputsEl.append(wrapEl);
     }
   }
 }
@@ -403,13 +423,13 @@ function renderControls() {
   controlsEl.replaceChildren();
   if (!activity) return;
   for (const c of activity.reveal.controls || []) {
-    const wrap = document.createElement('label');
+    const wrapEl = document.createElement('label');
     const span = document.createElement('span'); span.textContent = c.label;
     const input = document.createElement('input'); input.type = 'range'; input.id = 'act-ctl-' + c.key;
     input.min = c.range[0]; input.max = c.range[1]; input.step = c.step; input.value = st.controls[c.key];
     const val = document.createElement('output'); val.textContent = Number(st.controls[c.key]).toFixed(2);
     input.oninput = () => { st.controls[c.key] = Number(input.value); val.textContent = Number(input.value).toFixed(2); draw(); };
-    wrap.append(span, input, val); controlsEl.append(wrap);
+    wrapEl.append(span, input, val); controlsEl.append(wrapEl);
   }
 }
 function updateChips() {

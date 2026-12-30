@@ -4,6 +4,7 @@ import {launch, radius, speed, trace, point, uid, freshPage, steps, ratings} fro
 import {surface} from './orbit.js';
 import {createQueue, request, drafts, removeDraft} from './lesson-save.js';
 import {readBackLabel} from './read-back.js';
+import { palette, text as drawText, pill as drawPill, panel as drawPanel, circle as drawCircle } from './sketch.js';
 import {logInteraction} from './interaction-log.js';
 
 const $ = id=>document.getElementById(id);
@@ -71,41 +72,35 @@ async function copy(data,open) {
 // 纸面上只铺底图与分步参照，原墨始终由既有 drawItem 最后绘制。（物理发射拍 P1 与旧 r2 物理页用这套画法）
 function paint(c,p,colors) {
   const v=speed(p), stage=steps.indexOf(p.step), [x,y]=launch;
-  const css=getComputedStyle(document.body), ink=colors.ai, accent=css.getPropertyValue('--subject-physics-ink').trim(), faint=css.getPropertyValue('--line-strong').trim();
-  c.save(); c.lineCap='round'; c.lineJoin='round';
+  const P=palette(), ink=colors.ai, accent=P.blue, faint=P.lineStrong;
   function line(pts,color=ink,w=4,dash=[]) {
-    c.beginPath(); c.strokeStyle=color; c.lineWidth=w; c.setLineDash(dash);
-    pts.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b)); c.stroke();c.setLineDash([]);
+    c.save(); c.strokeStyle=color; c.lineWidth=w; c.lineCap='round'; c.lineJoin='round'; c.setLineDash(dash);
+    c.beginPath(); pts.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b)); c.stroke(); c.restore();
   }
-  function circle(a,b,r,fill=false) {
-    c.beginPath(); c.arc(a,b,r,0,2*Math.PI); c.lineWidth=4; c.strokeStyle=ink;
-    if(fill){c.fillStyle=ink;c.fill();}else c.stroke();
-  }
-  function label(s,a,b,size=36,color=ink,max=1080) {
-    c.font=`${size}px KaiTi, 'Segoe Print', serif`; c.fillStyle=color; c.fillText(s,a,b,max);
-  }
+  function label(str,a,b,size=36,color=ink,max=1080) { drawText(c,str,a,b,size,color,{maxW:max}); }
   function arrow(a,b,angle) {
     const at=(l,da=0)=>[a+l*Math.cos(angle+da),b+l*Math.sin(angle+da)];
     const tip=at(130); line([[a,b],tip],accent,5,[10,8]);
     line([at(105,-.12),tip,at(105,.12)],accent,5);
   }
-  label(L('01   牛顿大炮','01   Newton’s cannon'),56,78,48,accent);
-  label(L('教学示意 · 忽略阻力和自转','Model · no drag or rotation'),655,78,32,ink,500);
+  drawPill(c, L('教学示意 · 忽略阻力和自转','Model · no drag or rotation'), 46, 38, { size: 26, fg: P.paper, bg: accent, padX: 16, padY: 7 });
+  drawText(c, L('01   牛顿大炮','01   Newton’s cannon'), 56, 122, 46, accent, { maxW: 560 });
   const cy=y+radius;
-  circle(x,cy,radius*surface);
-  line([[x-49,cy-radius*surface+6],[x,y],[x+49,cy-radius*surface+6]]);
+  drawCircle(c, x, cy, radius*surface, { fill: accent, fillAlpha: 0.14, stroke: accent, lw: 4 });
+  line([[x-49,cy-radius*surface+6],[x,y],[x+49,cy-radius*surface+6]], ink, 4);
   for(let n=-4;n<=4;n++){
     const a=radius*surface, t=n*a/5, h=Math.sqrt(a*a-t*t);
     line([[x-h+8,cy+t],[x+h-8,cy+t]],faint,2);
   }
-  label(L('地球','Earth'),x-55,cy+14,40); circle(x,y,12,true);
+  drawText(c, L('地球','Earth'), x, cy+14, 40, accent, { align: 'center', maxW: 200 });
+  drawCircle(c, x, y, 12, { fill: ink });
   if (stage<2) {
     line([[x,y],[x+425,y]],faint,3,[9,9]);
     for(const n of [1,2,3,4]) line([[x+n*101,y-11],[x+n*101,y+11]],ink,3);
-    label(L('圆速刻度','Circular speed'),x+120,y-26,31);
+    drawText(c, L('圆速刻度','Circular speed'), x+120, y-26, 31, ink, { maxW: 300 });
   }
   if (v) {
-    label('v₀ = '+v[0].toFixed(2)+' × '+L('圆速','circular speed'),50,153,34,accent,390);
+    drawPill(c, 'v₀ = '+v[0].toFixed(2)+' × '+L('圆速','circular speed'), 46, 140, { size: 30, fg: accent, bg: P.paper3, stroke: accent, padX: 16, padY: 8 });
     if (stage>=2) {
       const path=trace(v);
       c.save(); c.beginPath(); c.rect(22,112,1156,658); c.clip();
@@ -115,7 +110,8 @@ function paint(c,p,colors) {
     if (stage>=3 && p.reading?.taskId==='mark_two_velocities') {
       for(const [i,a] of [0.6,1.85].entries()) {
         const [u,w]=point([Math.sin(a),-Math.cos(a)]);
-        circle(u,w,10,true); label(i?'B':'A',u+18,w+4,38);
+        drawCircle(c, u, w, 17, { fill: accent });
+        drawText(c, i?'B':'A', u, w+9, 24, P.paper, { align: 'center' });
         if (stage>=4) arrow(u,w,a);
       }
     } else if (stage>=4 && p.beat!=='P1') {
@@ -124,21 +120,22 @@ function paint(c,p,colors) {
   }
   for (const [key,top,h,caption] of [['reason',830,320,L('我的理由','My reason')],['explain',1190,370,L('我现在想','Now I think')]]) {
     const active=p.step===key;
-    c.strokeStyle=active?accent:faint; c.lineWidth=active?4:2; c.strokeRect(48,top,1104,h);
-    label((active?'✎  ':'')+caption,76,top+49,36,active?accent:ink);
+    drawPanel(c, 48, top, 1104, h, { fill: P.paper2, stroke: active?accent:faint, lw: active?4:2, r: 14, alpha: active?0.9:0.55 });
+    drawPill(c, (active?'✎  ':'')+caption, 64, top+12, { size: 27, fg: active?P.paper:accent, bg: active?accent:P.paper3, stroke: active?accent:P.line, padX: 14, padY: 6 });
     const value=p.words[key];
     if (value && (key!=='reason'||!p.items.some(i=>i.slot==='reason'))) {
-      let s='',row=0;
+      c.save(); c.font="37px KaiTi, 'Segoe Print', serif";
+      let str='',row=0;
       for(const ch of value) {
-        if(c.measureText(s+ch).width>980){label(s,80,top+108+row*49,37,colors.user);s='';row++;}
-        if(row>=5){s='…';break;} s+=ch;
+        if(c.measureText(str+ch).width>980){label(str,80,top+108+row*49,37,colors.user);str='';row++;}
+        if(row>=5){str='…';break;} str+=ch;
       }
-      if(row<5)label(s,80,top+108+row*49,37,colors.user);
+      if(row<5)label(str,80,top+108+row*49,37,colors.user);
+      c.restore();
     }
   }
   // 读回上纸：确认之后，用黑笔在学生红字旁写「我读到：…」（标题行右侧，不盖住红字）。
   if (p.reading?.quote) label(readBackLabel(p.reading.quote,getLang()),600,879,28,colors.ai,540);
-  c.restore();
 }
 function crop(pg,draw) {
   const strokes=pg.items.filter(i=>i.slot==='reason'); let x=1200,y=1600,r=0,b=0;

@@ -774,7 +774,15 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
     const clickIn = async (sel) => { await page.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(120); await clickSel(page, sel); };
     const typeIn = (id, text) => page.ev(`(() => { const i = document.getElementById('act-in-${id}'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     await page.go(host.base + '/activity.html?template=paired-comparison&lang=zh');
+    const shot = async (name) => {
+      if (process.env.DYNA_CP_SHOTS !== '1') return;
+      await sleep(220);
+      const png = await page.cdp.send('Page.captureScreenshot', { format: 'png' });
+      fs.mkdirSync('tmp/qa-cp', { recursive: true });
+      fs.writeFileSync(`tmp/qa-cp/${name}.png`, Buffer.from(png.data, 'base64'));
+    };
     assert.ok(await page.waitFor(`!!document.getElementById('act-in-same') && document.getElementById('actDone').disabled`), '互动卡打开，未写时「写好了」是灰的');
+    await shot('act-paired-empty');
     await actStroke([300, 520], [700, 560]);
     assert.ok(await page.ev(`document.getElementById('actDone').disabled`), '只画了界面、没写理由：门还关着');
     await typeIn('same', '油在上');
@@ -782,6 +790,7 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
     await clickIn('#actDone');
     const dbg = await page.ev(`({note:document.getElementById('actNote').textContent, doneHidden:document.getElementById('actDone').hidden, againHidden:document.getElementById('actAgain').hidden, val:document.getElementById('act-in-same').value, pick:document.getElementById('actPick').hidden})`);
     assert.ok(await page.waitFor(`document.getElementById('actNote').textContent.includes('油在上')`), '按所写分路回应并引用学生原话：' + JSON.stringify(dbg));
+    await shot('act-paired-reveal');
     assert.ok(await page.ev(`!document.getElementById('actAgain').hidden && document.getElementById('actFlip').hidden`), '揭示后出现换一张；表格卡不显示翻面');
     await clickIn('#actTemplates button[data-template="timeline"]');
     assert.ok(await page.waitFor(`!!document.getElementById('act-in-year') && document.getElementById('actDone').disabled`), '切到时间线');
@@ -789,6 +798,7 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
     assert.ok(await page.waitFor(`!document.getElementById('actDone').disabled`));
     await clickIn('#actDone');
     assert.ok(await page.waitFor(`document.getElementById('actNote').textContent.includes('前 43 年')`), '时间线按所写分路');
+    await shot('act-timeline-reveal');
     await page.go(host.base + '/activity.html?template=paired-comparison&lang=zh');
     assert.ok(await page.waitFor(`!!document.getElementById('act-in-same')`));
     await actStroke([300, 520], [700, 560]);
@@ -808,6 +818,7 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
     await clickIn('#actDone');
     assert.ok(await page.waitFor("document.getElementById('actNote').textContent.includes('It orbits around Earth')"), '英文按所写分路');
     assert.ok(await page.ev("!!document.getElementById('act-ctl-speed') && document.getElementById('actFlip').hidden"), 'T1 有速度滑杆；模拟卡不显示翻面');
+    await shot('act-sim-reveal');
     // 角色卡（cards）：翻面按钮
     await page.go(host.base + '/activity.html?template=question-role&lang=en');
     assert.ok(await page.waitFor("!!document.getElementById('act-in-q')"));
@@ -817,8 +828,10 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
     assert.ok(await page.waitFor("!document.getElementById('actFlip').hidden"), 'cards 卡出现翻面');
     await clickIn('#actFlip');
     assert.ok(await page.waitFor("document.getElementById('actFlip').textContent === 'Front'"), '翻面后按钮变成看正面');
+    await shot('act-cards-back');
     await page.go(host.base + '/activity.html?template=vary-one&fallback=1&lang=zh');
     assert.ok(await page.waitFor(`document.getElementById('actNote').textContent.includes('三种速度的三条轨道')`), '静态卡可渲染');
+    await shot('act-fallback');
     assert.deepEqual(page.errors, []);
   } finally {
     await page?.close().catch(() => {});
