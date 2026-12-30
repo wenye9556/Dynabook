@@ -2,6 +2,7 @@
 // 真实调用路径、提示词协议与演示回放分支一字未改（M3-1 只搬家）。
 import fs from "node:fs";
 import { lessonTurn, capabilities } from '../lib/lesson-reader.mjs';
+import { resolveActivity } from '../lib/interact-activity.mjs';
 import { rejectLesson } from '../lib/lesson-store.mjs';
 function legacyBook(id) {
   const book = loadNotebook(id);
@@ -442,8 +443,35 @@ async function reflect(res, nb) {
   } finally { clearTimeout(timer); }
 }
 
+async function activityTurn(req, res) {
+  const body = await readBody(req, 16 * 1024);
+  const subject = body.subject, lang = body.lang === 'en' ? 'en' : body.lang === 'zh' ? 'zh' : null;
+  if (body.v !== 1 || !['physics', 'chemistry', 'history'].includes(subject) || !lang) throw httpError(400, '互动请求不完整');
+  // 在线生成只在部署方批准了读义预算时尝试；失败（Key 不对 / 超时 / 不合规）一律回落到同目标内置静态实例。
+  const generate = capabilities().online ? async (system) => {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 12000);
+    res.once('close', () => ac.abort());
+    try {
+      const { api, params } = buildRequest(loadConfig(), {
+        system,
+        messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify({ subject, language: lang, beat: typeof body.beat === 'string' ? body.beat.slice(0, 16) : null, question: typeof body.question === 'string' ? body.question.slice(0, 200) : '' }) }] }],
+        max_tokens: 1800, live: true,
+      });
+      const reply = await api.create(params, { signal: ac.signal, maxRetries: 0, timeout: 11500 });
+      return reply.content.filter((c) => c.type === 'text').map((c) => c.text).join('');
+    } catch (e) {
+      if (ac.signal.aborted) { const t = new Error('timeout'); t.code = 'timeout'; throw t; }
+      throw e;
+    } finally { clearTimeout(timer); }
+  } : null;
+  const result = await resolveActivity({ subject, lang, generate });
+  sendJson(res, 200, { v: 1, ...result });
+}
+
 export async function handleAi(req, res, url, p, m) {
   if (p === '/api/ai/lesson-turn' && m === 'POST') { await lessonTurn(req,res); return true; }
+  if (p === '/api/ai/lesson-activity' && m === 'POST') { await activityTurn(req, res); return true; }
   if (p === '/api/lesson-capabilities' && m === 'GET') { sendJson(res,200,capabilities()); return true; }
   if (p === "/api/ai/turn" && m === "POST") { await aiTurn(req, res); return true; }
   // HS-7：只读回放（课堂兜底）。复用 mock 剧本，不写任何文件、不 seed 演示数据、不改 demoActive。

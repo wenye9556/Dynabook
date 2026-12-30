@@ -703,6 +703,60 @@ test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离�
   }
 });
 
+test('M4 · 鼠标画理由→我来标意思选路→画检验与后笔（全程不打字）',{skip:SKIP,timeout:120000},async t=>{
+  const host=await startServer(true);
+  let browser, page;
+  try {
+    browser=await startBrowser(); page=await newPage(browser);
+    await page.cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    await page.go(host.base+'/index.html?lang=zh');
+    assert.ok(await page.waitFor(`document.getElementById('cpHistory').textContent && !document.querySelector('#dlgOnboard').open`));
+    await clickSel(page,'#cpHistory');
+    assert.ok(await page.waitFor(`!!document.querySelector('#notebook.cp-active') && !!document.querySelector('#cpTools button')`));
+    // 鼠标在「初笔」格里画两笔
+    await mouseStroke(page,[150,900],[330,900]);
+    await mouseStroke(page,[150,930],[300,930]);
+    assert.ok(await page.waitFor(`!!document.getElementById('cpManual') && !document.getElementById('cpRead').disabled`),'画完就有「我来标意思」');
+    // 撤销一笔（记 revision undo），再画回来
+    await clickSel(page,'#cpUndo');
+    assert.ok(await page.waitFor(`!document.getElementById('cpRedo').disabled`));
+    await mouseStroke(page,[150,930],[300,930]);
+    // 不点本机读字、不打字：直接按意思选路（本机识别器不可用时也能走完）
+    await clickSel(page,'#cpManual');
+    assert.ok(await page.waitFor(`!!document.querySelector('dialog[open] #cpPick-a')`),'按意思选路对话框');
+    await clickSel(page,'#cpPick-a');
+    assert.ok(await page.waitFor(`!document.querySelector('#cpEvidence').hidden && document.querySelector('#cpEvidence').textContent.trim().length>0`),'选完进入取证并显示证据');
+    assert.ok(await page.ev(`(document.querySelector('#notebook').dataset.readBack||'').includes('旧秩序会回来')`),'读回上纸：本人标义');
+    // 鼠标画检验、画后笔
+    await mouseStroke(page,[150,1000],[330,1000]);
+    assert.ok(await page.waitFor(`!document.getElementById('cpCheck').disabled`));
+    await clickSel(page,'#cpCheck');
+    await mouseStroke(page,[150,1300],[330,1300]);
+    assert.ok(await page.waitFor(`!document.getElementById('cpFinish').disabled`));
+    await clickSel(page,'#cpFinish');
+    assert.ok(await page.waitFor(`document.querySelector('#turnBar').dataset.phase==='done'`),'收笔：轮次条写完了');
+    await clickSel(page,'#cpCompare');
+    const txt=await page.ev(`document.querySelector('dialog[open]').textContent`);
+    assert.match(txt,/初稿/);assert.match(txt,/改稿/);assert.match(txt,/旧秩序会回来/);
+    await clickSel(page,'#cpCancel');
+    await clickSel(page,'#cpBack');
+    assert.ok(await page.waitFor(SHELF));
+    const latest=(await host.api('/api/notebooks')).find(b=>b.sharedLesson);
+    const saved=await host.api('/api/notebooks/'+latest.id+'?lessonReader=1');
+    assert.equal(saved.pages[0].reading.origin,'manual');
+    assert.equal(saved.pages[0].reading.intent,'a');
+    for(const slot of ['reason','test','explain']) assert.ok(saved.pages[0].items.some(i=>i.slot===slot),'鼠标笔迹进了 '+slot);
+    const ix=await host.api('/api/interaction?notebookId='+latest.id+'&limit=1000');
+    const rev=ix.events.filter(e=>e.kind==='revision');
+    assert.ok(rev.some(e=>e.action==='undo'),'撤销记 revision undo');
+    assert.ok(rev.some(e=>e.action==='final'),'收笔记 revision final');
+    assert.deepEqual(page.errors,[]);
+  } finally {
+    await page?.close().catch(()=>{});
+    try { await browser?.stop(); } finally { await host.stop(); }
+  }
+});
+
 test('共笔路由：原子建本、旧路拒绝、条件保存、显式自评去重（隔离主机）',async t=>{
   const host=await startServer(false,true);t.after(()=>host.stop());
   const post=async (url,data,method='POST',headers={})=>fetch(host.base+url,{method,headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});

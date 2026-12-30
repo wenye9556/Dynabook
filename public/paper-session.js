@@ -195,7 +195,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
     if (locked || readonly) return;
     invalidate(); fn(pg()); queue.mark(); show(); redraw();
   }
-  function next(step) {const from=pg().step;change(p=>{p.step=step;undoStack=[];redoStack=[];});stepAt=Date.now();inkLogged.clear();if(from==='predict'&&step==='reason')ix('reveal',{step:'path'});else if(from==='test'&&step==='explain')ix('reveal',{step:'compare'});}
+  function next(step) {const from=pg().step;change(p=>{p.step=step;undoStack=[];redoStack=[];});stepAt=Date.now();inkLogged.clear();if(from==='predict'&&step==='reason')ix('reveal',{step:'path'});else if(from==='test'&&step==='explain')ix('reveal',{step:'compare'});else if(step==='done'){const p=pg();const norm=s=>String(s||'').replace(/[\s，。、；：！？,.!?;:'"“”‘’]/g,'').toLowerCase();if(p.words.explain)ix('revision',{slot:'explain',action:'final',changed:norm(p.reading?.quote)!==norm(p.words.explain)});else ix('revision',{slot:'explain',action:'final'});}}
   function add(item,meta={}) {
     if (!canWrite()) return;
     const p=pg();
@@ -210,7 +210,9 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
   function undo(redo=false) {
     const src=redo?redoStack:undoStack;
     if (!canWrite() || !src.length || isWriting()) return;
-    change(p=>{const item=src.pop(); if (redo) p.items.push(item); else p.items=p.items.filter(i=>i.id!==item.id); (redo?undoStack:redoStack).push(item);});
+    const item=src[src.length-1];
+    change(p=>{const it=src.pop(); if (redo) p.items.push(it); else p.items=p.items.filter(i=>i.id!==it.id); (redo?undoStack:redoStack).push(it);});
+    ix('revision',{slot:item?.slot,action:redo?'redo':'undo'});
   }
   function act(id,label,fn,strong=false) { return button(tools,id,label,()=>{if (!isWriting()&&!locked) fn();},strong); }
   function openEditor(value,accept,label) {
@@ -231,10 +233,25 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
     const d=dialog(course&&!stage?engine.title(getLang()):L('同一初速 · 对照我的两次解释','Same speed · compare my explanations'));
     for (const [i,p] of book.pages.entries()) {
       if (!p.reading) continue;
-      text(d,`${i+1} · ${originName(p.reading.origin)} · ${p.reading.quote}`);
+      text(d,`${i+1} · ${L('初稿','First draft')}（${originName(p.reading.origin)}）：${p.reading.quote}`);
       text(d,engine.taskText(p,getLang()));
-      if(p.words.explain) text(d,p.words.explain);
+      if(p.words.explain || p.items.some(i=>i.slot==='explain')) text(d,`${L('改稿','Revised')}：${p.words.explain || L('（见纸上后笔）','(see your marks on the paper)')}`);
     }
+    closeButton(d);
+  }
+  // 鼠标 / 触屏路径：画完理由后不必打字，直接按意思选一条路；原笔保留，读回记为「本人标义」。
+  function chooseMeaning() {
+    const p=pg(), choices=engine.choices(p,getLang());
+    const d=dialog(L('你这一笔想说的是哪一种意思？','Which meaning did your marks express?'));
+    text(d,L('选一个最接近的；选完进入取证，原笔保留。','Pick the closest one; then you move to the evidence task. Your ink stays.'));
+    for(const [k,v] of Object.entries(choices)) button(d,'cpPick-'+k,v,()=>{
+      d.close(); ix('reading_confirm',{origin:'manual',intent:k,quote:v});
+      change(page=>{page.reading=engine.reading(p,v,'manual',k);page.step='test';undoStack=[];redoStack=[];});
+      stepAt=Date.now(); inkLogged.clear();
+    }, k==='a');
+    button(d,'cpManualWrite',L('都不对，我自己写','None of these — I’ll write it'),()=>{d.close();openEditor('',value=>{
+      change(page=>{page.words.reason=value;});ix('reading_correct',{origin:'manual',quote:value});confirmReading(engine.reading(pg(),value,'manual'));
+    },L('写出这一笔的原意','What did you mean here?'));});
     closeButton(d);
   }
   function confirmReading(r) {
@@ -289,7 +306,10 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
       ctl=null;show();confirmReading(reply.candidate);
     } catch {
       if (token!==generation) return;
-      ctl=null; show(); message.textContent=L('没有读清。请用键盘写出原意，原笔保留。','Could not read it. Type your meaning; your ink stays.');
+      ctl=null; show();
+      message.textContent = kind==='ink'
+        ? L('没读清这笔字。点「我来标意思」选一个最接近的意思，原笔保留。','Could not read the ink. Tap “I’ll label it” to pick the closest meaning; your ink stays.')
+        : L('没有读清。请用键盘写出原意，原笔保留。','Could not read it. Type your meaning; your ink stays.');
     } finally {clearTimeout(timeout);}
   }
   function preview() {
@@ -334,9 +354,7 @@ export function mountPaper(book,{redraw,resize,draw,colors,leave,open,isWriting,
         help.textContent=result(trace(v).kind)+' · '+L('写下你看到的差别，再用圆速重试。','Note the difference. Try circular speed next.');
         act('cpCircle',L('另页用圆速','New page · circular speed'),newAttempt,true).disabled=!engine.hasInput(p);
       } else {
-        if (engine.focus(p).length && !p.words.reason) act('cpManual',L('自己标意思','Clarify myself'),()=>{
-          openEditor('',value=>{change(page=>{page.words.reason=value;});confirmReading(engine.reading(p,value,'manual'));},L('写出这一笔的原意','What did you mean here?'));
-        });
+        if (engine.focus(p).length && !p.words.reason) act('cpManual',L('我来标意思','I’ll label it'),chooseMeaning);
         if(hints?.length) act('cpHint',L('给一点提示','A small hint'),showHint);
         act('cpRead',p.words.reason?L('核对意思','Check meaning'):L('本机读字','Read locally'),()=>{
           if (p.words.reason) confirmReading(engine.reading(p,p.words.reason,'local'));else read('ink',{});

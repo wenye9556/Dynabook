@@ -13,7 +13,8 @@
     "check:full": "npm run check && node scripts/check-full.mjs",
     "lint:vault": "node scripts/lint-vault.mjs",
     "demo:seed": "node scripts/seed-demo.mjs",
-    "eval": "node scripts/eval-golden.mjs"
+    "eval": "node scripts/eval-golden.mjs",
+    "interact:check": "node scripts/interact-check.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

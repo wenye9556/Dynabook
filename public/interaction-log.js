@@ -2,10 +2,10 @@
 // 与证据账本无关：本模块只 POST /api/interaction，不碰 /api/evidence/*。
 const KINDS = new Set([
   "ink_burst", "type", "read_request", "read_result", "reading_confirm", "reading_correct",
-  "reveal", "hint", "ai_turn_start", "ai_turn_end", "accept", "dismiss", "lasso", "ask", "compare", "step",
+  "reveal", "hint", "ai_turn_start", "ai_turn_end", "accept", "dismiss", "lasso", "ask", "compare", "step", "revision",
 ]);
-const IMMEDIATE = new Set(["read_result", "reading_confirm", "reading_correct", "reveal", "hint", "ai_turn_end", "type", "compare"]);
-const TEXT = { notebookId: 80, pageId: 80, slot: 16, step: 16, origin: 16, intent: 32, trigger: 16, pointerType: 16, quote: 40 };
+const IMMEDIATE = new Set(["read_result", "reading_confirm", "reading_correct", "reveal", "hint", "ai_turn_end", "type", "compare", "revision"]);
+const TEXT = { notebookId: 80, pageId: 80, slot: 16, step: 16, origin: 16, intent: 32, trigger: 16, pointerType: 16, quote: 40, action: 16 };
 const NUMS = ["strokes", "chars", "firstStrokeMs", "totalMs", "level"];
 let queue = [], timer = null;
 
@@ -17,6 +17,7 @@ function clean(kind, data) {
   }
   for (const key of NUMS) if (Number.isFinite(data[key]) && data[key] >= 0) ev[key] = Math.round(data[key]);
   if (typeof data.replay === "boolean") ev.replay = data.replay;
+  if (typeof data.changed === "boolean") ev.changed = data.changed;
   return ev;
 }
 
