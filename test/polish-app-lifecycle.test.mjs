@@ -764,12 +764,23 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
   try {
     browser = await startBrowser(); page = await newPage(browser);
     await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    const actStroke = async (a, b, n = 14) => {
-      const p = await page.ev(`(() => { const r = document.querySelector('#actPaper').getBoundingClientRect(); const f = (lx, ly) => ({ x: r.left + lx / 1200 * r.width, y: r.top + ly / 1600 * r.height }); return [f(${a[0]}, ${a[1]}), f(${b[0]}, ${b[1]})]; })()`);
+    const strokePaper = async (pts, n = 14) => {
+      const p = await page.ev(`(() => { const r = document.querySelector('#actPaper').getBoundingClientRect(); const f = (lx, ly) => ({ x: r.left + lx / 1200 * r.width, y: r.top + ly / 1600 * r.height }); return ${JSON.stringify(pts)}.map(([x, y]) => f(x, y)); })()`);
       await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0].x, y: p[0].y });
       await page.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p[0].x, y: p[0].y, button: 'left', buttons: 1, clickCount: 1 });
-      for (let i = 1; i <= n; i++) { await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0].x + (p[1].x - p[0].x) * i / n, y: p[0].y + (p[1].y - p[0].y) * i / n, button: 'left', buttons: 1 }); await sleep(8); }
+      for (let i = 1; i <= n; i++) {
+        const sx = p[0].x + (p[1].x - p[0].x) * i / n, sy = p[0].y + (p[1].y - p[0].y) * i / n;
+        await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx, y: sy, button: 'left', buttons: 1 });
+        await sleep(6);
+      }
       await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p[1].x, y: p[1].y, button: 'left', buttons: 0, clickCount: 1 });
+    };
+    // 按框的真实位置在第 k 层高度画一笔（draw 框给足点数过 minPoints 门控）。
+    const drawIn = async (slot, k = 0) => {
+      const b = await page.ev(`window.__actLayout().inputs.find((i) => i.id === ${JSON.stringify(slot)})`);
+      assert.ok(b, '找到输入框：' + slot);
+      const y = Math.min(b.y + b.h - 22, Math.max(b.y + 64, b.y + b.h * 0.55 + k * 30));
+      await strokePaper([[b.x + 90, y], [b.x + 90 + 130, y + 22]], b.kind === 'draw' ? 16 : 14);
     };
     const clickIn = async (sel) => { await page.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(120); await clickSel(page, sel); };
     // 纸面全手写（2026-12-30 行为调整）：互动卡页不再有打字输入框，改用框内笔画 + 撤销一笔 / 我来标意思。
@@ -779,7 +790,18 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
       assert.ok(await page.waitFor(`!!document.getElementById('actPick-${id}')`), '标意思选项出现：' + id);
       await clickIn('#actPick-' + id);
     };
-    await page.go(host.base + '/activity.html?template=paired-comparison&lang=zh');
+    // 对齐与留白通病检查：题面、材料、输入框、对照区左边线全为 50、右线全为 1150，互不重叠、顺序向下。
+    const checkAligned = async (label) => {
+      const r = await page.ev(`(() => { const l = window.__actLayout(), inp = l.inputs, pr = l.prompt, m = l.material; const issues = [];
+        if (!pr || Math.abs(pr.x - 50) > 0.5 || Math.abs(pr.x + pr.w - 1150) > 0.5) issues.push('prompt 未对齐');
+        for (const b of inp) { if (Math.abs(b.x - 50) > 0.5 || Math.abs(b.x + b.w - 1150) > 0.5) issues.push(b.id + ' 左右边线未对齐'); if (b.y + b.h > l.reveal.y - 5) issues.push(b.id + ' 压到对照区'); }
+        if (m) { if (Math.abs(m.x - 50) > 0.5 || Math.abs(m.x + m.w - 1150) > 0.5) issues.push('material 未对齐'); if (m.y < pr.y + pr.h - 0.5) issues.push('material 压题面'); if (inp[0] && inp[0].y < m.y + m.h - 0.5) issues.push('输入框压材料'); }
+        else if (inp[0] && inp[0].y < pr.y + pr.h - 0.5) issues.push('输入框压题面');
+        for (let i = 0; i < inp.length; i++) for (let j = i + 1; j < inp.length; j++) if (Math.min(inp[i].y + inp[i].h, inp[j].y + inp[j].h) - Math.max(inp[i].y, inp[j].y) > 0.5) issues.push(inp[i].id + ' 与 ' + inp[j].id + ' 重叠');
+        return issues; })()`);
+      assert.deepEqual(r, [], label + '：对齐与无重叠，问题=' + JSON.stringify(r));
+    };
+    await page.go(host.base + '/activity.html?dev=1&template=paired-comparison&lang=zh');
     const shot = async (name) => {
       if (process.env.DYNA_CP_SHOTS !== '1') return;
       await sleep(220);
@@ -789,16 +811,17 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
     };
     assert.ok(await page.waitFor(`!!document.querySelector('#actInputs [data-input="same"]') && document.getElementById('actDone').disabled`), '互动卡打开，未写时「写好了」是灰的');
     assert.equal(await noTextInputs(), 0, '配对卡页面上没有任何打字输入框');
+    await checkAligned('paired-comparison');
     await shot('act-paired-empty');
-    await actStroke([300, 520], [700, 560]);
+    await drawIn('boundary');
     assert.ok(await page.ev(`document.getElementById('actDone').disabled`), '只画了界面、没写理由：门还关着');
-    await actStroke([340, 820], [460, 850]);
+    await drawIn('same');
     assert.ok(await page.waitFor(`!document.getElementById('actDone').disabled`), '理由框里手写一笔：门打开');
     assert.ok(await page.ev(`!document.getElementById('actUndo').hidden`), '有笔画后出现「撤销一笔」');
     await clickIn('#actUndo');
     assert.ok(await page.ev(`document.getElementById('actDone').disabled`), '撤销掉唯一一笔后：门重新关上');
-    await actStroke([340, 820], [460, 850]);
-    await actStroke([500, 850], [620, 820]);
+    await drawIn('same');
+    await drawIn('same', 1);
     assert.ok(await page.waitFor(`!document.getElementById('actDone').disabled`), '重新手写后：门再打开');
     assert.ok(await page.waitFor(`!document.getElementById('actLabel').hidden`), '画了没标意思：出现「我来标意思」');
     await clickIn('#actLabel');
@@ -809,10 +832,18 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
     assert.ok(await page.ev(`document.getElementById('actDone').hidden`), '标义后直接进入揭示');
     assert.ok(await page.ev(`!document.getElementById('actAgain').hidden && document.getElementById('actFlip').hidden`), '揭示后出现换一张；表格卡不显示翻面');
     await shot('act-paired-reveal');
-    await clickIn('#actTemplates button[data-template="timeline"]');
+    // 题干材料通病检查：史料、错例解答、年份卡、人物简介在写前必须真实出现在材料框里
+    for (const tpl of ['source-card', 'error-diagnosis', 'timeline', 'question-role']) {
+      await page.go(host.base + '/activity.html?dev=1&template=' + tpl + '&lang=zh');
+      assert.ok(await page.waitFor(`!!document.querySelector('#actInputs .chip') && !!window.__actLayout && window.__actLayout().material && window.__actLayout().material.h > 80`), tpl + '：揭示前显示题干材料框');
+      await checkAligned(tpl);
+      assert.equal(await noTextInputs(), 0, tpl + '：无打字输入框');
+      if (tpl === 'source-card') await shot('act-source-material');
+    }
+    await page.go(host.base + '/activity.html?dev=1&template=timeline&lang=zh');
     assert.ok(await page.waitFor(`!!document.querySelector('#actInputs [data-input="year"]') && document.getElementById('actDone').disabled`), '切到时间线');
-    await actStroke([300, 830], [380, 850]);
-    await actStroke([420, 830], [500, 850]);
+    await drawIn('year');
+    await drawIn('year', 1);
     assert.ok(await page.waitFor(`!document.getElementById('actDone').disabled`));
     await clickIn('#actDone');
     assert.ok(await page.waitFor(`document.getElementById('actDone').hidden && document.getElementById('actNote').textContent.trim().length > 0`), '直接点「写好了」也会揭示并给回应');
@@ -820,27 +851,29 @@ test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与�
     await labelAs('y43');
     assert.ok(await page.waitFor(`document.getElementById('actNote').textContent.includes('前 43 年')`), '时间线标意思后按所选年份分路');
     await shot('act-timeline-reveal');
-    // 英文界面：按钮与标题不留中文；T1 卡的滑杆与手写分路可用
-    await page.go(host.base + '/activity.html?template=predict-gate-sim&lang=en');
-    assert.ok(await page.waitFor("document.getElementById('actDone').textContent === 'Done' && document.getElementById('actHint').textContent === 'A hint' && document.getElementById('actTitle').textContent.includes('Predict-gate')"), '英文界面按钮与标题本地化');
+    // 英文界面：按钮与标题不留中文；轨道预测卡的滑杆与手写分路可用
+    await page.go(host.base + '/activity.html?dev=1&template=predict-gate-sim&lang=en');
+    assert.ok(await page.waitFor("document.getElementById('actDone').textContent === 'Done' && document.getElementById('actHint').textContent === 'A hint' && document.getElementById('actTitle').textContent === 'Orbit guess'"), '英文界面按钮与标题本地化');
     assert.ok(await page.waitFor(`!!document.querySelector('#actInputs [data-input="reason"]') && document.getElementById('actDone').disabled`));
     assert.equal(await noTextInputs(), 0, '英文界面同样没有打字输入框');
-    await actStroke([300, 500], [700, 600]);
-    await actStroke([250, 870], [420, 890]);
-    await actStroke([460, 870], [630, 890]);
+    await checkAligned('predict-gate-sim en');
+    await drawIn('path');
+    await drawIn('reason');
+    await drawIn('reason', 1);
     assert.ok(await page.waitFor("!document.getElementById('actDone').disabled"));
     await clickIn('#actDone');
     assert.ok(await page.waitFor("document.getElementById('actDone').hidden"), '英文卡点写好了直接揭示');
     await labelAs('orbit');
     assert.ok(await page.waitFor("document.getElementById('actNote').textContent.includes('It orbits')"), '英文按标选的意思分路并引用');
-    assert.ok(await page.ev("!!document.getElementById('act-ctl-speed') && document.getElementById('actFlip').hidden"), 'T1 有速度滑杆；模拟卡不显示翻面');
+    assert.ok(await page.ev("!!document.getElementById('act-ctl-speed') && document.getElementById('actFlip').hidden"), '轨道预测卡有速度滑杆；模拟卡不显示翻面');
     await shot('act-sim-reveal');
     // 角色卡（cards）：翻面按钮
-    await page.go(host.base + '/activity.html?template=question-role&lang=en');
+    await page.go(host.base + '/activity.html?dev=1&template=question-role&lang=en');
     assert.ok(await page.waitFor("!!document.querySelector('#actInputs [data-input=\"q\"]') && document.getElementById('actDone').disabled"));
-    await actStroke([250, 810], [350, 830]);
-    await actStroke([400, 810], [500, 830]);
-    await actStroke([250, 880], [400, 900]);
+    await checkAligned('question-role en');
+    await drawIn('q');
+    await drawIn('q', 1);
+    await drawIn('q', 2);
     assert.ok(await page.waitFor("!document.getElementById('actDone').disabled"));
     await clickIn('#actDone');
     assert.ok(await page.waitFor("!document.getElementById('actFlip').hidden"), 'cards 卡出现翻面');
