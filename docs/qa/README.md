@@ -1,9 +1,9 @@
 # 三端验收截图矩阵（docs/qa）
 
-由 `npm run check:full -- --out docs/qa --allow-docs` 生成（最近一次 2026-12-27，第六轮 T5 刷新：13 页 39 张 → 15 页 45 张）：自建「临时数据目录 + vault 副本 + `--mock`」服务（随机端口），先 `POST /api/demo/seed` 种一份演示数据，再由 `scripts/qa-shots.mjs`（本机 Edge 无头 + CDP，零依赖）打开 15 个页面 × 3 尺寸（2026-12-23 起的清单补入了 `teacher.html?demo=1` 与 `discovery.html`）。全程不读写仓库的 `data/` 与 `vault/`。
+由 `npm run check:full -- --out docs/qa --allow-docs` 生成（2026-12-27 第六轮 T5 刷新到 15 页 45 张；2026-12-30 M5 加入 `activity.html` 刷新到 16 页 48 张）：自建「临时数据目录 + vault 副本 + `--mock`」服务（随机端口），先 `POST /api/demo/seed` 种一份演示数据，再由 `scripts/qa-shots.mjs`（本机 Edge 无头 + CDP，零依赖）打开 16 个页面 × 3 尺寸（2026-12-23 起的清单补入了 `teacher.html?demo=1` 与 `discovery.html`）。全程不读写仓库的 `data/` 与 `vault/`。
 
 - 生成命令：`npm run check:full -- --out docs/qa --allow-docs`（会先跑一遍 `npm run check`；`--out` 指向 `docs/` 之下必须带 `--allow-docs`）。只要截图：先起一个临时实例（按 [测试指南.md](../../测试指南.md) §16.2，可加 `--mock`），再 `node scripts/qa-shots.mjs --base http://127.0.0.1:<端口> --out docs/qa --allow-docs`——`--base` 与 `--out` 没有默认值，不要指向正在使用的实例。
-- 结果清单：`report.json`，每页的 console 错误 / 异常——本次 45 张，0 个页面有错。
+- 结果清单：`report.json`，每页的 console 错误 / 异常——本次 48 张，0 个页面有错。
 - 文件名：`<页面>-<宽度>.png`。`1440` 电脑（1440×900）；`1024` 平板竖屏（1024×1366）；`390` 手机竖屏（390×844）。
 - 数据是 `--mock` 服务加演示种子，所以每张图都处于演示态：书架有 `--mock` 横幅，装壳页的导航上有「演示回放」徽标（手机是 tab 栏上方的细带），书架上是三本学完的引导课（封面「物理 / 化学 / 历史 · 引导课 · 5 页」）。
 - 截图脚本预置了「安装 → 以后再说」，根目录的图里看不到安装入口；Service Worker 照常注册与接管，仍被巡检。
@@ -27,6 +27,7 @@
 | 13 | 物理引导课 `guide.html?id=seed-gravity` | `guide.html-id-seed-gravity-` | ✓ | ✓ | ✓（单栏） |
 | 14 | 教师端载入演示 `teacher.html?demo=1` | `teacher.html-demo-1-` | ✓ | ✓ | ✓（摘要视图） |
 | 15 | 自由探索 `discovery.html`（演示种子本） | `discovery.html-id-seed-discovery-` | ✓ | ✓ | ✓ |
+| 16 | 互动卡 `activity.html`（Module 3 DIS 渲染页：T1 预测门控，`--mock` 下回内置库） | `activity.html-` | ✓ | ✓ | ✓ |
 
 ## polish/：主控走查证据
 
@@ -42,7 +43,7 @@
 
 ## 旧图已清理（2026-12-23）
 
-第一轮的 12 张 `guide.html-id=<uuid>-*.png`（4 组 × 3 宽度）已按用户确认的清理清单 D13 删除（见 [清理清单.md](../清理清单.md) §5）；根目录现在就是上表 15 页 × 3 尺寸 = **45 张**基线（2026-12-27 起），没有其他散图。删除后 `npm run check:full -- --out docs/qa` 重跑 0 console 错误、退出码 0。
+第一轮的 12 张 `guide.html-id=<uuid>-*.png`（4 组 × 3 宽度）已按用户确认的清理清单 D13 删除（见 [清理清单.md](../清理清单.md) §5）；根目录现在就是上表 16 页 × 3 尺寸 = **48 张**基线（2026-12-30 起），没有其他散图。删除后 `npm run check:full -- --out docs/qa` 重跑 0 console 错误、退出码 0。
 
 ## 静态截图覆盖不到的
 

@@ -464,8 +464,8 @@ function commitChange(removed, added) {
   const h = hist(); h.undo.push(ch); h.redo = [];
   afterChange();
 }
-function undo() { const h = hist(), ch = h.undo.pop(); if (!ch) return; applyChange(ch, true); h.redo.push(ch); afterChange(); }
-function redo() { const h = hist(), ch = h.redo.pop(); if (!ch) return; applyChange(ch, false); h.undo.push(ch); afterChange(); }
+function undo() { const h = hist(), ch = h.undo.pop(); if (!ch) return; applyChange(ch, true); h.redo.push(ch); afterChange(); ix("revision", { action: "undo" }); }
+function redo() { const h = hist(), ch = h.redo.pop(); if (!ch) return; applyChange(ch, false); h.undo.push(ch); afterChange(); ix("revision", { action: "redo" }); }
 function afterChange() { changeSeq++; renderBase(); updateGhostBar(); scheduleSave(); syncTurnBar(); }   // 学习者的改动：先记一笔「有没存的内容」，离开前的兜底保存据此判断
 
 // ---------------- 输入 ----------------
@@ -581,6 +581,7 @@ function endStroke(e) {
       const removed = erasing; erasing = null;
       const h = hist(); h.undo.push({ removed, added: [] }); h.redo = [];
       updateGhostBar(); changeSeq++; scheduleSave(); sendSave();
+      ix("revision", { action: "erase", strokes: removed.length });
     }
     erasing = null; return;
   }
@@ -2749,7 +2750,8 @@ async function openNotebook(id, sharedLesson = false) {
   else setStatus(cfg.hasKey ? t("stReady") : t("stNoKey"));
   resize();
   goPage(nb.pageIndex || 0);
-  if (!roaming() && !nb.log.length && !nb.pages.some((p) => p.items.length)) aiTurn("start");
+  // 默认不自动开场：空本子打开后先显示「请写」任务句，等学生落笔并点「写好了」。演示 / 回归用 ?autostart=1 打开旧的开场回合。
+  if (new URLSearchParams(location.search).get("autostart") === "1" && !roaming() && !nb.log.length && !nb.pages.some((p) => p.items.length)) aiTurn("start");
 }
 
 // 回书架。force：学习者点了「仍然回书架」（评审 A3）或本子已经不在了（walk-04）——先尽力再存一次，存不上也放行

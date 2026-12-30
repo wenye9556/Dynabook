@@ -3,7 +3,10 @@
 // 依据：docs/改造计划-7.md M4；_work/plan-z/B4-Module3-动态互动生成技术.md §6.3 / §7.1 / §7.2。
 
 export const DIS_VERSION = "dyna.interactive/0";
-export const DIS_TEMPLATES = ["predict-gate-sim", "source-card", "error-diagnosis"];   // 首批 T1 / T3 / T10
+export const DIS_TEMPLATES = [
+  "predict-gate-sim", "source-card", "error-diagnosis",
+  "vary-one", "timeline", "question-role", "construct-diagram", "paired-comparison",
+];   // 八模板：T1 预测门控 / T3 史料卡 / T10 错例诊断 + 变量滑杆 / 时间线 / 角色质询 / 画图诊断 / 配对比较
 export const DIS_SUBJECTS = ["physics", "chemistry", "history", "generic"];
 export const DIS_KINDS = ["draw", "text", "number", "symbol"];
 export const DIS_REVEAL = ["sim", "curve", "cards", "timeline", "table", "annotate"];
@@ -33,6 +36,20 @@ export function stringLengths(value, out = []) {
 }
 
 function push(errors, path, rule, message) { errors.push({ path, rule, message }); }
+
+// 手绘指令（art / fallback.static.art）：只用钢笔词表，坐标落在 0..1000 × 0..620 的示意画布内。
+function checkArt(list, add, base) {
+  if (!Array.isArray(list) || list.length > DIS_LIMITS.maxArt) { add(base, "max", `art 不超过 ${DIS_LIMITS.maxArt} 条`); return; }
+  for (const [i, cmd] of list.entries()) {
+    const p = `${base}[${i}]`;
+    if (!isObj(cmd) || !DIS_PEN.includes(cmd.op)) { add(p, "enum", "art 只能用钢笔词表 line/poly/circle/dot/arc/arrow/text"); continue; }
+    for (const [k, v] of Object.entries(cmd)) {
+      if (k === "op" || k === "dash") continue;
+      if (k === "text") { if (!str(v) || copyUnits(v) > 40) add(p + ".text", "length", "art 文字必填且不超过 40 字"); continue; }
+      if (!num(v) || v < -1 || v > 1001) add(p + "." + k, "range", "art 坐标要落在纸内");
+    }
+  }
+}
 
 // ---------------- 结构校验（DIS-0 字段表） ----------------
 export function validateDis(value) {
@@ -107,7 +124,7 @@ export function validateDis(value) {
         if (!only(m, ["regex", "keywords", "shape"])) add(p + ".match.local", "unknown", "match.local 有未知字段");
         if (!str(m.regex) && !(Array.isArray(m.keywords) && m.keywords.length) && !str(m.shape)) add(p + ".match.local", "min", "match.local 至少要有 regex / keywords / shape 之一");
         if (m.regex !== undefined) { try { new RegExp(m.regex); } catch { add(p + ".match.local.regex", "regex", "正则不能编译"); } }
-        if (m.keywords !== undefined && (!Array.isArray(m.keywords) || !m.keywords.every((k) => str(k) && k.length <= 16))) add(p + ".match.local.keywords", "type", "keywords 要是短字符串数组");
+        if (m.keywords !== undefined && (!Array.isArray(m.keywords) || !m.keywords.every((k) => str(k) && k.length <= 24))) add(p + ".match.local.keywords", "type", "keywords 要是短字符串数组");
       }
     }
     if (x.misconceptions !== undefined) {
@@ -139,6 +156,45 @@ export function validateDis(value) {
     }
     if (!DIS_REVEAL.includes(r.kind)) add("reveal.kind", "enum", "揭示类型不合法");
     if (!isObj(r.params)) add("reveal.params", "type", "reveal.params 必须是对象");
+    if (isObj(r.params)) {
+      const P = r.params;
+      if (r.kind === "sim" && !only(P, ["kernel", "surface", "penUnit", "speedRange", "speedStep"])) add("reveal.params", "unknown", "sim 参数有未知字段");
+      if (r.kind === "cards") {
+        if (!only(P, ["front", "back"]) || !str(P.front) || copyUnits(P.front) > 80) add("reveal.params.front", "required", "cards 需要 front 文本（≤80 字）");
+        if (!isObj(P.back) || !only(P.back, ["source", "stance", "context", "contrast", "tags"])) add("reveal.params.back", "type", "cards.back 字段不合法");
+        else {
+          for (const k of ["source", "stance", "context", "contrast"]) if (P.back[k] !== undefined && (!str(P.back[k]) || copyUnits(P.back[k]) > 80)) add("reveal.params.back." + k, "length", `${k} 不超过 80 字`);
+          if (P.back.tags !== undefined && (!Array.isArray(P.back.tags) || P.back.tags.length > 6 || !P.back.tags.every((t) => str(t) && copyUnits(t) <= 8))) add("reveal.params.back.tags", "type", "tags 要是短标签数组");
+        }
+      }
+      if (r.kind === "timeline") {
+        if (!only(P, ["events"]) || !Array.isArray(P.events) || P.events.length < 2 || P.events.length > 8) add("reveal.params.events", "range", "timeline 要有 2–8 个事件");
+        else for (const [i, e] of P.events.entries()) {
+          if (!isObj(e) || !only(e, ["year", "label"]) || !num(e.year) || e.year < -1000 || e.year > 2100 || !str(e.label) || copyUnits(e.label) > 30) add(`reveal.params.events[${i}]`, "type", "事件要 {year,label}，年份在 -1000..2100");
+        }
+      }
+      if (r.kind === "table") {
+        if (!only(P, ["cols", "rows"]) || !Array.isArray(P.rows) || P.rows.length < 1 || P.rows.length > 8) add("reveal.params.rows", "range", "table 要有 1–8 行");
+        else {
+          const cols = Array.isArray(P.cols) ? P.cols : null;
+          if (P.cols !== undefined && (!cols || cols.length < 2 || cols.length > 5 || !cols.every((c) => str(c) && copyUnits(c) <= 12))) add("reveal.params.cols", "type", "cols 要是 2–5 个短标题");
+          for (const [i, row] of P.rows.entries()) {
+            if (!Array.isArray(row) || row.length < 1 || row.length > 5 || !row.every((c) => typeof c === "string" && copyUnits(c) <= 24)) add(`reveal.params.rows[${i}]`, "type", "每行 1–5 格，每格不超过 24 字");
+          }
+        }
+      }
+      if (r.kind === "annotate") {
+        if (!only(P, ["problem", "markStep", "note", "fix"]) || !str(P.problem) || copyUnits(P.problem) > 120) add("reveal.params.problem", "required", "annotate 需要 problem（≤120 字）");
+        if (!int(P.markStep) || P.markStep < 1 || P.markStep > 12) add("reveal.params.markStep", "range", "markStep 要是 1–12 的整数");
+        if (!str(P.note) || copyUnits(P.note) > 80) add("reveal.params.note", "required", "note 必填且不超过 80 字");
+        if (!str(P.fix) || copyUnits(P.fix) > 80) add("reveal.params.fix", "required", "fix 必填且不超过 80 字");
+      }
+      if (r.kind === "curve") {
+        if (!only(P, ["points", "xLabel", "yLabel"]) || !Array.isArray(P.points) || P.points.length < 2 || P.points.length > 40) add("reveal.params.points", "range", "curve 要有 2–40 个点");
+        else for (const [i, pt] of P.points.entries()) if (!Array.isArray(pt) || pt.length !== 2 || !pt.every((v) => num(v) && v >= 0 && v <= 1)) add(`reveal.params.points[${i}]`, "range", "点要是 0..1 的 [x,y]");
+        for (const k of ["xLabel", "yLabel"]) if (P[k] !== undefined && (!str(P[k]) || copyUnits(P[k]) > 24)) add("reveal.params." + k, "length", `${k} 不超过 24 字`);
+      }
+    }
     if (r.overlay !== undefined && (!Array.isArray(r.overlay) || !r.overlay.every((id) => inputs.includes(id)))) add("reveal.overlay", "ref", "overlay 只能引用存在的输入");
     if (r.controls !== undefined) {
       if (!Array.isArray(r.controls) || r.controls.length > DIS_LIMITS.maxControls) add("reveal.controls", "max", "滑杆最多 2 个");
@@ -177,6 +233,7 @@ export function validateDis(value) {
     const hasRef = str(s.artRef) && DIS_PRESETS.has(s.artRef);
     const hasArt = Array.isArray(s.art) && s.art.length > 0 && s.art.length <= DIS_LIMITS.maxArt;
     if (!hasRef && !hasArt) add("fallback.static", "ref", "artRef 必须在预置库，或给 ≤40 条手绘指令");
+    if (hasArt) checkArt(s.art, add, "fallback.static.art");
   }
 
   // inkRefs
@@ -190,17 +247,7 @@ export function validateDis(value) {
   for (const id of inputs) if (!used.has(id)) add("inkRefs", "cover", `输入 ${id} 没有被 inkRefs 使用`);
 
   // art
-  if (value.art !== undefined) {
-    if (!Array.isArray(value.art) || value.art.length > DIS_LIMITS.maxArt) add("art", "max", `art 不超过 ${DIS_LIMITS.maxArt} 条`);
-    else for (const [i, cmd] of value.art.entries()) {
-      const p = `art[${i}]`;
-      if (!isObj(cmd) || !DIS_PEN.includes(cmd.op)) { add(p, "enum", "art 只能用钢笔词表 line/poly/circle/dot/arc/arrow/text"); continue; }
-      for (const [k, v] of Object.entries(cmd)) {
-        if (k === "op" || k === "text" || k === "dash") continue;
-        if (!num(v) || v < -1 || v > 1001) add(p + "." + k, "range", "art 坐标要落在纸内");
-      }
-    }
-  }
+  if (value.art !== undefined) checkArt(value.art, add, "art");
 
   // audit / anim
   if (value.subject === "history") {
@@ -294,12 +341,13 @@ export function lintDis(instance) {
 // ---------------- 本地分类（L0 形状 + 关键词/正则） ----------------
 export function classifyLocal(instance, { text = "", shape = "" } = {}) {
   const s = String(text || "").trim();
+  const lower = s.toLowerCase();
   const branches = instance?.expect?.branches || [];
   const misc = instance?.expect?.misconceptions || [];
   const hit = (m) => {
     if (!m || typeof m !== "object") return false;
     if (m.shape && shape && m.shape === shape) return true;
-    if (Array.isArray(m.keywords) && m.keywords.some((k) => k && s.includes(k))) return true;
+    if (Array.isArray(m.keywords) && m.keywords.some((k) => k && lower.includes(String(k).toLowerCase()))) return true;
     if (typeof m.regex === "string" && m.regex) { try { if (new RegExp(m.regex, "i").test(s)) return true; } catch { return false; } }
     return false;
   };
@@ -351,10 +399,10 @@ export function dryRunDis(instance) {
   let cover = true, local = true;
   for (const b of instance.expect?.branches || []) {
     if (!whens.has("expect:" + b.id)) { cover = false; add("branch-missing-" + b.id, false, "缺少回应"); }
-    const kw = b.match?.local?.keywords?.[0];
+    const kw = b.match?.local?.keywords?.[0] || (b.match?.local?.regex ? b.label : null);
     if (kw) {
       const r = classifyLocal(instance, { text: kw, shape: b.match?.shape || "" });
-      if (r.kind !== "expect" || r.id !== b.id) { local = false; add("local-" + b.id, false, `关键词「${kw}」分到了 ${r.kind}:${r.id}`); }
+      if (r.kind !== "expect" || r.id !== b.id) { local = false; add("local-" + b.id, false, `样例「${kw}」分到了 ${r.kind}:${r.id}`); }
     }
   }
   for (const m of instance.expect?.misconceptions || []) if (!whens.has("misconception:" + m.id)) { cover = false; add("misc-missing-" + m.id, false, "缺少迷思回应"); }

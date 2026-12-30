@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ece8de">
+<title>Dynabook · 互动卡</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="activity.css">
+</head>
+<body data-page="immersive-activity">
+<!-- 沉浸页：不装导航壳（同 guide / studio），左上角只留返回书架 -->
+<header>
+  <a href="/">‹　Dynabook</a>
+  <strong id="actTitle">互动卡</strong>
+  <span id="actSource" role="status"></span>
+  <button id="actFlip" type="button" hidden>翻面</button>
+</header>
+<main>
+  <nav id="actTemplates" aria-label="互动模板"></nav>
+  <div id="actStage">
+    <canvas id="actPaper" width="1200" height="1600" aria-label="互动纸面"></canvas>
+  </div>
+  <div id="actDock">
+    <p id="actNote" role="status"></p>
+    <p id="actNext" hidden></p>
+    <div id="actInputs"></div>
+    <div id="actControls"></div>
+    <div id="actActions">
+      <button id="actDone" class="btn primary" type="button" disabled>写好了</button>
+      <button id="actLabel" class="btn" type="button" hidden>我来标意思</button>
+      <button id="actHint" class="btn" type="button" hidden>给一点提示</button>
+      <button id="actAgain" class="btn" type="button" hidden>换一张</button>
+    </div>
+    <div id="actPick" hidden></div>
+  </div>
+</main>
+<script type="module" src="activity.js"></script>
+</body>
+</html>

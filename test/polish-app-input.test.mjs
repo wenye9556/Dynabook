@@ -341,7 +341,7 @@ test("课堂页输入手感 / 墨水屏 / 出错提示（隔离实例 + 无头 E
     const openApp = async (base, { eink = false } = {}) => {
       await page.route({});
       if (!eink) await page.ev(`localStorage.removeItem('dyna.eink'); true`);   // 应用壳会把网址里的 ?eink=1 记到本设备：这里要的是正常模式
-      await page.go(base + "/index.html?dev=1" + (eink ? "&eink=1" : ""));
+      await page.go(base + "/index.html?dev=1&autostart=1" + (eink ? "&eink=1" : ""));
       assert.ok(await page.waitFor(`window.dyna && ${SHELF}`, 30000), `书架出来了：${JSON.stringify(await page.ev(PEEK).catch((e) => e.message))}`);
       await skipOnboard(page);
       await shelfSettled(page);

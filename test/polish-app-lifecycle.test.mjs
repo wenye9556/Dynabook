@@ -254,7 +254,7 @@ test("课堂页 AI 回合生命周期（隔离 --mock 实例 + 无头 Edge）", 
     const PEEK = `({ href: location.href.slice(-22), dyna: !!window.dyna, books: document.querySelectorAll('#books .book:not(.book-new)').length, shelf: !document.querySelector('#shelf').classList.contains('hidden'), onboard: document.querySelector('#dlgOnboard').open })`;
     const openApp = async () => {
       await page.intercept(null);   // 前一个子测试若在断言处中断，可能留着请求拦截：先清掉，再从书架开始
-      await page.go(srv.base + "/index.html?dev=1");
+      await page.go(srv.base + "/index.html?dev=1&autostart=1");
       const ok = await page.waitFor("window.dyna && " + SHELF, 30000);
       assert.ok(ok, "书架出来了：" + JSON.stringify({ page: await page.ev(PEEK).catch((e) => e.message), api: page.reqs.filter((r) => /notebooks$|config$/.test(r.url)).slice(-4).map((r) => r.method + " " + r.url.slice(-16) + (r.done ? " done" : " pending")), errors: page.errors.slice(-6), serverExit: srv.child.exitCode, serverLog: srv.log.split("\n").slice(-5).join(" | ").slice(0, 600), list: await page.ev(`fetch("/api/notebooks").then(async (r) => r.status + " " + JSON.stringify(await r.json()).slice(0, 80), (e) => "fetch err " + e.message)`).catch((e) => e.message) }));
     };
@@ -447,7 +447,7 @@ test("课堂页 AI 回合生命周期（隔离 --mock 实例 + 无头 Edge）", 
 
     await t.test("front1-13 没配 Key 时自动切到演示回放：横幅说明去设置填 Key", async () => {
       await page.intercept(null);
-      await page.go(noKey.base + "/index.html?dev=1");
+      await page.go(noKey.base + "/index.html?dev=1&autostart=1");
       await sleep(900);
       await page.ev(`(() => { const d = document.querySelector('#dlgOnboard'); if (d.open) document.querySelector('#obSkip').click(); return true; })()`);
       await createViaUi(page, "月亮为什么不会掉到地球上？");
@@ -754,6 +754,124 @@ test('M4 · 鼠标画理由→我来标意思选路→画检验与后笔（全�
     assert.deepEqual(page.errors,[]);
   } finally {
     await page?.close().catch(()=>{});
+    try { await browser?.stop(); } finally { await host.stop(); }
+  }
+});
+
+test('M5 · 互动卡页：先写后门控、按所写分路、手动标义与静态降级（隔离 --mock）', { skip: SKIP, timeout: 150000 }, async () => {
+  const host = await startServer(true);
+  let browser, page;
+  try {
+    browser = await startBrowser(); page = await newPage(browser);
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    const actStroke = async (a, b, n = 14) => {
+      const p = await page.ev(`(() => { const r = document.querySelector('#actPaper').getBoundingClientRect(); const f = (lx, ly) => ({ x: r.left + lx / 1200 * r.width, y: r.top + ly / 1600 * r.height }); return [f(${a[0]}, ${a[1]}), f(${b[0]}, ${b[1]})]; })()`);
+      await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0].x, y: p[0].y });
+      await page.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p[0].x, y: p[0].y, button: 'left', buttons: 1, clickCount: 1 });
+      for (let i = 1; i <= n; i++) { await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0].x + (p[1].x - p[0].x) * i / n, y: p[0].y + (p[1].y - p[0].y) * i / n, button: 'left', buttons: 1 }); await sleep(8); }
+      await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p[1].x, y: p[1].y, button: 'left', buttons: 0, clickCount: 1 });
+    };
+    const clickIn = async (sel) => { await page.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(120); await clickSel(page, sel); };
+    const typeIn = (id, text) => page.ev(`(() => { const i = document.getElementById('act-in-${id}'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await page.go(host.base + '/activity.html?template=paired-comparison&lang=zh');
+    assert.ok(await page.waitFor(`!!document.getElementById('act-in-same') && document.getElementById('actDone').disabled`), '互动卡打开，未写时「写好了」是灰的');
+    await actStroke([300, 520], [700, 560]);
+    assert.ok(await page.ev(`document.getElementById('actDone').disabled`), '只画了界面、没写理由：门还关着');
+    await typeIn('same', '油在上');
+    assert.ok(await page.waitFor(`!document.getElementById('actDone').disabled`), '画够并写了一句：门打开');
+    await clickIn('#actDone');
+    const dbg = await page.ev(`({note:document.getElementById('actNote').textContent, doneHidden:document.getElementById('actDone').hidden, againHidden:document.getElementById('actAgain').hidden, val:document.getElementById('act-in-same').value, pick:document.getElementById('actPick').hidden})`);
+    assert.ok(await page.waitFor(`document.getElementById('actNote').textContent.includes('油在上')`), '按所写分路回应并引用学生原话：' + JSON.stringify(dbg));
+    assert.ok(await page.ev(`!document.getElementById('actAgain').hidden && document.getElementById('actFlip').hidden`), '揭示后出现换一张；表格卡不显示翻面');
+    await clickIn('#actTemplates button[data-template="timeline"]');
+    assert.ok(await page.waitFor(`!!document.getElementById('act-in-year') && document.getElementById('actDone').disabled`), '切到时间线');
+    await typeIn('year', '前 43 年');
+    assert.ok(await page.waitFor(`!document.getElementById('actDone').disabled`));
+    await clickIn('#actDone');
+    assert.ok(await page.waitFor(`document.getElementById('actNote').textContent.includes('前 43 年')`), '时间线按所写分路');
+    await page.go(host.base + '/activity.html?template=paired-comparison&lang=zh');
+    assert.ok(await page.waitFor(`!!document.getElementById('act-in-same')`));
+    await actStroke([300, 520], [700, 560]);
+    await actStroke([320, 800], [460, 800]);
+    assert.ok(await page.waitFor(`!document.getElementById('actLabel').hidden`), '画了没写：出现「我来标意思」');
+    await clickIn('#actLabel');
+    assert.ok(await page.waitFor(`!!document.getElementById('actPick-same-layer')`));
+    await clickIn('#actPick-same-layer');
+    assert.ok(await page.waitFor(`document.getElementById('actNote').textContent.includes('油仍在上层')`), '本人标义：按所选意思回应');
+    assert.equal(await page.ev(`document.getElementById('act-in-same').value`), '油仍在上层');
+    // 英文界面：按钮与标题不留中文；T1 卡的滑杆与翻面可用
+    await page.go(host.base + '/activity.html?template=predict-gate-sim&lang=en');
+    assert.ok(await page.waitFor("document.getElementById('actDone').textContent === 'Done' && document.getElementById('actHint').textContent === 'A hint' && document.getElementById('actTitle').textContent.includes('Predict-gate')"), '英文界面按钮与标题本地化');
+    await actStroke([300, 500], [700, 600]);
+    await typeIn('reason', 'It orbits around Earth');
+    assert.ok(await page.waitFor("!document.getElementById('actDone').disabled"));
+    await clickIn('#actDone');
+    assert.ok(await page.waitFor("document.getElementById('actNote').textContent.includes('It orbits around Earth')"), '英文按所写分路');
+    assert.ok(await page.ev("!!document.getElementById('act-ctl-speed') && document.getElementById('actFlip').hidden"), 'T1 有速度滑杆；模拟卡不显示翻面');
+    // 角色卡（cards）：翻面按钮
+    await page.go(host.base + '/activity.html?template=question-role&lang=en');
+    assert.ok(await page.waitFor("!!document.getElementById('act-in-q')"));
+    await typeIn('q', 'What could the Senate decide?');
+    assert.ok(await page.waitFor("!document.getElementById('actDone').disabled"));
+    await clickIn('#actDone');
+    assert.ok(await page.waitFor("!document.getElementById('actFlip').hidden"), 'cards 卡出现翻面');
+    await clickIn('#actFlip');
+    assert.ok(await page.waitFor("document.getElementById('actFlip').textContent === 'Front'"), '翻面后按钮变成看正面');
+    await page.go(host.base + '/activity.html?template=vary-one&fallback=1&lang=zh');
+    assert.ok(await page.waitFor(`document.getElementById('actNote').textContent.includes('三种速度的三条轨道')`), '静态卡可渲染');
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await page?.close().catch(() => {});
+    try { await browser?.stop(); } finally { await host.stop(); }
+  }
+});
+
+test('M5 · 首启不自动开场 + 自由纸撤销 / 重做 / 擦除记 revision（隔离 --mock）', { skip: SKIP, timeout: 150000 }, async () => {
+  const host = await startServer(true);
+  let browser, page;
+  try {
+    browser = await startBrowser(); page = await newPage(browser);
+    await page.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    const skipOnboard = () => page.ev(`(() => { const d = document.querySelector('#dlgOnboard'); if (d && d.open) document.querySelector('#obSkip').click(); return true; })()`);
+    // 默认（不带 autostart）：空本子打开后不发开场请求，先显示「请写」
+    await page.go(host.base + '/index.html?dev=1');
+    assert.ok(await page.waitFor("window.dyna && !!document.getElementById('btnNew') && !document.querySelector('#shelf').classList.contains('hidden')", 30000));
+    await skipOnboard();
+    page.reqs.length = 0;
+    await createViaUi(page, "首启请写", { needTurn: false });
+    await sleep(1200);
+    assert.equal(page.reqs.filter((r) => r.method === 'POST' && /\/api\/ai\/turn/.test(r.url)).length, 0, '默认不自动开场');
+    const bar = await page.ev(`({ task: document.querySelector('#turnTask').textContent, done: document.querySelector('#btnDone').disabled, phase: document.querySelector('#turnBar').dataset.phase })`);
+    assert.ok(bar.task.includes('请写') && bar.task.includes('写好了'), bar.task);
+    assert.equal(bar.done, true, '没写时「写好了」是灰的');
+    assert.equal(bar.phase, 'write');
+    await clickSel(page, '#btnBack');
+    assert.ok(await page.waitFor(SHELF));
+    // 带 autostart=1（演示 / 回归）：旧的开场回合照常发生，并验证自由纸 revision 事件
+    await page.go(host.base + '/index.html?dev=1&autostart=1');
+    assert.ok(await page.waitFor("window.dyna && !!document.getElementById('btnNew') && !document.querySelector('#shelf').classList.contains('hidden')", 30000));
+    await skipOnboard();
+    await createViaUi(page, "撤销重做擦除");
+    assert.ok(await page.waitFor(`!${BUSY}`, 30000), '开场回合结束');
+    await mouseStroke(page, [300, 900], [500, 950]);
+    await sleep(300);
+    await clickSel(page, '#btnUndo');
+    await sleep(200);
+    await clickSel(page, '#btnRedo');
+    await sleep(200);
+    await clickSel(page, '.tool[data-tool="eraser"]');
+    await mouseStroke(page, [400, 925], [410, 928]);
+    await sleep(300);
+    const id = (await host.api('/api/notebooks')).find((b) => b.title === '撤销重做擦除').id;
+    let rev = [];
+    for (let i = 0; i < 40 && !(rev.some((e) => e.action === 'erase') && rev.some((e) => e.action === 'undo') && rev.some((e) => e.action === 'redo')); i++) {
+      await sleep(150);
+      rev = (await host.api('/api/interaction?notebookId=' + id + '&limit=1000')).events.filter((e) => e.kind === 'revision');
+    }
+    for (const a of ['undo', 'redo', 'erase']) assert.ok(rev.some((e) => e.action === a), '自由纸 revision 缺 ' + a + '：' + JSON.stringify(rev.map((e) => e.action)));
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await page?.close().catch(() => {});
     try { await browser?.stop(); } finally { await host.stop(); }
   }
 });

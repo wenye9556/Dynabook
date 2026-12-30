@@ -1,0 +1,88 @@
+{
+  "at": "2026-12-30T08:45:15.618Z",
+  "model": "configured-provider",
+  "summary": {
+    "total": 5,
+    "responded": 5,
+    "matched": 5,
+    "p50ms": 1823,
+    "maxMs": 2216
+  },
+  "results": [
+    {
+      "subject": "history",
+      "text": "马上恢复",
+      "expect": "a",
+      "ms": 2100,
+      "tries": 1,
+      "status": 200,
+      "candidate": {
+        "quote": "马上恢复",
+        "intent": "a",
+        "taskId": "H1_a",
+        "origin": "live"
+      },
+      "ok": true
+    },
+    {
+      "subject": "history",
+      "text": "将领仍掌权",
+      "expect": "b",
+      "ms": 2216,
+      "tries": 1,
+      "status": 200,
+      "candidate": {
+        "quote": "将领仍掌权",
+        "intent": "b",
+        "taskId": "H1_b",
+        "origin": "live"
+      },
+      "ok": true
+    },
+    {
+      "subject": "chemistry",
+      "text": "油会浮上来，因为更轻",
+      "expect": "a",
+      "ms": 1360,
+      "tries": 1,
+      "status": 200,
+      "candidate": {
+        "quote": "油会浮上来，因为更轻",
+        "intent": "a",
+        "taskId": "C1_a",
+        "origin": "live"
+      },
+      "ok": true
+    },
+    {
+      "subject": "gravity",
+      "text": "绕行时没有引力才不落地",
+      "expect": "a",
+      "ms": 1823,
+      "tries": 1,
+      "status": 200,
+      "candidate": {
+        "quote": "绕行时没有引力才不落地",
+        "intent": "a",
+        "taskId": "P2_a",
+        "origin": "live"
+      },
+      "ok": true
+    },
+    {
+      "subject": "gravity",
+      "text": "引力还在，只是方向变了",
+      "expect": "b",
+      "ms": 1099,
+      "tries": 3,
+      "status": 200,
+      "candidate": {
+        "quote": "引力还在，只是方向变了",
+        "intent": "b",
+        "taskId": "P2_b",
+        "origin": "live"
+      },
+      "ok": true
+    }
+  ]
+}

@@ -198,7 +198,7 @@ async function clickAt(page, rect, what) {
 const clickSel = (page, sel) => page.ev(rectExpr(`document.querySelector(${JSON.stringify(sel)})`)).then((r) => clickAt(page, r, sel));
 const cardOf = (title) => `[...document.querySelectorAll('#books .book:not(.book-new)')].find((b) => b.querySelector('h4')?.textContent === ${JSON.stringify(title)})`;
 const delOf = (title) => `(${cardOf(title)})?.querySelector('.del')`;   // 一本书卡片右上角的删除叉（一段页面里的表达式，不是选择器）
-const clickDel = (page, title) => page.ev(rectExpr(delOf(title))).then((r) => clickAt(page, r, "「" + title + "」的删除叉"));
+const clickDel = async (page, title) => { await page.ev(`(() => { const b = ${delOf(title)}; if (b) b.scrollIntoView({ block: "center" }); return true; })()`); await sleep(120); return page.ev(rectExpr(delOf(title))).then((r) => clickAt(page, r, "「" + title + "」的删除叉")); };
 // 点书架上的一本书：书架重取列表后卡片会被整个换掉，所以等这张卡连续两次是同一个了再点
 async function clickBook(page, title) {
   let prev = null;

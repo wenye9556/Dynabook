@@ -323,7 +323,7 @@ export async function rehearse({ runs, lang, window: win, shots, scenario = "dem
         if (isLang) {
           await languageSteps({ cdp, ev, waitFor, base, r });
         } else {
-        await cdp.send("Page.navigate", { url: base + "/index.html?dev=1" });
+        await cdp.send("Page.navigate", { url: base + "/index.html?dev=1&autostart=1" });
         // ---- 0:00 预开成品页（彩排里现场新建来得到它；台上应提前打开）----
         await waitFor(`document.querySelectorAll('#books .book:not(.book-new)').length > 0`);
         await ev(`document.querySelector('#btnNew').click(); true`);
@@ -343,6 +343,8 @@ export async function rehearse({ runs, lang, window: win, shots, scenario = "dem
         await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: x0, y: y0, button: "left", buttons: 1, clickCount: 1 });
         for (let i = 1; i <= 12; i++) { await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0 + i * 12, y: y0, button: "left", buttons: 1 }); await sleep(16); }
         await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x0 + 144, y: y0, button: "left", buttons: 0, clickCount: 1 });
+        // M2 起自由纸默认不自动回应：抬笔后点「写好了」才开始这一回合（与 docs/演示脚本.md 的「写好了」一致）。
+        await ev(`(() => { const b = document.querySelector('#btnDone'); if (b && !b.disabled) b.click(); return true; })()`);
         r.liftToRequestMs = await waitFor(BUSY, 6000);
         r.replyDoneMs = r.liftToRequestMs === null ? null : await waitFor(`!${BUSY}`, 30000);
         r.ghostAfterReply = await ev(`!document.querySelector('#ghostBar').classList.contains('hidden')`);

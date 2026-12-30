@@ -90,6 +90,12 @@
     "errors": []
   },
   {
+    "file": "docs\\qa\\activity.html-1440.png",
+    "page": "/activity.html",
+    "size": "1440x900",
+    "errors": []
+  },
+  {
     "file": "docs\\qa\\index.html-1024.png",
     "page": "/index.html",
     "size": "1024x1366",
@@ -180,6 +186,12 @@
     "errors": []
   },
   {
+    "file": "docs\\qa\\activity.html-1024.png",
+    "page": "/activity.html",
+    "size": "1024x1366",
+    "errors": []
+  },
+  {
     "file": "docs\\qa\\index.html-390.png",
     "page": "/index.html",
     "size": "390x844",
@@ -266,6 +278,12 @@
   {
     "file": "docs\\qa\\report.html-390.png",
     "page": "/report.html",
+    "size": "390x844",
+    "errors": []
+  },
+  {
+    "file": "docs\\qa\\activity.html-390.png",
+    "page": "/activity.html",
     "size": "390x844",
     "errors": []
   }

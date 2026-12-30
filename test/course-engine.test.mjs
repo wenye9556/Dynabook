@@ -349,5 +349,5 @@ test("M3 红线：新模块无颜色字面值；预缓存包含新模块；i18n 
   const sw = read("public/sw.js");
   for (const f of ["course-engine.js", "course-specs.js", "course-art.js"]) assert.ok(sw.includes(`"${f}"`), "预缓存包含 " + f);
   const shell = read("public/sw.js");
-  assert.match(shell, /const CACHE = "dynabook-v1"/, "缓存名保持不变（测试锁定）");
+  assert.match(shell, /const CACHE = "dynabook-v2"/, "M5 预缓存清单变化后缓存名 bump 到 v2（测试锁定）");
 });

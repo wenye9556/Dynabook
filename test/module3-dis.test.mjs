@@ -26,9 +26,9 @@ const freePort = () => new Promise((resolve, reject) => {
   srv.listen(0, "127.0.0.1", () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
 });
 
-test("M4 DIS 内置库：三模板 × 中英各一份，全部通过结构 / lint / 干跑，静态降级与来源齐备", () => {
-  assert.deepEqual(DIS_TEMPLATES, ["predict-gate-sim", "source-card", "error-diagnosis"]);
-  assert.equal(library.length, 6);
+test("M4/M5 DIS 内置库：八模板 × 中英各一份，全部通过结构 / lint / 干跑，静态降级与来源齐备", () => {
+  assert.deepEqual(DIS_TEMPLATES, ["predict-gate-sim", "source-card", "error-diagnosis", "vary-one", "timeline", "question-role", "construct-diagram", "paired-comparison"]);
+  assert.equal(library.length, 16);
   assert.deepEqual([...new Set(library.map((a) => a.template))].sort(), [...DIS_TEMPLATES].sort());
   for (const template of DIS_TEMPLATES) {
     for (const lang of ["zh", "en"]) {
@@ -36,7 +36,9 @@ test("M4 DIS 内置库：三模板 × 中英各一份，全部通过结构 / lin
       assert.ok(a, `${template} ${lang}`);
       assert.equal(a.spec, DIS_VERSION);
       assert.equal(a.reveal.gate, "after-ink", "门控固定");
-      assert.ok(a.fallback.static.artRef && DIS_PRESETS.has(a.fallback.static.artRef), "静态降级指向预置图");
+      const hasRef = Boolean(a.fallback.static.artRef && DIS_PRESETS.has(a.fallback.static.artRef));
+      const hasArt = Array.isArray(a.fallback.static.art) && a.fallback.static.art.length > 0;
+      assert.ok(hasRef || hasArt, "静态降级指向预置图或手绘指令");
       assert.ok(a.fallback.static.caption && a.fallback.static.question);
       assert.ok(a.expect.branches.length >= 2, "至少两条分支");
       assert.ok(a.anim.eink === "static", "墨水屏静态");
@@ -44,10 +46,10 @@ test("M4 DIS 内置库：三模板 × 中英各一份，全部通过结构 / lin
       assert.deepEqual(lintDis(a), [], `${template} ${lang} lint`);
       const dry = dryRunDis(a);
       assert.equal(dry.ok, true, `${template} ${lang} 干跑：${dry.checks.filter((c) => !c.ok).map((c) => c.name + ":" + c.detail).join("; ")}`);
-      // 每条分支的本地关键词都能把自己分到该路
+      // 每条分支的本地关键词 / 正则样例都能把自己分到该路
       for (const b of a.expect.branches) {
-        const kw = b.match.local.keywords[0];
-        assert.deepEqual(classifyLocal(a, { text: kw }), { kind: "expect", id: b.id }, `${template} ${lang} ${b.id}`);
+        const sample = b.match.local.keywords?.[0] || b.label;
+        assert.deepEqual(classifyLocal(a, { text: sample }), { kind: "expect", id: b.id }, `${template} ${lang} ${b.id}`);
       }
       assert.deepEqual(classifyLocal(a, { text: "……" }), { kind: "unread", id: "unread" });
       assert.ok(copyUnits(a.elicit.prompt) <= 60 && a.expect.unread.respond);
@@ -60,6 +62,29 @@ test("M4 DIS 内置库：三模板 × 中英各一份，全部通过结构 / lin
   assert.equal(pickActivity("physics", "zh").template, "predict-gate-sim");
   assert.equal(pickActivity("chemistry", "zh").template, "error-diagnosis");
   assert.equal(pickActivity("unknown", "zh").template, "error-diagnosis");
+  assert.equal(pickActivity("physics", "zh", "vary-one").template, "vary-one", "传模板按模板取");
+  assert.equal(pickActivity("history", "en", "timeline").language, "en");
+  assert.equal(pickActivity("physics", "zh", "no-such-template").template, "predict-gate-sim", "未知模板回默认");
+  for (const t of DIS_TEMPLATES) assert.ok(ACTIVITY_META[t]?.zh && ACTIVITY_META[t]?.en, "每个模板都有中英标签");
+});
+
+test("M5 DIS 新模板校验：五类新模板的揭示参数与降级手绘指令都受结构校验", () => {
+  const by = (t) => library.find((a) => a.template === t && a.language === "zh");
+  const errs = (v, rule) => validateDis(v).some((e) => !rule || e.rule === rule);
+  const tl = by("timeline"), tb = by("paired-comparison"), cd = by("construct-diagram"), vo = by("vary-one"), t10 = by("error-diagnosis");
+  assert.deepEqual(validateDis(clone(tl)), []);
+  { const v = clone(tl); v.reveal.params.events = [{ year: 43, label: "x" }]; assert.ok(errs(v, "range"), "timeline 至少两个事件"); }
+  { const v = clone(tl); v.reveal.params.events[0].year = 9999; assert.ok(errs(v, "type"), "年份越域"); }
+  { const v = clone(tl); v.fallback.static.art = [{ op: "script" }]; assert.ok(errs(v, "enum"), "降级手绘指令也只用钢笔词表"); }
+  { const v = clone(tl); v.fallback.static.art = [{ op: "line", x: 5000, y: 1, u: 2, v: 3 }]; assert.ok(errs(v, "range"), "降级手绘坐标越域"); }
+  { const v = clone(tb); v.reveal.params.rows = []; assert.ok(errs(v, "range"), "table 至少一行"); }
+  { const v = clone(tb); v.reveal.params.rows[0][0] = "长".repeat(30); assert.ok(errs(v, "type"), "单元格过长"); }
+  { const v = clone(cd); v.reveal.params = { front: "x" }; assert.ok(errs(v, "type"), "cards 缺 back"); }
+  { const v = clone(vo); v.reveal.params.surface = 2; assert.ok(lintDis(v).some((e) => e.rule === "domain"), "sim 参数越域仍被 lint 拦"); }
+  { const v = clone(t10); delete v.reveal.params.fix; assert.ok(errs(v, "required"), "annotate 字段缺失"); }
+  for (const a of library.filter((x) => x.language === "zh" && ["vary-one", "timeline", "question-role", "construct-diagram", "paired-comparison"].includes(x.template))) {
+    assert.equal(dryRunDis(a).ok, true, a.template + " 干跑");
+  }
 });
 
 test("M4 DIS 结构校验：未知字段、越界、缺必填、颜色字面值、越权字段、历史来源、体量都拦", () => {
@@ -137,6 +162,8 @@ test("M4 在线生成失败回落静态实例：没网 / Key 错 / 超时 / 读�
   { const v = clone(T1); v.reveal.gateRule = "path.minPoints>=999 && reason.chars>=4"; assert.equal((await resolveActivity({ subject: "physics", lang: "zh", generate: async () => JSON.stringify(v) })).reason, "dryrun"); }
   const good = await resolveActivity({ subject: "physics", lang: "zh", generate: async (system) => { assert.match(system, /dyna\.interactive\/0/); return "```json\n" + JSON.stringify(T1) + "\n```"; } });
   assert.equal(good.source, "generated"); assert.equal(good.fallback, false); assert.equal(good.activity.template, "predict-gate-sim");
+  const wrongTpl = await resolveActivity({ subject: "chemistry", lang: "zh", template: "paired-comparison", generate: async (system) => { assert.match(system, /paired-comparison/); return JSON.stringify(T1); } });
+  assert.equal(wrongTpl.reason, "invalid", "生成模板与所选模板不一致时回落内置实例");
   const think = extractActivityJson("<think>先想想</think>\n" + JSON.stringify(T3));
   assert.equal(think.template, "source-card");
   assert.match(activityPrompt("history", "en"), /source-card/);
@@ -165,7 +192,11 @@ test("M4 路由：/api/ai/lesson-activity 离线直接给内置静态实例（20
     r = await post({ v: 1, subject: "physics", lang: "en" });
     data = await r.json();
     assert.equal(data.activity.language, "en"); assert.equal(data.activity.template, "predict-gate-sim");
-    for (const bad of [{}, { v: 2, subject: "physics", lang: "zh" }, { v: 1, subject: "music", lang: "zh" }, { v: 1, subject: "physics", lang: "fr" }]) assert.equal((await post(bad)).status, 400);
+    r = await post({ v: 1, subject: "chemistry", lang: "zh", template: "paired-comparison" });
+    data = await r.json();
+    assert.equal(data.activity.template, "paired-comparison");
+    assert.equal(validateDis(data.activity).length, 0);
+    for (const bad of [{}, { v: 2, subject: "physics", lang: "zh" }, { v: 1, subject: "music", lang: "zh" }, { v: 1, subject: "physics", lang: "fr" }, { v: 1, subject: "physics", lang: "zh", template: "mini-game" }]) assert.equal((await post(bad)).status, 400);
     assert.equal(fs.existsSync(path.join(dataDir, "learners", "local", "evidence.jsonl")), false, "不写证据账本");
     assert.equal(fs.existsSync(path.join(dataDir, "learners", "local", "interaction.jsonl")), false, "也不写交互日志");
   } finally {

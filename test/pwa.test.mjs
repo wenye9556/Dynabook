@@ -83,7 +83,7 @@ test("shell.css 仍无颜色字面值；安装入口的让位变量与手机细�
 const ORIGIN = "http://localhost:5178";
 function makeSW({ offline = false, status = 200, type = "basic", cacheControl = "", failInstall = false, cachesBefore = [] } = {}) {
   const calls = { fetch: [], put: [], addAll: [], deleted: [], skipWaiting: 0, claim: 0, respondWith: 0 };
-  const names = new Set(["dynabook-v1", ...cachesBefore]), store = new Map(), handlers = {};
+  const names = new Set(["dynabook-v2", ...cachesBefore]), store = new Map(), handlers = {};
   class FakeResponse {
     constructor(body, init = {}) { this.body = body; this.status = init.status ?? 200; this.ok = this.status >= 200 && this.status < 300; this.type = "basic"; this.headers = new Map(Object.entries(init.headers || {})); }
     clone() { return new FakeResponse(this.body, { status: this.status, headers: Object.fromEntries(this.headers) }); }
@@ -155,7 +155,7 @@ test("activate：删除所有旧版 dynabook-* 缓存、保留当前版、不动
   sw.handlers.activate(ev);
   await ev.p;
   assert.deepEqual(sw.calls.deleted.sort(), ["dynabook-old", "dynabook-v0"]);
-  assert.deepEqual([...sw.names].sort(), ["dynabook-v1", "other-app-v1"]);
+  assert.deepEqual([...sw.names].sort(), ["dynabook-v2", "other-app-v1"]);
   assert.equal(sw.calls.claim, 1);
 });
 

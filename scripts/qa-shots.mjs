@@ -34,7 +34,7 @@ export const DEFAULT_PAGES = [
   "lab.html", "lab.html#gravity", "lab.html#chemistry", "lab.html#history",
   "studio.html", "discovery.html?" + DISCOVERY_SLOT, "help.html",
   "guide.html?id=seed-history", "guide.html?id=seed-gravity",
-  "report.html",
+  "report.html", "activity.html",
 ];
 const DEFAULT_SIZES = "1440x900,1024x1366,390x844";
 

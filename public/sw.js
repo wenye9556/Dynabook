@@ -12,7 +12,7 @@
 // 边界（红线 7）：/api/*、/videos/*、/__login、/pair 与带 Range 头的请求不缓存、不调用 respondWith，一律交给浏览器直接走网络。
 //   跨域请求与非 GET 不处理；只有 200、同源（basic）且服务器没写 no-store 的响应才写进缓存，404 / 500 永远不进缓存。
 
-const CACHE = "dynabook-v1";
+const CACHE = "dynabook-v2";
 // 预缓存清单：六个装壳页面的骨架 + 各入口模块的静态 import 闭包（少一个，离线时整条模块链都实例化失败）。
 // 相对路径按 sw.js 的位置解析。addAll 是原子的：任何一个 404 都会让安装失败，所以清单里的文件必须真实存在
 // （test/pwa.test.mjs 锁住这两条）。不含视频、不含 /api/。清单变化时记得 bump 上面的 CACHE。
@@ -21,6 +21,7 @@ const PRECACHE = [
   "paper-session.js", "lesson-save.js", "lesson-gravity.js", "lesson-cards.js", "lesson-art.js",
   "course-engine.js", "course-specs.js", "course-art.js",
   "interaction-log.js", "read-back.js",
+  "activity.html", "activity.css", "activity.js", "interact-schema.js", "interact-library.js",
   "lab.html", "lab.css", "lab.js", "map.html", "map.css", "map.js",
   "p0.css", "p0-ui.js", "i18n-p0.js",
   "teacher.html", "teacher.css", "teacher.js", "report.html", "report.css", "report.js",

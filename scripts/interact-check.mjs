@@ -9,7 +9,11 @@ const rows = [];
 let bad = 0;
 for (const a of library) {
   const v = validateDis(a), l = lintDis(a), d = dryRunDis(a);
-  const samples = (a.expect?.branches || []).map((b) => ({ branch: b.id, text: b.match?.local?.keywords?.[0] || '', got: classifyLocal(a, { text: b.match?.local?.keywords?.[0] || '', shape: b.match?.shape || '' }) }));
+  const sampleOf = (b) => b.match?.local?.keywords?.[0] || (b.match?.local?.regex ? b.label : '');
+  const samples = (a.expect?.branches || []).map((b) => {
+    const t = sampleOf(b);
+    return { branch: b.id, text: t, got: classifyLocal(a, { text: t, shape: b.match?.shape || '' }) };
+  });
   const ok = v.length === 0 && l.length === 0 && d.ok && samples.every((s) => s.got.kind === 'expect' && s.got.id === s.branch);
   if (!ok) bad++;
   rows.push({ template: a.template, subject: a.subject, language: a.language, ok, structure: v.length, lint: l.length, dry: d.ok, samples: samples.map((s) => `${s.branch}:${s.got.kind === 'expect' ? s.got.id : s.got.kind}`) });

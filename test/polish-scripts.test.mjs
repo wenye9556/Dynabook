@@ -191,8 +191,8 @@ test("qa-shots：清单与默认值由 parseArgs 一处给出，check-full 照�
   assert.equal(a.base, "http://127.0.0.1:9", "去掉末尾斜杠");
   assert.equal(a.out, path.join(ROOT, "tmp", "qa-x"));
   assert.deepEqual(a.sizes, [{ w: 1440, h: 900 }, { w: 1024, h: 1366 }, { w: 390, h: 844 }]);
-  assert.equal(a.pages.length, 15, "默认 15 页");
-  assert.ok(a.pages.some((p) => p.endsWith("teacher.html?demo=1")) && a.pages.includes("/lab.html#gravity"), "清单补齐后的 15 页");
+  assert.equal(a.pages.length, 16, "默认 16 页（M5 加入 activity.html）");
+  assert.ok(a.pages.some((p) => p.endsWith("teacher.html?demo=1")) && a.pages.includes("/lab.html#gravity") && a.pages.includes("/activity.html"), "清单补齐后的 16 页");
   assert.equal(a.pages.filter((p) => p.includes("id=seed-discovery")).length, 1);
   const b = parseShots(["--base", "http://h", "--out", "tmp/qa-x", "--pages", "/guide.html?id=seed-gravity", "--sizes", "390x844", "--wait", "300"]);
   assert.deepEqual(b.pages, ["/guide.html?id=seed-gravity"]);

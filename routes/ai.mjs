@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import { lessonTurn, capabilities } from '../lib/lesson-reader.mjs';
 import { resolveActivity } from '../lib/interact-activity.mjs';
+import { DIS_TEMPLATES } from '../public/interact-schema.js';
 import { rejectLesson } from '../lib/lesson-store.mjs';
 function legacyBook(id) {
   const book = loadNotebook(id);
@@ -447,6 +448,9 @@ async function activityTurn(req, res) {
   const body = await readBody(req, 16 * 1024);
   const subject = body.subject, lang = body.lang === 'en' ? 'en' : body.lang === 'zh' ? 'zh' : null;
   if (body.v !== 1 || !['physics', 'chemistry', 'history'].includes(subject) || !lang) throw httpError(400, '互动请求不完整');
+  // template 可选：只接受注册表里的模板名；不传则按学科取默认模板。
+  const template = body.template === undefined || body.template === null || body.template === '' ? null : body.template;
+  if (template !== null && !(typeof template === 'string' && DIS_TEMPLATES.includes(template))) throw httpError(400, '互动模板不合法');
   // 在线生成只在部署方批准了读义预算时尝试；失败（Key 不对 / 超时 / 不合规）一律回落到同目标内置静态实例。
   const generate = capabilities().online ? async (system) => {
     const ac = new AbortController();
@@ -465,7 +469,7 @@ async function activityTurn(req, res) {
       throw e;
     } finally { clearTimeout(timer); }
   } : null;
-  const result = await resolveActivity({ subject, lang, generate });
+  const result = await resolveActivity({ subject, lang, template, generate });
   sendJson(res, 200, { v: 1, ...result });
 }
 
