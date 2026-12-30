@@ -94,7 +94,7 @@
     <span class="sep"></span>
     <button id="btnAsk" class="tb primary" data-i18n-title="askTitle"><span class="ic" aria-hidden="true">✎</span><span class="lbl" data-i18n="ask"></span></button>
     <label id="flashWrap" class="tb toggle hidden" data-i18n-title="flashHint"><input id="flashText" type="checkbox"> <span class="lbl" data-i18n="flashLabel"></span></label>
-    <label id="autoReplyWrap" class="tb toggle" data-i18n-title="autoReplyTitle"><input type="checkbox" id="autoReply" checked> <span class="lbl" data-i18n="autoReply"></span></label>
+    <label id="autoReplyWrap" class="tb toggle" data-i18n-title="autoReplyTitle"><input type="checkbox" id="autoReply"> <span class="lbl" data-i18n="autoReply"></span></label>
     <span id="ghostBar" class="ghost-bar hidden">
       <button id="btnAccept" class="tb ok"><span class="ic" aria-hidden="true">✓</span><span class="lbl" data-i18n="accept"></span></button>
       <button id="btnRemix" class="tb hidden"><span class="ic" aria-hidden="true">↻</span><span class="lbl" data-i18n="remix"></span></button>
@@ -121,7 +121,11 @@
     <div id="cpHelp" aria-live="polite"></div><div id="cpMessage" role="status"></div>
     <div id="cpWords"></div>
   </header>
-  <div id="turnBar" class="turn-bar" role="status" aria-live="polite" hidden></div>
+  <div id="turnBar" class="turn-bar" role="status" aria-live="polite" hidden>
+    <span id="turnPhase" class="turn-phase"></span>
+    <span id="turnTask" class="turn-task"></span>
+    <button id="btnDone" class="btn primary turn-done" type="button" data-i18n="turnDoneBtn" hidden></button>
+  </div>
   <div class="nb-body">
     <div id="stage" class="stage"><canvas id="paper" aria-label="notebook page"></canvas><div id="seeToast" class="see-toast hidden" role="status" aria-live="polite"></div></div>
     <div id="sideMask" class="side-mask hidden" aria-hidden="true"></div>

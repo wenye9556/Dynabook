@@ -272,8 +272,19 @@ function renderBase() {
   bctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   drawPaper(bctx);
   paperSession?.paint(bctx);
+  drawWriteHint(bctx);
   for (const it of page().items) if (it.prog === undefined && !it.moving && !draft?.animating?.has(it)) drawItem(bctx, it);
   present();
+}
+// M2 自由纸：空白页首次落笔前，在纸面下方给一句淡色占位（有墨就消失，不碰任何已有内容）
+function drawWriteHint(c) {
+  if (paperSession || !nb || roaming() || page().items.length) return;
+  c.save();
+  c.fillStyle = COLORS.ghost;
+  c.font = `42px ${fontFor(t("writeHereHint"))}`;
+  c.textAlign = "center";
+  c.fillText(t("writeHereHint"), W / 2, 1500);
+  c.restore();
 }
 // 墨水屏刷新慢：AI 动画最多约 8 帧/秒，最后一帧一定补上；学习者正在落笔时不限速
 let lastPresent = 0, presentTail = null;
@@ -306,7 +317,8 @@ function resize() {
   if (!nb) return;
   const stage = $("#stage");
   // 电脑：沿用按可用宽度缩放；平板/手机：宽高同时约束，竖屏时整页纸面自适应满屏
-  const fitH = paperSession || device !== "desktop" ? (stage.clientHeight - 32) / H : Infinity;
+  // 电脑、平板、手机都按可用宽高同时约束：整页纸都在屏幕内（M2 一张纸），需要细看时再用缩放
+  const fitH = (stage.clientHeight - 32) / H;
   scale = Math.max(0.2, Math.min((stage.clientWidth - 32) / W, fitH, 1.1));   // clientWidth/Height 已扣除常驻的滚动条
   dpr = window.devicePixelRatio || 1;
   canvas.style.width = W * scale + "px"; canvas.style.height = H * scale + "px";
@@ -454,7 +466,7 @@ function commitChange(removed, added) {
 }
 function undo() { const h = hist(), ch = h.undo.pop(); if (!ch) return; applyChange(ch, true); h.redo.push(ch); afterChange(); }
 function redo() { const h = hist(), ch = h.redo.pop(); if (!ch) return; applyChange(ch, false); h.undo.push(ch); afterChange(); }
-function afterChange() { changeSeq++; renderBase(); updateGhostBar(); scheduleSave(); }   // 学习者的改动：先记一笔「有没存的内容」，离开前的兜底保存据此判断
+function afterChange() { changeSeq++; renderBase(); updateGhostBar(); scheduleSave(); syncTurnBar(); }   // 学习者的改动：先记一笔「有没存的内容」，离开前的兜底保存据此判断
 
 // ---------------- 输入 ----------------
 function toLogical(e) {
@@ -583,6 +595,7 @@ function endStroke(e) {
     pendingLasso = b.map(Math.round);
     setTool("pen");
     ix("lasso");
+    syncTurnBar();
     armIdle(roaming() ? 250 : 1200);
     return;
   }
@@ -1484,13 +1497,20 @@ function syncStageNotice() {
 }
 for (const el of [$("#status"), $("#btnStop"), $("#btnReplay")]) new MutationObserver(syncStageNotice).observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 
-// ---------------- 轮次条（M0）----------------
-// 常显「现在轮到谁」：该你写 / 正在看你的字 / 边讲边画 / 这一页写完了。电脑、平板、手机都显示；颜色之外有文字，墨水屏可读。
-const turnBar = $("#turnBar");
+// ---------------- 轮次条（M0 / M2）----------------
+// 常显「现在轮到谁」+「现在做什么」：该你写 / 正在看你的字 / 边讲边画 / 这一页写完了。
+// 自由纸多一个「写好了」按钮（默认不自动回应，学生自己结束这一拍）；共笔课仍由自己的按钮推进。
+const turnBar = $("#turnBar"), turnPhaseEl = $("#turnPhase"), turnTaskEl = $("#turnTask"), btnDone = $("#btnDone");
 function turnPhase() {
   if (paperSession) return paperSession.phase?.() || "write";
   if (busy) return drawing ? "draw" : "read";
   return "write";
+}
+function turnTaskText() {
+  if (paperSession || !nb) return "";
+  if (roaming()) return t("turnTaskRoam");
+  if (busy) return t("turnTaskBusy");
+  return hasNewUserInk() ? t("turnTaskReady") : t("turnTaskFirst");
 }
 function syncTurnBar() {
   if (!turnBar) return;
@@ -1498,8 +1518,20 @@ function syncTurnBar() {
   const phase = turnPhase();
   turnBar.hidden = false;
   turnBar.dataset.phase = phase;
-  turnBar.textContent = t({ write: "turnWrite", read: "turnRead", draw: "turnDraw", done: "turnDone" }[phase] || "turnWrite");
+  if (turnPhaseEl) turnPhaseEl.textContent = t({ write: "turnWrite", read: "turnRead", draw: "turnDraw", done: "turnDone" }[phase] || "turnWrite");
+  if (turnTaskEl) turnTaskEl.textContent = turnTaskText();
+  if (btnDone) {
+    const show = !paperSession && !roaming();
+    btnDone.hidden = !show;
+    btnDone.disabled = !show || busy || !hasNewUserInk();
+  }
 }
+if (btnDone) btnDone.onclick = () => {
+  if (busy) return toast(t("busyWait"));
+  if (!hasNewUserInk()) return;
+  clearTimeout(idleTimer);
+  aiTurn("ask");
+};
 
 // ---------------- 指令执行 ----------------
 const clampX = (x) => Math.max(10, Math.min(W - 10, Number(x) || 0));
@@ -2049,7 +2081,7 @@ function goPage(i) {
   if (roaming()) clearRoam();
   nb.pageIndex = Math.max(0, Math.min(nb.pages.length - 1, i));
   $("#pageNo").textContent = `${nb.pageIndex + 1} / ${nb.pages.length}`;
-  renderBase(); updateGhostBar(); scheduleSave();
+  renderBase(); updateGhostBar(); scheduleSave(); syncTurnBar();
 }
 $("#btnPrev").onclick = () => goPage(nb.pageIndex - 1);
 $("#btnNext").onclick = () => goPage(nb.pageIndex + 1);

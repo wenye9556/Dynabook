@@ -784,6 +784,47 @@ test("课堂页输入手感 / 墨水屏 / 出错提示（隔离实例 + 无头 E
       await clickSel(page, "#btnBack");
       assert.ok(await page.waitFor(SHELF));
     });
+    await t.test("M2 一张纸：整页可见、任务句与「写好了」显式结束这一拍、默认不自动回应", async () => {
+      await openApp(real.base);
+      fakeMode = "array";
+      await createViaUi(page, "请写测试");
+      assert.ok(await page.waitFor(`!${BUSY}`, 15000), "开场回合结束");
+      const fit = await page.ev(`(() => { const r = document.querySelector('#paper').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, vw: innerWidth, vh: innerHeight }; })()`);
+      assert.ok(fit.top >= 0 && fit.bottom <= fit.vh + 1 && fit.left >= 0 && fit.right <= fit.vw + 1, `整页纸在屏幕内：${JSON.stringify(fit)}`);
+      const bar = await page.ev(`(() => { const b = document.querySelector('#turnBar'); return { hidden: b.hidden, phase: b.dataset.phase, text: b.textContent, doneHidden: document.querySelector('#btnDone').hidden, doneDisabled: document.querySelector('#btnDone').disabled, task: document.querySelector('#turnTask').textContent }; })()`);
+      assert.equal(bar.hidden, false);
+      assert.ok(bar.text.includes("该你写"), bar.text);
+      assert.ok(bar.task.includes("请写") && bar.task.includes("写好了"), bar.task);
+      assert.equal(bar.doneHidden, false, "自由纸有「写好了」");
+      assert.equal(bar.doneDisabled, true, "还没写：「写好了」是灰的（不写不动）");
+      // 默认不自动回应：写一笔后等 1.6 秒，没有新的回合请求
+      page.reqs.length = 0;
+      await penStroke(page, [200, 900], [420, 960]);
+      await sleep(1600);
+      assert.equal(page.reqs.filter((r) => r.method === "POST" && r.url.endsWith("/api/ai/turn")).length, 0, "默认不自动回应，等学生点「写好了」");
+      const ready = await page.ev(`({ disabled: document.querySelector('#btnDone').disabled, task: document.querySelector('#turnTask').textContent, phase: document.querySelector('#turnBar').dataset.phase })`);
+      assert.equal(ready.disabled, false, "写了一笔：「写好了」亮了");
+      assert.ok(ready.task.includes("写好了"), ready.task);
+      assert.equal(ready.phase, "write");
+      if (process.env.DYNA_CP_SHOTS === "1") {
+        for (const [w, h] of [[1440, 900], [1024, 1366], [390, 844]]) {
+          await page.cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+          await sleep(300);
+          const shot = await page.cdp.send("Page.captureScreenshot", { format: "png" });
+          fs.mkdirSync("tmp/qa-cp", { recursive: true });
+          fs.writeFileSync(`tmp/qa-cp/notebook-${w}.png`, Buffer.from(shot.data, "base64"));
+        }
+        await page.cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+        await sleep(200);
+      }
+      await clickSel(page, "#btnDone");
+      assert.ok(await page.waitFor(BUSY, 5000), "点「写好了」才开始这一回合");
+      assert.ok(await page.waitFor(`!${BUSY}`, 15000), "回合结束");
+      assert.equal(await page.ev(`document.querySelector('#turnBar').dataset.phase`), "write");
+      assert.equal(await page.ev(`document.querySelector('#btnDone').disabled`), true, "这一笔已经回应过，再写新的一笔才亮");
+      await clickSel(page, "#btnBack");
+      assert.ok(await page.waitFor(SHELF, 15000), "回到书架");
+    });
     // 放在用真实回合那一台的最后一个：它会改掉那一台的接口配置
     await t.test("设置没存上时不关设置框：换了接口地址又没带新 Key → 那句人话写在框里、Key 输入框能改；改好再存才关", async () => {
       const OPEN = "document.querySelector('#dlgSettings').open";
