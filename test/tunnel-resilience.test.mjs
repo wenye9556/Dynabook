@@ -21,6 +21,15 @@ after(() => {
 const { lanGate, lanCode, clientIp } = await import("../lib/lan.mjs");
 const { createTunnelSupervisor, backoffMs } = await import("../scripts/start-tunnel.mjs");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// 定时器在并发负载下会被推迟，固定 sleep 容易假红：等到条件成立或超时为止。
+async function until(fn, timeoutMs = 3000, stepMs = 10) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (fn()) return true;
+    await wait(stepMs);
+  }
+  return Boolean(fn());
+}
 
 function fakeReq({ host = "abc-123-4-34-171.serveousercontent.com", remote = "127.0.0.1", headers = {}, body = null, method } = {}) {
   return {
@@ -170,4 +179,176 @@ test("监督器：本机服务意外退出自动拉起；主动 stop() 后不再
 
 test("退避序列：3s → 5s → 10s → 15s 封顶", () => {
   assert.deepEqual([0, 1, 2, 3, 4, 10].map(backoffMs), [3000, 5000, 10000, 15000, 15000, 15000]);
+});
+
+// ---------------- 公网代号必填（DYNA_TESTER_REQUIRED） ----------------
+// 目的：公网测试轮次里，没填代号的数据不带 tester，事后分不出是谁做的，还会和本机主人的本子混在一起。
+
+test("代号必填：仅公网隧道生效——口令对但没填代号不放行，填了才发 dyna_tester；本机与局域网行为不变", async () => {
+  process.env.DYNA_PUBLIC_HOST = "abc-123-4-34-171.serveousercontent.com";
+  const code = lanCode();
+  const tunnelUrl = new URL("https://abc-123-4-34-171.serveousercontent.com/__login");
+  // 1) 开关关闭（默认）：公网不填代号照旧能进，Set-Cookie 只有 dyna_lan（既有行为不变）
+  process.env.DYNA_TESTER_REQUIRED = "";
+  const off = fakeRes();
+  await lanGate(fakeReq({ body: "code=" + code, headers: { "x-real-ip": "203.0.113.11" } }), off, tunnelUrl);
+  assert.equal(off.status, 303, "开关关闭时公网仍可无代号登录");
+  assert.equal(typeof off.headers["Set-Cookie"], "string");
+
+  // 2) 开关打开：没填代号 → 停在登录页要代号，不发 cookie
+  process.env.DYNA_TESTER_REQUIRED = "1";
+  const noName = fakeRes();
+  await lanGate(fakeReq({ body: "code=" + code, headers: { "x-real-ip": "203.0.113.12" } }), noName, tunnelUrl);
+  assert.equal(noName.status, 200, "没填代号不放行");
+  assert.equal(noName.headers["Set-Cookie"], undefined, "没填代号不发登录 cookie");
+  assert.match(noName.text, /请填一个代号/, "提示补填代号");
+
+  // 3) 开关打开 + 填了代号 → 正常 303，两个 cookie
+  const withName = fakeRes();
+  await lanGate(fakeReq({ body: "code=" + code + "&tester=" + encodeURIComponent("小明"), headers: { "x-real-ip": "203.0.113.13" } }), withName, tunnelUrl);
+  assert.equal(withName.status, 303);
+  assert.ok(Array.isArray(withName.headers["Set-Cookie"]));
+  assert.match(withName.headers["Set-Cookie"][1], /^dyna_tester=/);
+
+  // 4) 开关打开但口令错：仍按「口令不对」并计入节流，不会因为代号必填而放宽
+  const bad = fakeRes();
+  const wrong = (code[0] === "9" ? "8" : "9") + code.slice(1);
+  await lanGate(fakeReq({ body: "code=" + wrong + "&tester=x", headers: { "x-real-ip": "203.0.113.14" } }), bad, tunnelUrl);
+  assert.match(bad.text, /口令不对 \/ Wrong passcode/);
+
+  // 5) 开关打开也不影响局域网（非隧道）请求：仍可选
+  const lan = fakeRes();
+  await lanGate(fakeReq({ host: "192.168.1.9:5179", body: "code=" + code, remote: "192.168.1.9" }), lan, new URL("http://192.168.1.9:5179/__login"));
+  assert.equal(lan.status, 303, "局域网里代号仍可选");
+
+  // 6) 开关打开时登录页的代号框写明必填
+  const page = fakeRes();
+  await lanGate(fakeReq({ headers: { "x-real-ip": "203.0.113.15" } }), page, new URL("https://abc-123-4-34-171.serveousercontent.com/"));
+  assert.match(page.text, /必填/);
+  delete process.env.DYNA_TESTER_REQUIRED;
+});
+
+test("代号必填：须先过口令门——输入空代号配错误口令仍计入节流并被锁，不能借此绕过", async () => {
+  process.env.DYNA_PUBLIC_HOST = "abc-123-4-34-171.serveousercontent.com";
+  process.env.DYNA_TESTER_REQUIRED = "1";
+  const code = lanCode();
+  const wrong = (code[0] === "9" ? "8" : "9") + code.slice(1);
+  const url = new URL("https://abc-123-4-34-171.serveousercontent.com/__login");
+  for (let i = 0; i < 5; i++) {
+    const r = fakeRes();
+    await lanGate(fakeReq({ body: "code=" + wrong, headers: { "x-real-ip": "203.0.113.31" } }), r, url);
+  }
+  const locked = fakeRes();
+  await lanGate(fakeReq({ body: "code=" + code + "&tester=x", headers: { "x-real-ip": "203.0.113.31" } }), locked, url);
+  assert.match(locked.text, /5 分钟后再试/, "错误口令照样锁 5 分钟，不被代号分支绕过");
+  delete process.env.DYNA_TESTER_REQUIRED;
+});
+
+// ---------------- 公网存活自检（域名被 serveo 静默回收） ----------------
+// 症状：ssh 进程还活着、没有任何 exit 事件，但线上地址已经 502。上面三条韧性规则都不会触发。
+
+function probeAlways(status) {
+  return async () => ({ status });
+}
+function probeThrowing() {
+  return async () => { throw new Error("fetch failed"); };
+}
+
+test("自检：线上地址连续失败但 ssh 没退出时，主动重建隧道并拿到新地址、切白名单", async () => {
+  const w = makeFakeWorld();
+  const logs = [];
+  const sup = createTunnelSupervisor({
+    spawnImpl: w.spawnImpl, log: (s) => logs.push(s), logErr: (s) => logs.push(s), stdoutWrite: () => {},
+    backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+    watchIntervalMs: 15, watchFailsBeforeKill: 2, probeFetch: probeAlways(502),
+  });
+  try {
+    const h1 = "dead-111-4-34-171.serveousercontent.com";
+    w.ssh()[0].emitOut("https://" + h1 + "\n");
+    await wait(25);
+    assert.equal(w.srv().length, 1, "先正常起服务");
+    assert.equal(w.srv()[0].opts.env.DYNA_PUBLIC_HOST, h1);
+
+    // 自检连续失败 → 主动结束旧 ssh 并按退避重连（不等 ssh 自己退出）
+    assert.ok(await until(() => w.ssh()[0].killed), "失效的 ssh 被主动结束");
+    assert.ok(await until(() => w.ssh().length >= 2), "自动发起新的 SSH 连接");
+    assert.ok(logs.some((s) => s.includes("连不通")), "日志说明公网地址失效");
+    assert.equal(w.srv()[0].killed, false, "重建隧道期间不杀本机服务");
+
+    // 新隧道拿到新域名 → 自动切白名单
+    const h2 = "alive-222-4-34-171.serveousercontent.com";
+    w.ssh()[w.ssh().length - 1].emitOut("https://" + h2 + "\n");
+    assert.ok(await until(() => logs.some((s) => s.includes(h2))), "打印新的公网地址");
+  } finally { await sup.stop(); }
+});
+
+test("自检：线上地址正常时不重建隧道（200 / 3xx 都算通）", async () => {
+  for (const status of [200, 302]) {
+    const w = makeFakeWorld();
+    let probes = 0;
+    const counting = async () => { probes++; return { status }; };
+    const sup = createTunnelSupervisor({
+      spawnImpl: w.spawnImpl, log: () => {}, logErr: () => {}, stdoutWrite: () => {},
+      backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+      watchIntervalMs: 15, watchFailsBeforeKill: 2, probeFetch: counting,
+    });
+    try {
+      w.ssh()[0].emitOut("https://fine-333-4-34-171.serveousercontent.com\n");
+      // 等到确实探了 ≥3 次（超过 watchFailsBeforeKill），再断言没有误判
+      assert.ok(await until(() => probes >= 3), `HTTP ${status} 时探活确实在跑`);
+      assert.equal(w.ssh().length, 1, `HTTP ${status} 算通，不该重连`);
+      assert.equal(w.ssh()[0].killed, false, `HTTP ${status} 算通，不该杀 ssh`);
+      assert.equal(sup.state.watchFails, 0, `HTTP ${status} 算通，失败计数归零`);
+    } finally { await sup.stop(); }
+  }
+});
+
+test("自检：偶发一次失败（下次又通了）不重建隧道，失败计数会归零", async () => {
+  const w = makeFakeWorld();
+  let n = 0;
+  const flaky = async () => { n++; if (n === 1) throw new Error("fetch failed"); return { status: 200 }; };
+  const sup = createTunnelSupervisor({
+    spawnImpl: w.spawnImpl, log: () => {}, logErr: () => {}, stdoutWrite: () => {},
+    backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+    watchIntervalMs: 15, watchFailsBeforeKill: 2, probeFetch: flaky,
+  });
+  try {
+    w.ssh()[0].emitOut("https://flaky-444-4-34-171.serveousercontent.com\n");
+    assert.ok(await until(() => n >= 3), "探活确实跑了几次");
+    assert.equal(w.ssh().length, 1, "单次抖动不重建隧道");
+    assert.equal(sup.state.watchFails, 0, "恢复后失败计数归零");
+  } finally { await sup.stop(); }
+});
+
+test("自检：连接异常（抛错 / 超时）也按失败计，连续失败照常重建", async () => {
+  const w = makeFakeWorld();
+  const sup = createTunnelSupervisor({
+    spawnImpl: w.spawnImpl, log: () => {}, logErr: () => {}, stdoutWrite: () => {},
+    backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+    watchIntervalMs: 15, watchFailsBeforeKill: 2, probeFetch: probeThrowing(),
+  });
+  try {
+    w.ssh()[0].emitOut("https://err-555-4-34-171.serveousercontent.com\n");
+    assert.ok(await until(() => w.ssh()[0].killed), "连不上也算失败，会重建隧道");
+    assert.ok(await until(() => w.ssh().length >= 2), "重建后发起新的 SSH 连接");
+  } finally { await sup.stop(); }
+});
+
+test("自检：stop() 后不再探活，也不会因此重建隧道", async () => {
+  const w = makeFakeWorld();
+  let probes = 0;
+  const counting = async () => { probes++; return { status: 502 }; };
+  const sup = createTunnelSupervisor({
+    spawnImpl: w.spawnImpl, log: () => {}, logErr: () => {}, stdoutWrite: () => {},
+    backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+    watchIntervalMs: 15, watchFailsBeforeKill: 2, probeFetch: counting,
+  });
+  w.ssh()[0].emitOut("https://stop-666-4-34-171.serveousercontent.com\n");
+  assert.ok(await until(() => probes >= 1), "先确认探活在跑");
+  await sup.stop();
+  const nSsh = w.ssh().length;
+  const after = probes;
+  await until(() => false, 120);
+  assert.equal(probes, after, "stop 后不再发起探活");
+  assert.equal(w.ssh().length, nSsh, "stop 后不再重连");
 });

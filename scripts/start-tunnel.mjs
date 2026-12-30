@@ -5,6 +5,8 @@
 //   1. SSH 隧道断开只重连隧道，绝不连带杀掉本机 5179 服务（断线期间 http://localhost:5179 照常可用）。
 //   2. 重连后若 serveo 分配了新的域名前缀，自动重启本机服务并更新 DYNA_PUBLIC_HOST 白名单，再打印新地址。
 //   3. 本机服务若意外退出，自动拉起；用户关闭窗口 / Ctrl+C 才会同时停掉隧道与服务。
+//   4. 公网地址定时自检（2026-12-30 补）：serveo 有时会静默回收域名，SSH 进程还活着却不转发，表现为公网 502
+//      而 ssh 不退出、上面三条都不会触发。因此拿到地址后每隔一段时间请求一次公网地址，连续失败就主动重建隧道。
 // 说明：免费 serveo 每次新 SSH 连接都会换随机前缀，请用最新打印的公网地址。数据仍写在本机 data/。
 import { spawn } from "node:child_process";
 import os from "node:os";
@@ -34,16 +36,24 @@ export function createTunnelSupervisor(opts = {}) {
   const serverExitWaitMs = opts.serverExitWaitMs || 4000;
   const serverRestartDelayMs = opts.serverRestartDelayMs || 2000;
   const out = opts.stdoutWrite || ((s) => process.stdout.write(s));
+  // 公网存活自检：默认每 60 秒探一次线上地址，连续 2 次不通（含超时）就判定域名被回收，主动重建隧道。
+  const watchIntervalMs = opts.watchIntervalMs ?? 60000;
+  const watchFailsBeforeKill = opts.watchFailsBeforeKill ?? 2;
+  const watchTimeoutMs = opts.watchTimeoutMs ?? 15000;
+  const probeFetch = opts.probeFetch || globalThis.fetch;
 
   let server = null, serverHost = "", tunnel = null, stopping = false;
   let attempt = 0, retryTimer = null, readyTimer = null, retryScheduled = false;
   let serverChain = Promise.resolve();
+  let watchTimer = null, watchFails = 0, watchHost = "";
   const intentionalKill = new WeakSet();
 
   function serverEnv(host) {
     return {
       ...baseEnv, PORT: port,
       DYNA_PUBLIC_HOST: host,
+      // 公网测试轮次里代号必填：否则没填代号的人数据不带 tester，事后分不出是谁做的（本机/局域网不受影响）
+      DYNA_TESTER_REQUIRED: baseEnv.DYNA_TESTER_REQUIRED || "1",
       DYNA_LESSON_BATCH: baseEnv.DYNA_LESSON_BATCH || "local-tunnel",
       DYNA_LESSON_COST: baseEnv.DYNA_LESSON_COST || "1",
       DYNA_LESSON_DAY: baseEnv.DYNA_LESSON_DAY || "300",
@@ -100,12 +110,14 @@ export function createTunnelSupervisor(opts = {}) {
       if (stopping) return;
       if (server && serverHost === host) {
         log("\n公网地址：https://" + host);
+        startWatch(host);
         return;
       }
       if (server && serverHost !== host) logErr("隧道域名变更为 " + host + "，正在切换本机服务的域名白名单…");
       await restartServerFor(host);
       log("\n公网地址：https://" + host);
       log("（朋友第一次打开若看到英文 Serveo Browser Warning，先点蓝色 Continue to Site，再输入 6 位访问口令；口令页可填「代号」）");
+      startWatch(host);
     }).catch((e) => logErr("切换服务出错：" + (e?.message || e)));
   }
 
@@ -116,6 +128,52 @@ export function createTunnelSupervisor(opts = {}) {
     logErr(reason + "；本机 http://localhost:" + port + " 服务继续运行，" + Math.max(0.01, Math.round(delay / 100) / 10) + " 秒后自动重连公网隧道…");
     retryTimer = setTimeout(() => { retryScheduled = false; retryTimer = null; connectTunnel(); }, delay);
     retryTimer.unref?.();
+  }
+
+  // 公网存活自检：serveo 静默回收域名时 ssh 不退出，只能靠真实请求线上地址发现问题。
+  function stopWatch() {
+    if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
+    watchFails = 0; watchHost = "";
+  }
+
+  function startWatch(host) {
+    // 探活会真的发 HTTPS 请求；测试环境没有 internet 也不需要自检，用 watchIntervalMs=0 关掉即可。
+    if (!watchIntervalMs || watchIntervalMs <= 0 || !probeFetch) return;
+    stopWatch();
+    watchHost = host;
+    const tick = async () => {
+      if (stopping || watchHost !== host) return;
+      let ok = false;
+      try {
+        const res = await probeFetch("https://" + host + "/", {
+          method: "GET", redirect: "manual", signal: AbortSignal.timeout(watchTimeoutMs),
+        });
+        // 任何 HTTP 响应都说明隧道在转发（口令页 200 / 跳转 3xx 都算通），只有连不上或 5xx 才算失败。
+        ok = Boolean(res) && res.status < 500;
+      } catch { ok = false; }
+      if (stopping || watchHost !== host) return;
+      if (ok) {
+        watchFails = 0;
+      } else {
+        watchFails++;
+        if (watchFails >= watchFailsBeforeKill) {
+          const dead = tunnel;
+          tunnel = null;
+          stopWatch();
+          logErr("公网地址连续 " + watchFails + " 次连不通（域名可能已被回收），正在重建隧道…");
+          killChild(dead);
+          // ssh 已被判定失效：不等它的 exit 事件，直接按退避重连
+          if (!stopping) scheduleReconnect("公网地址失效");
+          return;
+        }
+        logErr("公网地址第 " + watchFails + " 次探活失败，稍后再试…");
+      }
+      if (stopping || watchHost !== host) return;
+      watchTimer = setTimeout(tick, watchIntervalMs);
+      watchTimer.unref?.();
+    };
+    watchTimer = setTimeout(tick, watchIntervalMs);
+    watchTimer.unref?.();
   }
 
   function connectTunnel() {
@@ -155,6 +213,7 @@ export function createTunnelSupervisor(opts = {}) {
       if (myTunnel !== tunnel) return;
       tunnel = null;
       if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
+      stopWatch();
       if (stopping) return;
       scheduleReconnect("公网隧道连接已断开（" + code + "）");
     });
@@ -164,13 +223,14 @@ export function createTunnelSupervisor(opts = {}) {
 
   return {
     get state() {
-      return { serverHost, attempt, serverRunning: Boolean(server), tunnelActive: Boolean(tunnel && !stopping), stopping };
+      return { serverHost, attempt, serverRunning: Boolean(server), tunnelActive: Boolean(tunnel && !stopping), stopping, watchFails };
     },
     async stop() {
       if (stopping) return;
       stopping = true;
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
       if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
+      stopWatch();
       const t = tunnel; tunnel = null;
       killChild(t);
       const s = server; server = null;
