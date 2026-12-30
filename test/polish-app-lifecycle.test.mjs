@@ -631,6 +631,7 @@ test('G4/G5 · 三科逐页写作、演示隔离、真实保存重开（隔离�
       assert.ok(await page.waitFor(`!!document.querySelector('#notebook.cp-active') && !!document.querySelector('#cpTools button')`),id);
       const bar=await page.ev(`(()=>{const b=document.querySelector('#turnBar');return {hidden:b.hidden,phase:b.dataset.phase,text:b.textContent};})()`);
       assert.deepEqual({hidden:bar.hidden,phase:bar.phase},{hidden:false,phase:'write'},'轮次条常显：该你写');
+      assert.equal(await page.ev(`getComputedStyle(document.querySelector('#btnDone')).display`),'none','共笔课不显示自由纸的「写好了」（.btn 的 display 不能盖过 hidden）');
       if(id==='cpStage') assert.ok(await page.ev(`!document.querySelector('#cpClock').hidden && /\\/ 3:00$/.test(document.querySelector('#cpClock').textContent)`),'stage clock');
       const click=key=>page.ev(`(()=>{const b=document.getElementById('${key}'); if(!b||b.disabled) throw Error('${key} unavailable: '+document.querySelector('#cpHelp').textContent);b.click();return true;})()`);
       const type=async s=>{
