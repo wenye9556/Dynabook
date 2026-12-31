@@ -352,3 +352,70 @@ test("自检：stop() 后不再探活，也不会因此重建隧道", async () =
   assert.equal(probes, after, "stop 后不再发起探活");
   assert.equal(w.ssh().length, nSsh, "stop 后不再重连");
 });
+
+// ---------------- 固定子域名（serveo 注册密钥，r7/tunnel-fixed-sub） ----------------
+// 密钥与子域名默认从 DYNA_DATA_DIR（scratch）探测，不碰真实 data/；显式注入优先。
+
+function sshArgsOf(child) {
+  const r = child.argv.indexOf("-R"), i = child.argv.indexOf("-i");
+  return { key: i >= 0 ? child.argv[i + 1] : "", fwd: r >= 0 ? child.argv[r + 1] : "" };
+}
+
+test("固定子域名：注入密钥与子域名 → ssh 带 -i 并请求 <sub>:80 转发，serveo 返回的固定地址照常驱动服务白名单", async () => {
+  const w = makeFakeWorld();
+  const logs = [];
+  const sup = createTunnelSupervisor({
+    spawnImpl: w.spawnImpl, log: (s) => logs.push(s), logErr: (s) => logs.push(s), stdoutWrite: () => {},
+    backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+    serveoKey: path.join(scratch, "fake-key"), serveoSub: "dynabook-fixed-42",
+  });
+  try {
+    const a = sshArgsOf(w.ssh()[0]);
+    assert.equal(a.key, path.join(scratch, "fake-key"), "带注册密钥连接");
+    assert.equal(a.fwd, "dynabook-fixed-42:80:127.0.0.1:5179", "请求固定子域名转发");
+    assert.ok(logs.some((s) => s.includes("固定子域名 dynabook-fixed-42")), "日志说明在用固定子域名");
+    const h = "dynabook-fixed-42.serveousercontent.com";
+    w.ssh()[0].emitOut("https://" + h + "\n");
+    await wait(25);
+    assert.equal(w.srv().length, 1, "拿到固定地址后正常起服务");
+    assert.equal(w.srv()[0].opts.env.DYNA_PUBLIC_HOST, h, "固定地址照常进域名白名单");
+  } finally { await sup.stop(); }
+});
+
+test("无密钥不请求固定子域名：数据目录无 serveo-key 时保持 -R 80: 随机地址，只有子域名文件也不启用", async () => {
+  delete process.env.DYNA_SERVEO_KEY; delete process.env.DYNA_SERVEO_SUB;
+  fs.writeFileSync(path.join(scratch, "serveo-sub.txt"), "lonely-sub");
+  try {
+    const w = makeFakeWorld();
+    const sup = createTunnelSupervisor({
+      spawnImpl: w.spawnImpl, log: () => {}, logErr: () => {}, stdoutWrite: () => {},
+      backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+    });
+    try {
+      const a = sshArgsOf(w.ssh()[0]);
+      assert.equal(a.key, "", "数据目录无密钥时不带 -i");
+      assert.equal(a.fwd, "80:127.0.0.1:5179", "维持随机地址的转发写法");
+    } finally { await sup.stop(); }
+  } finally { fs.rmSync(path.join(scratch, "serveo-sub.txt"), { force: true }); }
+});
+
+test("有密钥自动起子域名并记住：生成 dynabook-<hex> 写盘，断线重连仍请求同一个", async () => {
+  delete process.env.DYNA_SERVEO_KEY; delete process.env.DYNA_SERVEO_SUB;
+  const keyPath = path.join(scratch, "serveo-key"), subPath = path.join(scratch, "serveo-sub.txt");
+  fs.writeFileSync(keyPath, "fake-key");
+  try {
+    const w = makeFakeWorld();
+    const sup = createTunnelSupervisor({
+      spawnImpl: w.spawnImpl, log: () => {}, logErr: () => {}, stdoutWrite: () => {},
+      backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+    });
+    try {
+      const a = sshArgsOf(w.ssh()[0]);
+      assert.match(a.fwd, /^dynabook-[0-9a-f]{6}:80:127\.0\.0\.1:5179$/, "自动生成并请求固定子域名");
+      assert.equal(fs.readFileSync(subPath, "utf8").trim(), a.fwd.split(":")[0], "子域名已写盘记住");
+      w.ssh()[0].emit("exit", 255, null);
+      assert.ok(await until(() => w.ssh().length >= 2), "断线自动重连");
+      assert.equal(sshArgsOf(w.ssh()[1]).fwd, a.fwd, "重连仍请求同一固定子域名");
+    } finally { await sup.stop(); }
+  } finally { fs.rmSync(keyPath, { force: true }); fs.rmSync(subPath, { force: true }); }
+});

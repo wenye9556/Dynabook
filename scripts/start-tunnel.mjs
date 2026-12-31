@@ -9,11 +9,19 @@
 //      而 ssh 不退出、上面三条都不会触发。因此拿到地址后每隔一段时间请求一次公网地址，连续失败就主动重建隧道。
 // 说明：免费 serveo 每次新 SSH 连接都会换随机前缀，请用最新打印的公网地址。数据仍写在本机 data/。
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// 固定子域名（r7/tunnel-fixed-sub）：serveo 免费注册过 SSH 公钥（console.serveo.net 用 Google/GitHub 登录）后，
+// 建立隧道时可以指定子域名（先到先得），重连也请求同一个名字，公网地址不再每次随机变。
+// 密钥与子域名都放本机数据目录（gitignore，不进版本库）：serveo-key（私钥）、serveo-sub.txt（记住的子域名）。
+// 只有密钥存在才请求固定子域名——没注册过的密钥请求子域名会被 serveo 拒绝。DYNA_SERVEO_KEY / DYNA_SERVEO_SUB 可临时覆盖。
+const SUB_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
+const dataDirOf = (env) => (env.DYNA_DATA_DIR ? path.resolve(env.DYNA_DATA_DIR) : path.join(ROOT, "data"));
 // 已知主机文件放到系统临时目录：避免 ssh 在仓库里留下一个叫 NUL / /dev/null 的文件
 const URL_RE = /https:\/\/[a-z0-9-]+\.(?:serveousercontent\.com|serveo\.net)/i;
 
@@ -36,6 +44,23 @@ export function createTunnelSupervisor(opts = {}) {
   const serverExitWaitMs = opts.serverExitWaitMs || 4000;
   const serverRestartDelayMs = opts.serverRestartDelayMs || 2000;
   const out = opts.stdoutWrite || ((s) => process.stdout.write(s));
+  // 固定子域名与密钥：显式注入优先（测试用），否则按本机数据目录探测
+  const dataDir = opts.dataDir || dataDirOf(baseEnv);
+  const subFile = path.join(dataDir, "serveo-sub.txt");
+  const keyFile = path.join(dataDir, "serveo-key");
+  const readSubFile = () => { try { const s = fs.readFileSync(subFile, "utf8").trim(); return SUB_RE.test(s) ? s : ""; } catch { return ""; } };
+  const serveoKeyPath = opts.serveoKey !== undefined
+    ? String(opts.serveoKey || "")
+    : String(baseEnv.DYNA_SERVEO_KEY || (fs.existsSync(keyFile) ? keyFile : ""));
+  let serveoSub = opts.serveoSub !== undefined
+    ? String(opts.serveoSub || "")
+    : String(baseEnv.DYNA_SERVEO_SUB || readSubFile());
+  if (serveoSub && !SUB_RE.test(serveoSub)) serveoSub = "";
+  // 有密钥但还没定过子域名：自动起一个并写盘记住，以后每次重连都请求它（写盘失败不影响本次使用）
+  if (serveoKeyPath && !serveoSub) {
+    serveoSub = "dynabook-" + crypto.randomBytes(3).toString("hex");
+    try { fs.writeFileSync(subFile, serveoSub, "utf8"); log("已自动分配固定子域名并记住：" + serveoSub); } catch {}
+  }
   // 公网存活自检：默认每 60 秒探一次线上地址，连续 2 次不通（含超时）就判定域名被回收，主动重建隧道。
   const watchIntervalMs = opts.watchIntervalMs ?? 60000;
   const watchFailsBeforeKill = opts.watchFailsBeforeKill ?? 2;
@@ -178,12 +203,14 @@ export function createTunnelSupervisor(opts = {}) {
 
   function connectTunnel() {
     if (stopping || tunnel) return;
-    log("正在建立公网隧道（serveo）…");
+    const fixed = Boolean(serveoKeyPath && serveoSub);
+    log("正在建立公网隧道（serveo" + (fixed ? "，固定子域名 " + serveoSub : "") + "）…");
     const myTunnel = spawnImpl(sshBin, [
       "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=" + knownHosts,
       "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "TCPKeepAlive=yes",
       "-o", "ConnectTimeout=15", "-o", "ExitOnForwardFailure=yes",
-      "-R", `80:127.0.0.1:${port}`, "serveo.net",
+      ...(serveoKeyPath ? ["-i", serveoKeyPath] : []),
+      "-R", (fixed ? serveoSub + ":" : "") + `80:127.0.0.1:${port}`, "serveo.net",
     ], { stdio: ["ignore", "pipe", "pipe"] });
     tunnel = myTunnel;
     let buf = "", gotUrl = false;
