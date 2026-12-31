@@ -170,7 +170,8 @@ export function mountArt(container, id, {animate = true, onDone} = {}){
   const items = plan(art);
   const strokeCount = paths.length;
   const total = items.reduce((sum, it) => sum + it.weight, 0) || 1;
-  const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)
+    || (typeof document !== "undefined" && Boolean(document.body?.classList.contains("eink")));   // 墨水屏：落笔动画直接出终态
   let raf = 0, start = 0, done = false, cancelled = false;
 
   function apply(drawn){
