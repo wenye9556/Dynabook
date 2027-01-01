@@ -419,3 +419,61 @@ test("有密钥自动起子域名并记住：生成 dynabook-<hex> 写盘，断�
     } finally { await sup.stop(); }
   } finally { fs.rmSync(keyPath, { force: true }); fs.rmSync(subPath, { force: true }); }
 });
+
+// ---------------- 启动即被拒也不退出（r7/tunnel-survive-startup） ----------------
+// 症状（2027-01-01 实测）：上一次会话还占着固定子域名，重启后 serveo 一连上就拒绝转发，ssh 立刻退出。
+// 这时本机服务还没起过，没有子进程占着事件循环，而重连定时器是 unref 的——监督器在第一次退避里以 0 静默退出，
+// 公网 502、本机也打不开。入口要自己占住事件循环，直到 Ctrl+C / 关窗。
+// 这里跑真的入口脚本：用 DYNA_SSH_BIN 把 ssh 换成 node 自己（收到 -o 这个非法选项立刻以非 0 退出），不碰网络、不碰真实 data/。
+
+test("入口：ssh 一连上就失败、还没起过本机服务时，监督器不退出并按退避一直重连", async () => {
+  const { spawn } = await import("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dynabook-tunnel-entry-"));
+  const child = spawn(process.execPath, [path.join(ROOT, "scripts", "start-tunnel.mjs")], {
+    cwd: ROOT,
+    env: {
+      ...process.env, PORT: "5999", DYNA_DATA_DIR: dir, DYNA_VAULT_DIR: path.join(dir, "vault"),
+      DYNA_SSH_BIN: process.execPath, DYNA_SERVEO_KEY: "", DYNA_SERVEO_SUB: "",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let out = "", err = "";
+  child.stdout.on("data", (d) => { out += d.toString(); });
+  child.stderr.on("data", (d) => { err += d.toString(); });
+  const reconnects = () => (err.match(/自动重连公网隧道/g) || []).length;
+  try {
+    // 两次「自动重连」= 第一次失败（3 秒退避）后真的又连了一次、又失败：旧实现在第一次退避里就不在了
+    assert.ok(await until(() => reconnects() >= 2, 20000, 50), "被拒后仍按退避一次又一次重连");
+    assert.equal(child.exitCode, null, "监督器进程还活着（旧实现静默退出、退出码 0）");
+    assert.equal(child.signalCode, null);
+    assert.ok((out.match(/正在建立公网隧道/g) || []).length >= 2, "确实发起了至少两次连接");
+    assert.ok(err.includes("公网隧道连接已断开"), "断线原因照常写进日志");
+    // 再等一段：确认不是「刚好还没退」
+    const seen = reconnects();
+    await wait(1500);
+    assert.equal(child.exitCode, null, "退避等待期间进程仍在");
+    assert.ok(reconnects() >= seen);
+    assert.ok(!out.includes("公网地址：https://"), "没拿到地址就不打印公网地址、不起本机服务");
+    assert.equal(fs.existsSync(path.join(dir, "serveo-sub.txt")), false, "没有密钥就不写子域名文件");
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await until(() => child.exitCode !== null || child.signalCode !== null, 5000);
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
+  }
+});
+
+test("自检重建隧道时，日志写出真实的连续失败次数（不是清零后的 0）", async () => {
+  const w = makeFakeWorld();
+  const logs = [];
+  const sup = createTunnelSupervisor({
+    spawnImpl: w.spawnImpl, log: (s) => logs.push(s), logErr: (s) => logs.push(s), stdoutWrite: () => {},
+    backoffMs: () => 20, serverRestartDelayMs: 20, serverExitWaitMs: 300,
+    watchIntervalMs: 15, watchFailsBeforeKill: 2, probeFetch: probeAlways(502),
+  });
+  try {
+    w.ssh()[0].emitOut("https://count-777-4-34-171.serveousercontent.com\n");
+    assert.ok(await until(() => logs.some((s) => s.includes("正在重建隧道"))), "确实触发了重建");
+    assert.ok(logs.some((s) => s.includes("公网地址连续 2 次连不通")), "写出真实的失败次数 2");
+    assert.ok(!logs.some((s) => s.includes("连续 0 次连不通")), "不会再写出清零后的 0");
+  } finally { await sup.stop(); }
+});

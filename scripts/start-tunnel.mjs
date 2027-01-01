@@ -7,6 +7,10 @@
 //   3. 本机服务若意外退出，自动拉起；用户关闭窗口 / Ctrl+C 才会同时停掉隧道与服务。
 //   4. 公网地址定时自检（2026-12-30 补）：serveo 有时会静默回收域名，SSH 进程还活着却不转发，表现为公网 502
 //      而 ssh 不退出、上面三条都不会触发。因此拿到地址后每隔一段时间请求一次公网地址，连续失败就主动重建隧道。
+//   5. 启动就被拒也不退出（2027-01-01 补）：重连、拉起服务、探活的定时器都是 unref 的（测试进程才能自然退出），
+//      于是「ssh 一连上就被 serveo 拒绝转发、本机服务还没起过」时，事件循环里没有东西占着，监督器会在第一次退避里
+//      以 0 静默退出——公网 502、本机也打不开（上一次会话还占着固定子域名时，一重启就是这样）。入口自己占住
+//      事件循环，只有 Ctrl+C / SIGTERM 才放开。
 // 说明：免费 serveo 每次新 SSH 连接都会换随机前缀，请用最新打印的公网地址。数据仍写在本机 data/。
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
@@ -20,6 +24,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // 建立隧道时可以指定子域名（先到先得），重连也请求同一个名字，公网地址不再每次随机变。
 // 密钥与子域名都放本机数据目录（gitignore，不进版本库）：serveo-key（私钥）、serveo-sub.txt（记住的子域名）。
 // 只有密钥存在才请求固定子域名——没注册过的密钥请求子域名会被 serveo 拒绝。DYNA_SERVEO_KEY / DYNA_SERVEO_SUB 可临时覆盖。
+// DYNA_SSH_BIN 可指定 ssh 可执行文件（默认 ssh.exe / ssh）；测试用它把 ssh 换成一个必然失败的假进程，不碰网络。
 const SUB_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const dataDirOf = (env) => (env.DYNA_DATA_DIR ? path.resolve(env.DYNA_DATA_DIR) : path.join(ROOT, "data"));
 // 已知主机文件放到系统临时目录：避免 ssh 在仓库里留下一个叫 NUL / /dev/null 的文件
@@ -182,10 +187,11 @@ export function createTunnelSupervisor(opts = {}) {
       } else {
         watchFails++;
         if (watchFails >= watchFailsBeforeKill) {
+          const fails = watchFails;   // stopWatch() 会把计数清零，先把真实次数留下来写日志
           const dead = tunnel;
           tunnel = null;
           stopWatch();
-          logErr("公网地址连续 " + watchFails + " 次连不通（域名可能已被回收），正在重建隧道…");
+          logErr("公网地址连续 " + fails + " 次连不通（域名可能已被回收），正在重建隧道…");
           killChild(dead);
           // ssh 已被判定失效：不等它的 exit 事件，直接按退避重连
           if (!stopping) scheduleReconnect("公网地址失效");
@@ -272,8 +278,11 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  const sup = createTunnelSupervisor();
+  const sup = createTunnelSupervisor(process.env.DYNA_SSH_BIN ? { sshBin: process.env.DYNA_SSH_BIN } : {});
+  // 占住事件循环（文件头韧性规则 5）：退避、拉起、探活的定时器都是 unref 的，没有子进程时进程会自己退光
+  const hold = setInterval(() => {}, 1e9);
   const shutdown = async (code) => {
+    clearInterval(hold);
     await sup.stop();
     setTimeout(() => process.exit(code), 150);
   };
