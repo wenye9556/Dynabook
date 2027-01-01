@@ -423,3 +423,307 @@ test("water.js 的手势信号：没传 onEvent 时一切照旧；传了就按�
   assert.equal(turnedPlain.events.length, 0);
   assert.equal(turnedPlain.note, turned.note);
 });
+
+// ───────── r7/lesson-keyboard-chem 追加（只增不改）：键盘等价与第 1 页画面复原 ─────────
+// 给上面的最小假 DOM 补上派发 keydown / 记焦点的能力（只在本节用；既有用例的假 DOM 不动）。
+// 真按钮（选择行的两个按钮）的回车 / 空格由浏览器转成 click，这里直接调 onclick。
+function keyDom() {
+  const dom = fakeDom(), active = { el: null };
+  const enrich = (el) => {
+    if (el.fire) return el;
+    el.handlers = {};
+    el.addEventListener = (t, fn) => { (el.handlers[t] ??= []).push(fn); };
+    el.fire = (t, ev = {}) => { for (const fn of el.handlers[t] || []) fn({ preventDefault() {}, ...ev }); };
+    el.focus = () => { active.el = el; };
+    return el;
+  };
+  return { ...dom, active, el: (id) => enrich(dom.el(id)) };
+}
+const pageK = (n, say, state = {}, spy = spyShell()) => {
+  const dom = keyDom(), renders = [];
+  const ctx = { state: { page: n, ink: [[], [], [], [], []], ...state }, save() {}, render: () => renders.push(1), $: (id) => dom.el(id), say, shell: spy.shell };
+  return { dom, state: ctx.state, ctx, spy, lesson: chemistry(ctx) };
+};
+const PICK_ROW = /<div class="pick" id="pick" hidden><span id="pickName"><\/span><button id="pickA" aria-label="[^"]*">(?:放进 A 杯|Into beaker A)<\/button><button id="pickB" aria-label="[^"]*">(?:放进 B 杯|Into beaker B)<\/button><\/div>/;
+
+test("第 1 页键盘：两只碟可聚焦；碟上回车 / 空格 = 烧杯下方出现一行「放进 A 杯 / 放进 B 杯」，焦点挪到第一个按钮，说明问放进哪一杯；选中 = 放进那杯，走与拖拽松手同一个 add()（画面、说明、事件、揭示都一样），焦点回到碟上；Esc 收起、说明复原；焦点离开这一行也收起", () => {
+  for (const say of [zh, en]) {
+    const spy = spyShell(), { dom, state, lesson } = pageK(0, say, {}, spy);
+    withDocument(() => lesson.init());
+    const salt = dom.el("sample0"), oil = dom.el("sample1"), note = () => dom.el("benchNote").textContent;
+    const row = dom.el("pick");
+    row.hidden = true;   // 真页面里由 HTML 的 hidden 藏着（下面有断言）
+    row.contains = (x) => x === dom.el("pickA") || x === dom.el("pickB");
+    assert.deepEqual([salt.attrs.role, salt.attrs.tabindex, oil.attrs.role, oil.attrs.tabindex], ["button", "0", "button", "0"], "两只碟都进 Tab 顺序");
+    assert.equal(salt.attrs["aria-label"], say === en ? "Put the salt into a beaker" : "把食盐放进杯里");
+    assert.equal(oil.attrs["aria-label"], say === en ? "Put the oil into a beaker" : "把油放进杯里");
+    assert.match(lesson.html, PICK_ROW, "选择行就在烧杯下面，平时藏着");
+    assert.doesNotMatch(lesson.html, /data-step="pick"/, "选择行不是外壳揭示的步（进页面藏着的步仍只有两个工具）");
+    // 别的键不开
+    salt.fire("keydown", { key: "a" }); salt.fire("keydown", { key: "ArrowRight" });
+    assert.equal(row.hidden, true);
+    assert.equal(dom.active.el, null);
+    // 盐碟上回车：出现一行，焦点在「放进 A 杯」，说明问放进哪一杯；这不算放过
+    salt.fire("keydown", { key: "Enter" });
+    assert.equal(row.hidden, false);
+    assert.equal(dom.active.el, dom.el("pickA"), "焦点挪到第一个按钮");
+    assert.equal(dom.el("pickName").textContent, say === en ? "Salt" : "食盐");
+    assert.equal(dom.el("pickA").attrs["aria-label"], say === en ? "Put the salt into beaker A" : "把食盐放进 A 杯");
+    assert.equal(dom.el("pickB").attrs["aria-label"], say === en ? "Put the salt into beaker B" : "把食盐放进 B 杯");
+    assert.equal(note(), say === en ? "Which beaker for the salt?" : "把食盐放进哪一杯？");
+    assert.equal(state.seen.salt, undefined, "出现选择行不算放过");
+    assert.deepEqual(spy.shownSteps(), []);
+    // 焦点在这一行里挪（A → B）：不收起
+    row.fire("focusout", { relatedTarget: dom.el("pickB") });
+    assert.equal(row.hidden, false);
+    // 「放进 A 杯」：与拖盐入左杯同一段 add()——离子进左杯、说明、事件、揭示；行收起，焦点回到碟上
+    dom.el("pickA").onclick();
+    assert.equal(row.hidden, true);
+    assert.equal(dom.active.el, salt, "焦点回到碟上");
+    assert.equal(state.seen.salt, true);
+    assert.ok(dom.el("liquid201").children.some((c) => c.classes.has("dissolve")), "盐的离子画进了左杯");
+    assert.equal(note(), say === en ? "Zoom in mentally. Salt separates into sodium and chloride ions." : "放大看，盐分成钠离子和氯离子。");
+    assert.deepEqual(spy.shownSteps(), ["rinse"]);
+    assert.equal(spy.named("next").length, 0);
+    // 油碟上空格 → 「放进 B 杯」：油膜进右杯，「同时放入」这才出现
+    oil.fire("keydown", { key: " " });
+    assert.equal(row.hidden, false);
+    assert.equal(dom.active.el, dom.el("pickA"));
+    dom.el("pickB").onclick();
+    assert.equal(state.seen.oil, true);
+    assert.ok(dom.el("liquid599").children.some((c) => c.classes.has("slick")), "油膜画进了右杯");
+    assert.deepEqual(spy.shownSteps(), ["rinse", "both"]);
+    assert.equal(dom.active.el, oil);
+    // Esc：收起、说明复原、焦点回到碟上；没有放
+    const settled = note();
+    oil.fire("keydown", { key: "Enter" });
+    assert.equal(row.hidden, false);
+    assert.notEqual(note(), settled);
+    dom.el("pickA").fire("keydown", { key: "Escape" });
+    assert.equal(row.hidden, true);
+    assert.equal(note(), settled, "说明复原");
+    assert.equal(dom.active.el, oil);
+    assert.equal(spy.shownSteps().length, 2);
+    // 焦点离开这一行：收起、说明复原
+    salt.fire("keydown", { key: "Enter" });
+    row.fire("focusout", { relatedTarget: null });
+    assert.equal(row.hidden, true);
+    assert.equal(note(), settled);
+    // 同一只碟再按一次 = 收起（切换）
+    salt.fire("keydown", { key: "Enter" });
+    assert.equal(row.hidden, false);
+    salt.fire("keydown", { key: " " });
+    assert.equal(row.hidden, true);
+    // 换了一只碟：行的名字跟着换
+    oil.fire("keydown", { key: "Enter" });
+    assert.equal(dom.el("pickName").textContent, say === en ? "Oil" : "油");
+    assert.equal(dom.el("pickA").attrs["aria-label"], say === en ? "Put the oil into beaker A" : "把油放进 A 杯");
+    // 同一杯放第二次：走 add() 的「已经放过」提醒（油再进右杯 = 搅油，这里换盐进左杯）
+    salt.fire("keydown", { key: "Enter" });
+    dom.el("pickA").onclick();
+    assert.equal(note(), say === en ? "This cup already contains salt. Try fresh water." : "这杯已经放过盐。换杯清水再试。");
+    // 选择行的油再进右杯：与在有油的杯里搅一下相同（add → 搅油）
+    oil.fire("keydown", { key: "Enter" });
+    dom.el("pickB").onclick();
+    assert.equal(state.seen.stir, true, "油入有油的杯 = 搅油，与拖拽松手同一段");
+    if (say === en) englishOnly(spy);
+  }
+});
+
+test("第 1 页键盘：两杯可聚焦；杯上回车 / 空格 = 在这杯里搅一下，走与划圈同一个判定：空杯 → 先放样品；只有盐 → 离子依然分散；有油 → 搅油（说明、动画、事件、解锁都一样）", () => {
+  for (const say of [zh, en]) {
+    const spy = spyShell({ done: true }), { dom, state, lesson } = pageK(0, say, {}, spy);
+    dom.el("pick").hidden = true;
+    withDocument(() => lesson.init());
+    const a = dom.el("cup201"), b = dom.el("cup599"), note = () => dom.el("benchNote").textContent;
+    assert.deepEqual([a.attrs.role, a.attrs.tabindex, b.attrs.role, b.attrs.tabindex], ["button", "0", "button", "0"], "两杯都进 Tab 顺序");
+    assert.equal(a.attrs["aria-label"], say === en ? "Stir beaker A" : "在 A 杯里搅一搅");
+    assert.equal(b.attrs["aria-label"], say === en ? "Stir beaker B" : "在 B 杯里搅一搅");
+    assert.match(lesson.html, /<g id="cup201" transform="translate\(201 0\)">/);
+    assert.match(lesson.html, /<g id="cup599" transform="translate\(599 0\)">/);
+    // 空杯：先放样品
+    a.fire("keydown", { key: "Enter" });
+    assert.equal(note(), say === en ? "Drag a sample into the water first." : "先把盐或油拖进水里。");
+    assert.equal(state.seen.stir, undefined);
+    // 别的键不算
+    a.fire("keydown", { key: "a" }); a.fire("keydown", { key: "ArrowRight" }); a.fire("keydown", { key: "Escape" });
+    assert.equal(state.seen.stir, undefined);
+    // 放盐进 A、油进 B（指针拖，和键盘混用）
+    drag(dom.el("bench"), [201, 55], [201, 250]);
+    drag(dom.el("bench"), [599, 55], [599, 250]);
+    // A 杯里搅：只有盐 → 离子依然分散，不算搅油
+    a.fire("keydown", { key: " " });
+    assert.equal(note(), say === en ? "After stirring, ions remain distributed in water." : "搅过之后，离子依然分散在水中。");
+    assert.equal(state.seen.stir, undefined, "搅盐不算搅油");
+    assert.equal(spy.named("next").length, 0);
+    // B 杯里搅：有油 → 搅油（动画照播、说明、事件）；写好了 → 下一步亮
+    const animations = dom.animated.length;
+    b.fire("keydown", { key: "Enter" });
+    assert.equal(state.seen.stir, true);
+    assert.equal(note(), say === en ? "Oil disperses into drops and gathers again. Tiny droplets are still a separate phase." : "油暂时散成小滴，静置又聚到上层。分散成滴不等于溶解。");
+    assert.ok(dom.animated.length > animations, "与划圈一样播搅油的动画");
+    assert.equal(spy.named("next").length, 1);
+    // 写好了再搅：不重复解锁
+    b.fire("keydown", { key: "Enter" });
+    assert.equal(spy.named("next").length, 1);
+    if (say === en) englishOnly(spy);
+  }
+});
+
+test("第 3 页键盘：虚线圈可聚焦，是一个滑杆（角度与朝向报给读屏）；← / → 每按一下转 15°；回车 / 空格 = 松笔：转过才写判定句、才送 turn、才解锁；没转就回车不算（与点一下不算转过一致）；Esc 放回不送事件", () => {
+  for (const say of [zh, en]) {
+    const spy = spyShell(), { dom, state, lesson } = pageK(2, say, {}, spy);
+    withDocument(() => lesson.init());
+    const knob = dom.el("turn175"), ring = dom.el("ring175"), text = () => dom.el("orientation").textContent;
+    assert.deepEqual([knob.attrs.role, knob.attrs.tabindex], ["slider", "0"]);
+    assert.equal(dom.el("turn545").attrs.tabindex, "0", "两侧的水分子都能聚焦");
+    assert.equal(knob.attrs["aria-label"], say === en ? "Turn the water molecule" : "转动水分子");
+    assert.deepEqual([knob.attrs["aria-valuemin"], knob.attrs["aria-valuemax"], knob.attrs["aria-valuenow"]], ["0", "359", "0"]);
+    assert.equal(dom.el("turn545").attrs["aria-valuenow"], "180", "Cl⁻ 侧从 180° 开始");
+    assert.match(lesson.html, /<circle id="turn175" r="37" stroke="#b43d30" fill="none" stroke-dasharray="4 5"\/>/);
+    const opening = text();
+    // 没转就回车：不算
+    noWait(() => knob.fire("keydown", { key: "Enter" }));
+    assert.equal(state.turned, undefined);
+    assert.equal(text(), opening, "说明没换");
+    assert.deepEqual(spy.shownSteps(), []);
+    // → 三下 = 45°：不利朝向。转的时候说明不换，读屏报角度与朝向
+    noWait(() => { knob.fire("keydown", { key: "ArrowRight" }); knob.fire("keydown", { key: "ArrowRight" }); knob.fire("keydown", { key: "ArrowRight" }); });
+    assert.equal(ring.style.transform, "rotate(45deg)");
+    assert.equal(knob.attrs["aria-valuenow"], "45");
+    assert.equal(knob.attrs["aria-valuetext"], say === en ? "On release, water tends to turn to a more favorable orientation." : "松笔后，水分子会转回更有利的朝向。");
+    assert.equal(state.turned, undefined, "转着还不算");
+    assert.equal(text(), opening, "松笔才写判定句");
+    // 回车 = 松笔：判定句、分子转回、折叠卡出现、手写区开；写好了下一步才亮
+    noWait(() => knob.fire("keydown", { key: "Enter" }));
+    assert.equal(state.turned, true);
+    assert.equal(text(), say === en ? "On release, water tends to turn to a more favorable orientation." : "松笔后，水分子会转回更有利的朝向。");
+    assert.equal(ring.style.transform, "rotate(0deg)", "松笔后转回有利朝向");
+    assert.equal(knob.attrs["aria-valuenow"], "0");
+    assert.deepEqual(spy.shownSteps(), ["arrhenius"]);
+    assert.equal(spy.named("write").length, 1);
+    assert.equal(spy.named("next").length, 0);
+    spy.lastWrite().onDone();
+    assert.equal(spy.named("next").length, 1);
+    // ← 一下 = −15°（报作 345°，仍是有利朝向）：空格松笔写的是有利的那句；再转不重开手写区
+    noWait(() => knob.fire("keydown", { key: "ArrowLeft" }));
+    assert.equal(ring.style.transform, "rotate(-15deg)");
+    assert.equal(knob.attrs["aria-valuenow"], "345");
+    assert.equal(knob.attrs["aria-valuetext"], say === en ? "Oxygen faces Na⁺. Opposite charges attract." : "氧端靠近 Na⁺，异号相吸。");
+    noWait(() => knob.fire("keydown", { key: " " }));
+    assert.equal(text(), say === en ? "Oxygen faces Na⁺. Opposite charges attract." : "氧端靠近 Na⁺，异号相吸。");
+    assert.equal(spy.named("write").length, 1, "再转不重开手写区");
+    // 别的键不算：分子停在静止角，不再转
+    assert.equal(ring.style.transform, "rotate(0deg)", "松笔后转回有利朝向");
+    noWait(() => { knob.fire("keydown", { key: "a" }); knob.fire("keydown", { key: "Tab" }); });
+    assert.equal(ring.style.transform, "rotate(0deg)");
+    // Cl⁻ 侧：从 180° 开始，↑ ↓ 也能转；Esc = 放回
+    const far = dom.el("turn545");
+    noWait(() => far.fire("keydown", { key: "ArrowDown" }));
+    assert.equal(dom.el("ring545").style.transform, "rotate(195deg)");
+    noWait(() => far.fire("keydown", { key: "ArrowUp" }));
+    assert.equal(dom.el("ring545").style.transform, "rotate(180deg)");
+    noWait(() => { far.fire("keydown", { key: "ArrowDown" }); far.fire("keydown", { key: "ArrowDown" }); far.fire("keydown", { key: "Escape" }); });
+    assert.equal(dom.el("ring545").style.transform, "rotate(180deg)", "Esc 之后转回静止角");
+    assert.equal(spy.named("write").length, 1);
+    if (say === en) for (const k of ["turn175", "turn545"]) assert.equal(/[\u4e00-\u9fff]/.test(dom.el(k).attrs["aria-valuetext"] + dom.el(k).attrs["aria-label"]), false, "英文界面的滑杆文案零中文");
+  }
+  // orient 直调：Esc 不送 turn；Esc 之后再回车（没转过）不送；转过再回车只送一次
+  const events = [], dom = keyDom();
+  orient({ $: (id) => dom.el(id), say: zh, eink: false, onEvent: (type, info) => events.push([type, info]) });
+  noWait(() => dom.el("turn175").fire("keydown", { key: "ArrowRight" }));
+  noWait(() => dom.el("turn175").fire("keydown", { key: "Escape" }));
+  noWait(() => dom.el("turn175").fire("keydown", { key: "Enter" }));
+  assert.deepEqual(events, []);
+  noWait(() => { dom.el("turn175").fire("keydown", { key: "ArrowRight" }); dom.el("turn175").fire("keydown", { key: "Enter" }); dom.el("turn175").fire("keydown", { key: "Enter" }); });
+  assert.deepEqual(events, [["turn", { cx: 175 }]]);
+  noWait(() => { dom.el("turn545").fire("keydown", { key: "ArrowLeft" }); dom.el("turn545").fire("keydown", { key: " " }); });
+  assert.deepEqual(events, [["turn", { cx: 175 }], ["turn", { cx: 545 }]]);
+});
+
+test("回到第 1 页：烧杯按存档摆回去（搅过油 → 左盐右油 + 搅过的说明；两样都放过 → 左盐右油；只放过一样 → 那一样）；复原不送事件、不播动画、不改存档；不传 restore 时一切照旧", () => {
+  const run = (restore) => withDocument(() => {
+    const dom = fakeDom(), events = [];
+    mix({ $: (id) => dom.el(id), say: zh, eink: false, onEvent: (type, info) => events.push([type, info]), ...(restore ? { restore } : {}) });
+    const has = (x, cls) => dom.el("liquid" + x).children.some((c) => c.classes.has(cls));
+    return { dom, events, note: dom.el("benchNote").textContent, a: has(201, "dissolve"), b: has(599, "slick") };
+  });
+  const STIRRED = "油暂时散成小滴，静置又聚到上层。分散成滴不等于溶解。", OIL = "用笔在水里搅一搅，松笔后再看。";
+  const stirred = run({ cups: [[0, 0], [1, 1]], stirred: true });
+  assert.ok(stirred.a && stirred.b, "左盐右油都画回来了");
+  assert.equal(stirred.note, STIRRED, "搅过油：说明是搅过的那句");
+  assert.deepEqual(stirred.events, [], "复原不送事件");
+  assert.equal(stirred.dom.animated.length, 0, "复原不播动画（样式表里的入场动画在页面上直接停在终态）");
+  // 复原之后接着动手：与平时一样（往有油的杯里再放盐 → 同一杯那句 + 事件）
+  drag(stirred.dom.el("bench"), [201, 55], [599, 250]);
+  assert.equal(stirred.dom.el("benchNote").textContent, "同一杯里，盐的离子散开了，油还在水面。试着用笔搅一搅。");
+  assert.deepEqual(stirred.events, [["salt", { cup: 1 }]]);
+  // 没搅过：说明接着叫搅
+  const plain = run({ cups: [[0, 0], [1, 1]] });
+  assert.ok(plain.a && plain.b);
+  assert.equal(plain.note, OIL);
+  assert.deepEqual(plain.events, []);
+  assert.equal(plain.dom.animated.length, 0);
+  // 只放过一样：那一样在自己那杯
+  const saltOnly = run({ cups: [[0, 0]] });
+  assert.ok(saltOnly.a && !saltOnly.b);
+  assert.equal(saltOnly.note, "放大看，盐分成钠离子和氯离子。");
+  const oilOnly = run({ cups: [[1, 1]] });
+  assert.ok(!oilOnly.a && oilOnly.b);
+  assert.equal(oilOnly.note, OIL);
+  // 不传 restore：与原来一样（两杯清水 + 开场那句）
+  const fresh = run(null);
+  assert.ok(!fresh.a && !fresh.b);
+  assert.equal(fresh.note, "把上方的盐或油拖到任意杯中。");
+  // 页面层：按存档挑摆法；手写区开、两个工具在，写好了下一步亮（与原来一致）
+  const back = spyShell({ done: true }), again = pageK(0, zh, { seen: { salt: true, oil: true, stir: true } }, back);
+  withDocument(() => again.lesson.init());
+  const has = (x, cls) => again.dom.el("liquid" + x).children.some((c) => c.classes.has(cls));
+  assert.ok(has(201, "dissolve") && has(599, "slick"), "左盐右油摆回来");
+  assert.equal(again.dom.el("benchNote").textContent, STIRRED);
+  assert.deepEqual(back.shownSteps(), ["rinse", "both"]);
+  assert.equal(back.named("write").length, 1);
+  assert.equal(back.named("next").length, 0, "复原本身不解锁（解锁仍由「写好了」触发）");
+  back.lastWrite().onDone();
+  assert.equal(back.named("next").length, 1);
+  // 只放过油、没搅过（英文界面）
+  const part = pageK(0, en, { seen: { oil: true } }, spyShell());
+  withDocument(() => part.lesson.init());
+  assert.ok(!part.dom.el("liquid201").children.some((c) => c.classes.has("dissolve")));
+  assert.ok(part.dom.el("liquid599").children.some((c) => c.classes.has("slick")));
+  assert.equal(part.dom.el("benchNote").textContent, "Stir with your pen, then let the water settle.");
+  // 旧存档（没有 seen）：不摆
+  const legacy = pageK(0, zh, {}, spyShell());
+  withDocument(() => legacy.lesson.init());
+  assert.equal(legacy.dom.el("liquid201").children.length + legacy.dom.el("liquid599").children.length, 0);
+});
+
+test("键盘焦点落上去看得见（lab.css 只用色板）；两路共用同一段代码（拖拽松手与键盘都调 add() / stirCup()，落笔与第一条按键共用 start()）；复原那段不碰 onEvent；新增文案中英都在、不含技术词", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../public/lab.css", import.meta.url), "utf8");
+  assert.match(css, /#bench g\[tabindex\]:focus-visible>circle,#bench g\[tabindex\]:focus-visible>path:nth-of-type\(2\),#molecules \[role="slider"\]:focus-visible\{stroke:var\(--accent\);stroke-width:4\}/);
+  assert.match(css, /\.pick:not\(\[hidden\]\)\{display:flex;/, "选择行只在出现时排版（.row 会盖过 hidden，所以单独一条）");
+  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}([^0-9a-zA-Z_-]|$)/, "lab.css 仍然没有颜色字面值");
+  const water = readFileSync(new URL("../public/water.js", import.meta.url), "utf8"), solubility = readFileSync(new URL("../public/solubility.js", import.meta.url), "utf8");
+  assert.match(water, /if\(cup\(p\)>=0\)add\(cup\(p\),held\);/, "拖拽松手");
+  assert.match(water, /const choose=cup=>\{const i=chosen;closePick\(\);add\(cup,i\);/, "键盘选中：同一个 add()");
+  assert.match(water, /\}else if\(stir>=0\)stirCup\(stir\);/, "划圈松笔");
+  assert.match(water, /stirCup\(i\)\}\}\);/, "键盘搅杯：同一个 stirCup()");
+  assert.match(water, /begin\(p\)\{start\(p\.x<360\?175:545\)\}/, "落笔");
+  assert.match(water, /if\(!turned\)start\(cx\);/, "第一条按键：同一个 start()");
+  // 只截 putBack 这一段（到 mix() 收尾的那一行；后面的 orient 本来就带 onEvent）
+  const flat = water.replace(/\r\n/g, "\n"), at = flat.indexOf("function putBack(");
+  const putBack = flat.slice(at, flat.indexOf("\n}\n", at));
+  assert.match(putBack, /else if\(cups\.length\)note\(afterAdd/, "截到的是 putBack 整段");
+  assert.doesNotMatch(putBack, /onEvent/, "复原不送事件");
+  assert.match(putBack, /getAnimations\?\.\(\{subtree:true\}\)\.forEach\(a=>a\.finish\(\)\)/);
+  assert.match(solubility, /\.\.\.\(back\?\{restore:\{cups:back,stirred:Boolean\(seen\.stir\)\}\}:\{\}\)/);
+  const TECHY = /\b(json|api|http|status|code|server|request|endpoint|localStorage|voice|speech|tts)\b|字段|协议|状态码|接口|请求|模型|语音|合成/i;
+  for (const t of ["放进 A 杯", "Into beaker A", "放进 B 杯", "Into beaker B", "放进杯里", "into a beaker", "放进 ", "the salt", "the oil", "放进哪一杯？", "Which beaker for ", "在 ", "Stir beaker ", " 杯里搅一搅", "转动水分子", "Turn the water molecule"]) {
+    assert.ok(water.includes(t), `「${t}」在源码里`);
+    assert.doesNotMatch(t, TECHY);
+  }
+  // 英文里碟名在句子中间是小写、带冠词（行里的名字才是 Salt / Oil）
+  assert.ok(water.includes('s("食盐","Salt"):s("油","Oil")') && water.includes('s("食盐","the salt"):s("油","the oil")'));
+  for (const t of ["Into beaker A", "Into beaker B", "into a beaker", "the salt", "the oil", "Which beaker for ", "Stir beaker ", "Turn the water molecule"]) assert.equal(/[\u4e00-\u9fff]/.test(t), false);
+});
