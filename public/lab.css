@@ -125,6 +125,14 @@ button.link:hover{color:var(--lab-ink)}
 .meaning p{font-size:15px;color:var(--lab-muted)}
 .recall{max-width:540px}
 .recall small{display:block;margin-bottom:4px}
+/* 一段话 + 它的「读给我听」小按钮（r7/lesson-steps-polish）：并排，窄了就换到话的下面；按钮沿用 44px 触控高度，没有动画 */
+.read-row{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}
+.read-row>:first-child{flex:1 1 14em;min-width:0}
+/* 读屏专用的常驻播报区（seminar.js 的 announcer）：只在无障碍树里，不占版面 */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+/* 键盘能「按」的两处：凯撒的肖像（划像）与三张问题卡（点开）——焦点落上去看得见 */
+#person:focus-visible,#puzzle .cause:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+#puzzle .cause:focus-visible rect{stroke-width:4}
 
 /* ---------- 墨水屏：纯白纸、去阴影；新增响应式元素高对比、无动效 ---------- */
 body.eink{--lab-paper:var(--white);--lab-red:var(--black-soft);--lab-blue:var(--black-soft);--lab-line:var(--black-soft);--lab-article-line:var(--black-soft);--lab-switch-line:var(--black-soft);--lab-summary-bg:var(--white);background:var(--white)}
@@ -241,7 +249,7 @@ body.eink .lesson-art{color:var(--black)}
 body.eink .lesson-card:focus-visible{outline:2px solid var(--black);box-shadow:none}
 @media (prefers-reduced-motion:reduce){.lesson-card{transition:none}}
 @media print{
- header,aside,.writing button,#unlink,.stepnext,.links,.meaning{display:none}
+ header,aside,.writing button,#unlink,.stepnext,.links,.meaning,[data-speak],.sr-only{display:none}
  main,article{display:block;padding:0;border:0;box-shadow:none}
  body{background:var(--white);print-color-adjust:exact}
  .sheet{gap:6px}

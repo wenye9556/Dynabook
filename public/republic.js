@@ -24,11 +24,13 @@ export function republic({$,say:s,state,save,shell},causes,events){
   // 逐步呈现（r7/lesson-steps）：进页面只有凯撒肖像和一句话；划过之后三张问题卡才逐个出现（data-step，外壳按步揭示）。
   // 「回到遇刺前」「查看后世画作」原是与问题卡同款的两个宽按钮，学生分不清哪个是学习内容、哪个是工具——
   // 改成划像之后才出现的小字链接（重划一次 / 看后人的画）。两处文案一字不改（内容审计测试锁定）。
+  // 键盘可达（r7/lesson-steps-polish）：肖像是可聚焦的「按钮」（Enter / 空格 = 划一道）；问题卡的可聚焦属性在 init() 里补
+  // （卡片的开标签被 test/lesson-steps.test.mjs 逐字锁定，不改 HTML）。
   const html=`<svg viewBox="0 0 800 447" class="diagram" id="puzzle">
     <defs><clipPath id="bust"><circle cx="400" cy="108" r="79"/></clipPath></defs>
     <g id="rays" stroke="#7e94a8" stroke-width="2" stroke-dasharray="6 5">
       ${coords.map(x=>`<path d="M400 169 L${x} 260"/>`).join("")}</g>
-    <g id="person"><circle cx="400" cy="108" r="86" stroke="#203043" fill="#fffef9" stroke-width="2"/>
+    <g id="person" tabindex="0" role="button" aria-label="${s("划掉凯撒","Strike out Caesar")}"><circle cx="400" cy="108" r="86" stroke="#203043" fill="#fffef9" stroke-width="2"/>
     <g id="portrait" clip-path="url(#bust)">${bust}</g>
     <text x="400" y="224">${s("凯撒","Caesar")}</text></g>
     <text id="year44" x="400" y="105">${s("公元前 44 年","44 BCE")}</text>
@@ -41,8 +43,22 @@ export function republic({$,say:s,state,save,shell},causes,events){
     <figure id="painting" hidden>${painting}<figcaption>${s("后世的艺术重构，不能当作现场记录。","A later reconstruction, not eyewitness evidence.")}</figcaption></figure>
     <div class="meaning" data-step="meaning" hidden><p>${s("你的猜想更接近哪一个？（可不选）","Which is closest to your guess? (optional)")}</p><div class="row choices" id="guessRow">${guessOptions(s).map(g=>`<button>${g}</button>`).join("")}</div></div>`;
   function init(){
-    const svg=$("puzzle");
+    const svg=$("puzzle"),person=$("person"),cards=[0,1,2].map(i=>$("cause"+i));
     let start,stroke,hits,choice;
+    // 键盘可达：Enter / 空格 = 用笔划一道（一条穿过肖像的红杠），走与手划同一个 strike()；键盘触发时焦点跟着挪到第一张卡
+    const KEY_CROSS="M314 42 L400 104 L486 174";
+    const press=(el,fn)=>el.addEventListener?.("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault?.();fn()}});
+    // 肖像划过之后就不再是按钮（再按没有意义，读屏也不该再报一个按不动的按钮），「重划一次」之后恢复；卡片出来之后才进 Tab 顺序
+    const strikeLabel=s("划掉凯撒","Strike out Caesar");
+    const syncPerson=()=>{
+      const on=!state.struck;
+      person.setAttribute?.("tabindex",on?"0":"-1");
+      if(on){person.setAttribute?.("role","button");person.setAttribute?.("aria-label",strikeLabel)}
+      else{person.removeAttribute?.("role");person.removeAttribute?.("aria-label")}
+    };
+    cards.forEach((c,i)=>{c.setAttribute?.("role","button");c.setAttribute?.("tabindex",c.classList.contains("on")?"0":"-1");press(c,()=>choose(i))});
+    press(person,()=>{if(!state.struck)strike(KEY_CROSS,true)});
+    syncPerson();
     // 每一步只留一句老师的话：没划 → 划了没点卡 → 点了没写 → 写完了
     const line=()=>sh.lead?.(!state.struck
       ?s("用笔在凯撒的肖像上划一道，把他从这幅图里去掉。","Strike a line through Caesar's portrait: take him out of this picture.")
@@ -55,24 +71,26 @@ export function republic({$,say:s,state,save,shell},causes,events){
       receipt:s("✓ 你的猜想记下了。最后一页会带你回来看它。","✓ Your guess is noted. The last page will bring it back."),
       onDone:()=>{sh.show?.("meaning",0.3);sh.next?.("ask");line()}});
     const markGuess=()=>[...$("guessRow").children].forEach((b,j)=>{b.classList.toggle("on",j===state.guess);b.setAttribute?.("aria-pressed",String(j===state.guess))});
+    const markChoice=i=>cards.forEach((c,j)=>{c.classList.toggle("chosen",j===i);c.setAttribute?.("aria-pressed",String(j===i))});
     function choose(i){
       state.factor=i;state.sawCause=true;save();
-      for(let j=0;j<3;j++)$("cause"+j).classList.toggle("chosen",j===i);
+      markChoice(i);
       $("clue").textContent="✓ "+clues[i];
       openGuess();line();
     }
     // 划过肖像：学生画的那道红杠留在纸上（不再擦掉），肖像变淡、盖上年份；三张卡逐个出现，最后才是两个小链接
-    function strike(path){
+    function strike(path,keyboard){
       state.struck=true;state.cross=path;state.cardsOut=true;save();
-      svg.classList.add("struck");
-      ["cause0","cause1","cause2"].forEach((n,i)=>sh.show?.(n,i*0.4));
+      svg.classList.add("struck");$("cross").setAttribute("d",path);syncPerson();   // 键盘划的那道也要立刻上纸（手划的红杠在 move 里已经画了）
+      cards.forEach(c=>c.setAttribute?.("tabindex","0"));
+      ["cause0","cause1","cause2"].forEach((n,i)=>sh.show?.(n,i*0.4,keyboard&&i===0?{focus:true}:undefined));
       sh.show?.("tools",1.3);
       line();
     }
     svg.classList.toggle("struck",Boolean(state.struck));
     if(state.struck)$("cross").setAttribute("d",state.cross||"");
     if(state.sawCause&&state.factor!=null){
-      for(let j=0;j<3;j++)$("cause"+j).classList.toggle("chosen",j===state.factor);
+      markChoice(state.factor);
       $("clue").textContent="✓ "+clues[state.factor];
       openGuess();
     }
@@ -99,7 +117,8 @@ export function republic({$,say:s,state,save,shell},causes,events){
         else $("cross").setAttribute("d","");
       },cancel(){$("cross").setAttribute("d",state.struck?state.cross||"":"")}
     });
-    $("restore").onclick=()=>{state.struck=false;state.cross="";save();svg.classList.remove("struck");$("cross").setAttribute("d","");line()};
+    // 「重划一次」：肖像恢复成可按的按钮；从键盘上点的（click 的 detail 为 0）把焦点送回肖像，接着就能按 Enter 再划
+    $("restore").onclick=ev=>{state.struck=false;state.cross="";save();svg.classList.remove("struck");$("cross").setAttribute("d","");syncPerson();line();if(ev?.detail===0)person.focus?.()};
     $("compare").onclick=()=>{$("painting").hidden=!$("painting").hidden;hydrateArt($("painting"));$("compare").setAttribute?.("aria-expanded",String(!$("painting").hidden))};
     [...$("guessRow").children].forEach((b,i)=>b.onclick=()=>{state.guess=i;save();markGuess()});
     markGuess();
@@ -118,7 +137,7 @@ export function chronology({$,say:s,state,save,shell},events){
     <text style="font-size:19px" y="6">${s(events[i][1],["Assassination","Triumvirate","Actium","Principate"][i])}</text></g>`).join("")}
   </svg>
   <div class="row"><button id="shuffle">${s("重新排","Try again")}</button><button id="reveal">${s("查看顺序","Show order")}</button></div>
-  <p id="dateHint" class="result"></p><div id="evidence"></div>`;
+  <p id="dateHint" class="result" aria-live="polite"></p><div id="evidence"></div>`;
   function init(){
     const svg=$("chronology");
     const done=state.placed||=[];

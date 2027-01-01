@@ -13,6 +13,28 @@ export function enoughInk(ink){
 const NEXT={next:say=>say("下一步","Next"),ask:say=>say("下一步：问问当时的人","Next: ask someone who was there"),print:say=>say("打印笔记","Print notes")};
 export const nextLabel=(id,say)=>(NEXT[id]||NEXT.next)(say);
 
+// 本机朗读（r7/lesson-steps-polish）：只用浏览器自带、装在这台设备上的语音（localService===true），不联网、不向第三方发任何内容。
+// 只认 localService===true 且语言对得上的：先找语言完全相同的，再找同一语系的（zh → zh-CN / zh-TW，en → en-GB …）。
+// 浏览器不支持、列表为空、本机没有这种语言的语音 → null，调用方据此不显示朗读按钮。
+export function localVoice(lang,synth=globalThis.speechSynthesis){
+  let list=[];
+  try{list=synth?.getVoices?.()||[]}catch{list=[]}
+  const norm=v=>String(v||"").trim().toLowerCase().replace(/_/g,"-"),want=norm(lang);
+  if(!want||!Array.isArray(list))return null;
+  const base=want.split("-")[0],same=v=>{const l=norm(v?.lang);return l===want||l===base||l.startsWith(base+"-")};
+  return list.find(v=>v?.localService===true&&norm(v.lang)===want)||list.find(v=>v?.localService===true&&same(v))||null;
+}
+
+// 常驻的播报区：#lead 写在纸面上，每次翻页 / 重渲染都会随 #board 重建，读屏软件认不出「老师换了句话」。
+// 这个节点挂在 <body> 下只建一次（不放在会被 innerHTML 重建的地方）；文字没变就不写，免得同一句被反复念。
+export function announcer(doc){
+  let el=null;
+  try{el=doc.createElement("p");el.className="sr-only";el.setAttribute("aria-live","polite");doc.body.append(el)}catch{el=null}
+  return text=>{if(el&&el.textContent!==text)el.textContent=text};
+}
+// 揭示一步之后，键盘路径把焦点挪到这一步的第一个可聚焦元素（步本身就是按钮就挪到步上）
+const FOCUSABLE='button:not([disabled]),[href],[tabindex]:not([tabindex="-1"]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])';
+
 export function mount(key,ctx){
   const {$,say}=ctx;
   const storage="dynabook.lesson."+key;
@@ -29,14 +51,42 @@ export function mount(key,ctx){
   const calm=()=>document.body.classList.contains("eink")||matchMedia("(prefers-reduced-motion: reduce)").matches;
   const scrollInto=el=>{if(el&&!calm())el.scrollIntoView({block:"nearest",behavior:"smooth"})};
   let lesson=null,onWritten=null,receiptText="";
+  // 常驻播报区：老师每句话同时写进去（#lead 自己不再带 aria-live，免得念两遍）
+  const announce=announcer(document);
+  // 本机朗读：有本机语音才出「读给我听」；点了才读，绝不自动播。语音列表是异步到的（voiceschanged），到了再刷新一次按钮
+  const synth=globalThis.speechSynthesis||null;
+  let voice=null;
+  const refreshVoice=()=>{voice=localVoice(say("zh","en"),synth)};
+  const quiet=()=>{try{synth?.cancel()}catch{}};
+  function speak(text){
+    refreshVoice();
+    if(!voice||!synth||!text)return;
+    try{
+      synth.cancel();
+      const u=new SpeechSynthesisUtterance(text);
+      u.voice=voice;u.lang=voice.lang;u.rate=0.9;   // 语速稍慢，语言跟界面
+      synth.speak(u);
+    }catch{}
+  }
+  // 纸面上凡标了 data-speak="#id" 的按钮：点一下读那个元素此刻的文字；本机没有语音就整个不出现（不占位、不报错）
+  function syncSpeak(){
+    refreshVoice();
+    for(const b of $("board")?.querySelectorAll?.("[data-speak]")||[]){
+      b.hidden=!voice;
+      b.onclick=()=>speak($(b.dataset.speak.slice(1))?.textContent||"");
+    }
+  }
+  try{synth?.addEventListener?.("voiceschanged",syncSpeak)}catch{}
+  window.addEventListener?.("pagehide",quiet);
 
-  function reveal(name,animate){
+  function reveal(name,animate,focus){
     const root=$("board");if(!root?.querySelectorAll)return;
     let last=null;
     for(const el of root.querySelectorAll(`[data-step="${name}"]`)){
       el.hidden=false;el.classList.add("on");
       if(animate){el.classList.add("step-in");for(const slot of el.querySelectorAll?.(".art-slot[data-art]")||[])mountArt(slot,slot.dataset.art,{animate:!calm()});last=el}
     }
+    if(focus){const step=root.querySelector?.(`[data-step="${name}"]`);const t=step?.matches?.(FOCUSABLE)?step:step?.querySelector?.(FOCUSABLE);try{t?.focus?.()}catch{}}
     if(animate)scrollInto(last);   // 只有交互中刚揭示的才滚到可见；重渲染放回的步（animate=false）不动视口
   }
   function unlock(id,animate){
@@ -52,14 +102,15 @@ export function mount(key,ctx){
     done.disabled=!ok||st.done;done.hidden=st.done;hint.hidden=ok||st.done;if(erase)erase.disabled=st.done;
   }
   const shell={
-    // 老师的一句话：写在纸面上、正在操作的东西上方，每步只留一句。
-    lead(text){const el=$("lead");if(el)el.textContent=text},
+    // 老师的一句话：写在纸面上、正在操作的东西上方，每步只留一句；同时写进常驻播报区给读屏。
+    lead(text){const el=$("lead");if(el)el.textContent=text;announce(String(text||""))},
     // 揭示一步（HTML 元素取消 hidden；SVG 里的卡片加 on）。delay 秒后出现，用来做逐个落笔的节奏；
     // 已经揭示过的步（刷新或重渲染）直接显示、不重播动画、不动视口。
-    show(name,delay=0.01){
-      const st=progress(),fresh=!st.shown.includes(name);
+    // opts.focus：只有键盘路径才传 true——把焦点挪到这一步的第一个可聚焦元素；鼠标 / 触屏路径不抢焦点。
+    show(name,delay=0.01,opts={}){
+      const st=progress(),fresh=!st.shown.includes(name),focus=opts?.focus===true;
       if(fresh){st.shown.push(name);save();ix("step",{step:key,slot:name})}
-      if(fresh&&delay&&!calm())setTimeout(()=>reveal(name,true),delay*1000);else reveal(name,fresh&&!calm());
+      if(fresh&&delay&&!calm())setTimeout(()=>reveal(name,true,focus),delay*1000);else reveal(name,fresh&&!calm(),focus);
     },
     shown:name=>progress().shown.includes(name),
     done:()=>progress().done,
@@ -81,10 +132,12 @@ export function mount(key,ctx){
 
   function render(){
     const page=state.page;
+    quiet();   // 翻页、重渲染、「回到第一页」都在这里：上一句还没读完也不接着读
     lesson=(key==="chemistry"?chemistry:rome)({...ctx,state,save,render,shell});
     const stepped=Boolean(lesson.steps),st=stepped?progress():null;
     onWritten=null;
-    $("board").innerHTML=`<section class="sheet"><h2>${lesson.title}</h2>${stepped?`<p class="lead" id="lead" aria-live="polite">${lesson.guide}</p>`:""}${lesson.html}
+    // 老师的一句话旁边一个「读给我听」（data-speak，有本机语音才出现）；#lead 自己不带 aria-live，播报交给常驻的 sr-only 区
+    $("board").innerHTML=`<section class="sheet"><h2>${lesson.title}</h2>${stepped?`<div class="read-row"><p class="lead" id="lead">${lesson.guide}</p><button class="link" type="button" data-speak="#lead" aria-label="${say("读给我听","Read aloud")}" hidden>${say("读给我听","Read aloud")}</button></div>`:""}${lesson.html}
       <div class="writing" id="writing"${stepped&&!st.opened?" hidden":""}><div><strong id="writePrompt">${lesson.prompt}</strong><span class="writing-tools"><button id="erase">${say("撤一笔","Undo stroke")}</button>${stepped?`<button id="done" class="primary" disabled>${say("写好了","Done")}</button>`:""}</span></div>
       ${stepped?`<p class="write-hint" id="writeHint" hidden>${say("先在框里写几笔。","Write a few strokes in the box first.")}</p>`:""}
       <canvas class="hand" id="hand" aria-label="${say("手写区","Handwriting area")}" role="img"></canvas></div>
@@ -92,6 +145,7 @@ export function mount(key,ctx){
     </section>`;
     // 挂载本页所有 [data-art] 占位（幂等；?romeart=0 时内部直接返回）。墨水屏 / 降低动态效果时不播落笔动画
     hydrateArt($("board"),{animate:!calm()});
+    syncSpeak();
     // 逐步页：引导句上纸（#lead），侧栏只留页码、背景说明与翻页
     $("notes").innerHTML=`<small>0${page+1} / 05</small>${stepped?"":`<p class="lead">${lesson.guide}</p>`}<p class="${stepped?"explain":""}">${lesson.explain}</p>`;
     $("controls").innerHTML=`<div class="row"><button id="prev" ${page===0?"disabled":""}>${say("上一页","Back")}</button>

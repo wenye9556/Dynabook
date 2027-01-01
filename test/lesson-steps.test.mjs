@@ -246,3 +246,16 @@ test("样式只用色板：lab.css 没有颜色字面值；逐步呈现的动效
   assert.match(css, /body\.eink [^{]*\.step-in\{[^}]*animation:none/);
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\s*#oil[^}]*\}\s*\.dissolve[^}]*\}\s*\.step-in\{animation:none\}/);
 });
+
+// ---------- r7/lesson-steps-polish 追加（只增不改）：外壳的导出与朗读规则 ----------
+test("外壳打磨：seminar.js 的三个导出（enoughInk / nextLabel / paper）原样保留；localVoice 只认装在本机的语音，其余情况一律 null", async () => {
+  const mod = await import("../public/seminar.js");
+  assert.equal(typeof mod.enoughInk, "function");
+  assert.equal(typeof mod.nextLabel, "function");
+  assert.equal(typeof mod.paper, "function", "另一个任务会 import paper");
+  const local = (lang, localService = true) => ({ lang, localService });
+  assert.equal(mod.localVoice("zh", { getVoices: () => [local("zh-CN", false), local("zh-CN")] })?.lang, "zh-CN", "网络语音不认");
+  assert.equal(mod.localVoice("en", { getVoices: () => [local("zh-CN")] }), null);
+  assert.equal(mod.localVoice("zh", { getVoices: () => [] }), null);
+  assert.equal(mod.localVoice("zh", undefined), null, "浏览器不支持");
+});

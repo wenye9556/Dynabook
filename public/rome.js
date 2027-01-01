@@ -30,8 +30,9 @@ export function rome({state,save,render,$,say:s,shell}){
   if(state.page===1)return {
     title:s("02 · 请教西塞罗","02 · Meet Cicero"),
     // 三个预设问题先藏起来（data-step）：学生先写下自己想问的，点「写好了」之后才出现
+    // 「听他说」（data-speak）：用本机语音读西塞罗此刻的回答；本机没有语音就不出现（由外壳统一处理）
     html:`<div class="guest">${art("H03","Cicero")}<div><h2>${s("西塞罗","Cicero")}</h2><small>106–43 BCE</small>
-      <p id="voice" aria-live="polite">${s("我们试着让不同机构分享权力。如果有人能带着军队进入政坛，谁还能约束他？","We tried to share power. Who could restrain a man who brought an army into politics?")}</p></div></div>
+      <div class="read-row"><p id="voice" aria-live="polite">${s("我们试着让不同机构分享权力。如果有人能带着军队进入政坛，谁还能约束他？","We tried to share power. Who could restrain a man who brought an army into politics?")}</p><button class="link" type="button" data-speak="#voice" aria-label="${s("听他说","Hear him")}" hidden>${s("听他说","Hear him")}</button></div></div></div>
       <small>${s("教学拟写，非史料原话。","Dramatized dialogue, not a quotation.")}</small>
       <div id="questions" class="row choices" data-step="questions" hidden><button>${s("谁制定法律？","Who passed laws?")}</button><button>${s("你害怕什么？","What did you fear?")}</button><button>${s("后来呢？","What came next?")}</button></div>
       <div data-step="institutions" hidden>${art("D01",s("元老院、执政官和公民大会","Senate, consuls and assemblies"))}</div>`,
@@ -59,7 +60,9 @@ export function rome({state,save,render,$,say:s,shell}){
         if(state.asked===0)sh.show?.("institutions");
         sh.next?.();
       }
-      sh.lead?.(state.asked!=null?afterAsk:s("西塞罗，元老院的一员。先听他说一句，再写下你最想问他的问题。","Cicero, a senator. Hear him out, then write the question you most want to ask him."));
+      // 写之前先说给同桌听（只是教学提示：产品不录音、不做语音识别），接在引导句后面、同一段
+      const sayFirst=s("先说给同桌听，再写下来。","Say it to your neighbour first, then write.");
+      sh.lead?.(state.asked!=null?afterAsk:s("西塞罗，元老院的一员。先听他说一句，再写下你最想问他的问题。","Cicero, a senator. Hear him out, then write the question you most want to ask him.")+sayFirst);
       sh.write?.({prompt:s("你最想问他什么？","What would you ask him?"),receipt:s("✓ 你的问题记下了。","✓ Your question is noted."),
         onDone:()=>{sh.show?.("questions",0.2);sh.lead?.(state.asked!=null?afterAsk:askLine)}});
     },
@@ -129,7 +132,15 @@ export function rome({state,save,render,$,say:s,shell}){
     init(){
       $("unlink").onclick=()=>{state.links=[];save();render()};
       const doneLine=s("写好了。可以把这份笔记打印出来，或存成 PDF。","All set. Print these notes or save them as a PDF.");
-      sh.lead?.(sh.done?.()?doneLine:guideText);
+      // 连线之后手写区打开、还没写：多提醒半句「先说给同桌听」（只是教学提示，不录音、不做识别），接在引导句后面、同一段
+      const sayFirst=s("先说给同桌听，再写下来。","Say it to your neighbour first, then write.");
+      sh.lead?.(sh.done?.()?doneLine:guideText+(count?sayFirst:""));
+      // 回看块的两块手写按「图片」报给读屏（名称按页算：第 1 页是最初的猜想，第 3 页是关键词）。
+      // 画布的开标签被 test/lesson-steps.test.mjs 逐字锁定，所以在这里补属性而不改 HTML
+      for(const el of globalThis.document?.querySelectorAll?.("[data-hand]")||[]){
+        el.setAttribute?.("role","img");
+        el.setAttribute?.("aria-label",+el.dataset.hand===0?s("最初的猜想（手写）","First prediction (handwritten)"):s("我的关键词（手写）","My keywords (handwritten)"));
+      }
       // 连上第一条线之后手写区才出现；写完点「写好了」，「打印笔记」才亮
       if(count)sh.write?.({prompt:s("现在用一句话回答开头的问题。","Answer the opening question in one sentence."),receipt:s("✓ 你的回答记下了。","✓ Your answer is noted."),onDone:()=>{sh.lead?.(doneLine);sh.next?.("print")}});
       const map=$("map");
