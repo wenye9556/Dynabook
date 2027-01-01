@@ -349,5 +349,5 @@ test("M3 红线：新模块无颜色字面值；预缓存包含新模块；i18n 
   const sw = read("public/sw.js");
   for (const f of ["course-engine.js", "course-specs.js", "course-art.js"]) assert.ok(sw.includes(`"${f}"`), "预缓存包含 " + f);
   const shell = read("public/sw.js");
-  assert.match(shell, /const CACHE = "dynabook-v3"/, "M6 预缓存清单加入 sketch.js 后缓存名 bump 到 v3（测试锁定）");
+  assert.match(shell, /const CACHE = "dynabook-v4"/, "缓存名随预缓存清单升级（测试锁定）：M6 加 sketch.js → v3；r7/lesson-offline 加互动课 11 个课程模块 → v4");
 });
