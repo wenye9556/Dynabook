@@ -233,10 +233,10 @@ test("第 5 页：最初的猜想放在最上面（点过的意思也带回）�
   assert.equal(/[\u4e00-\u9fff]/.test(english), false, "英文第 5 页里有中文残留");
 });
 
-test("历史课五页都走逐步呈现；化学课本任务不动（没有 steps，外壳按原样整页渲染）", () => {
+test("历史课与化学课五页都走逐步呈现（化学课在 r7/lesson-steps-chem 接入后，原来的「本任务不动」占位断言随之更新）", () => {
   for (let n = 0; n < 5; n++) {
     assert.equal(page(n, zh, {}, spyShell()).lesson.steps, true);
-    assert.equal(chemistry({ say: zh, state: { page: n, ink: [[], [], [], [], []] }, $: fakeDom().el, save() {}, render() {} }).steps, undefined);
+    assert.equal(chemistry({ say: zh, state: { page: n, ink: [[], [], [], [], []] }, $: fakeDom().el, save() {}, render() {} }).steps, true);
   }
 });
 
