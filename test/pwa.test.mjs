@@ -23,6 +23,30 @@ const D1_LIST = [   // 主控 D-1 点名要预缓存的文件
   "teacher.html", "teacher.css", "teacher.js", "report.html", "report.css", "report.js", "help.html", "help.css", "help.js",
   "icon.svg", "manifest.webmanifest",
 ];
+const LESSON_LIST = [   // 互动课动态 import() 入口（lab.js 里的 seminar.js / gravity.js）及其静态 import 闭包里，r7/lesson-offline 起才进预缓存的文件
+  "seminar.js", "solubility.js", "water.js", "rome.js", "republic.js", "gesture.js", "gravity.js",
+  "rome/art-render.js", "rome/art.js", "rome/art-s.mjs", "rome/art-dh.mjs",
+];
+// 静态 import / export … from 的依赖（动态 import( ) 不在此列，由 DYNAMIC_DEP 单独找入口）
+const STATIC_DEP = /(?:^|\n)\s*(?:import\s+(?:[^"'`;]*?\sfrom\s+)?|export\s+[^"'`;]*?\sfrom\s+)["']([^"']+)["']/g;
+const DYNAMIC_DEP = /\bimport\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+const resolve = (from, spec) => path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+// 从入口出发收集全部静态依赖（含入口自身）；每条边都记下来，缺的时候能指出是谁引用了谁
+function staticClosure(entries) {
+  const files = new Set(), edges = [];
+  const walk = (f) => {
+    if (files.has(f)) return;
+    files.add(f);
+    for (const [, spec] of read(f).matchAll(STATIC_DEP)) {
+      assert.ok(/^\.{1,2}\//.test(spec), `${f} 依赖了非相对路径的模块 ${spec}：预缓存清单按相对路径收录，离线时拿不到`);
+      const rel = resolve(f, spec);
+      edges.push([f, rel]);
+      walk(rel);
+    }
+  };
+  for (const e of entries) walk(e);
+  return { files, edges };
+}
 
 // ───────── ① 静态事实 ─────────
 test("sw.js 是经典 worker 脚本：没有 import / export、不引 workbox、≤150 行", () => {
@@ -83,7 +107,7 @@ test("shell.css 仍无颜色字面值；安装入口的让位变量与手机细�
 const ORIGIN = "http://localhost:5178";
 function makeSW({ offline = false, status = 200, type = "basic", cacheControl = "", failInstall = false, cachesBefore = [] } = {}) {
   const calls = { fetch: [], put: [], addAll: [], deleted: [], skipWaiting: 0, claim: 0, respondWith: 0 };
-  const names = new Set(["dynabook-v3", ...cachesBefore]), store = new Map(), handlers = {};
+  const names = new Set(["dynabook-v4", ...cachesBefore]), store = new Map(), handlers = {};
   class FakeResponse {
     constructor(body, init = {}) { this.body = body; this.status = init.status ?? 200; this.ok = this.status >= 200 && this.status < 300; this.type = "basic"; this.headers = new Map(Object.entries(init.headers || {})); }
     clone() { return new FakeResponse(this.body, { status: this.status, headers: Object.fromEntries(this.headers) }); }
@@ -135,6 +159,25 @@ test("预缓存清单：不含 /api/ 与 /videos/，清单里的文件都真实�
   assert.deepEqual(missing, [], "以下静态 import 不在预缓存清单里");
 });
 
+test("互动课离线：从 lab.js 的动态 import() 入口（seminar.js / gravity.js）与 cannon.js 出发，静态依赖闭包完整且全部在预缓存清单里；位图回退图与视频不进清单，新增体量 ≤ 500KB", () => {
+  const list = makeSW().const("PRECACHE"), set = new Set(list);
+  // 入口 = lab.js 里每一个动态 import()（上面那条用例的闭包核对只看静态 import，动态 import 的目标以前没人管）+ lab.js 静态 import 的 cannon.js。
+  // lab.js 新增动态 import 时这里会先红：要么把新入口和它的闭包加进 sw.js 的 PRECACHE，要么在本用例写明为什么不预缓存。
+  const dynamic = [...read("lab.js").matchAll(DYNAMIC_DEP)].map((m) => resolve("lab.js", m[1]));
+  assert.deepEqual(sorted(dynamic), ["gravity.js", "seminar.js"], "lab.js 的动态 import() 入口应是 seminar.js 与 gravity.js");
+  const { files, edges } = staticClosure(["cannon.js", ...dynamic]);
+  for (const f of files) assert.ok(fs.existsSync(path.join(PUBLIC, f)), `闭包里的 ${f} 不存在（离线时 import() 的模块链会实例化失败）`);
+  for (const f of LESSON_LIST) assert.ok(files.has(f), `期望清单里的 ${f} 不在课程模块的依赖闭包里：要么课程模块已不再引用它（从清单与 PRECACHE 删掉），要么解析漏了`);
+  const missing = edges.filter(([, rel]) => !set.has(rel)).map(([f, rel]) => `${f} → ${rel}`);
+  assert.deepEqual(missing, [], "以下依赖不在预缓存清单里：离线时点进课程只剩「还没存到这台设备上」的提示");
+  for (const f of LESSON_LIST) assert.ok(set.has(f), `互动课要求预缓存 ${f}`);
+  // rome/*.jpg|png 位图回退图（约 42MB）不进预缓存：默认走 rome/art-*.mjs 的矢量数据，离线也够用；视频同理
+  for (const u of list) assert.doesNotMatch(u, /\.(png|jpe?g|webp|gif|mp4|webm)$/i, `${u} 是位图 / 视频，不该预缓存`);
+  // 体量：新增的课程模块（含两份矢量数据）合计控制在 500KB 以内——原来的 51 项已是 1.1MB，再往里塞大文件装 PWA 时首次下载会明显变慢
+  const bytes = LESSON_LIST.reduce((n, f) => n + fs.statSync(path.join(PUBLIC, f)).size, 0);
+  assert.ok(bytes <= 500 * 1024, `新增预缓存条目合计 ${bytes} 字节，超过 500KB：要再加东西先停下来算一算`);
+});
+
 test("install：预缓存整份清单后才 skipWaiting；预缓存失败则不接管", async () => {
   const sw = makeSW();
   const ev = { waitUntil: (p) => { ev.p = p; } };
@@ -155,7 +198,7 @@ test("activate：删除所有旧版 dynabook-* 缓存、保留当前版、不动
   sw.handlers.activate(ev);
   await ev.p;
   assert.deepEqual(sw.calls.deleted.sort(), ["dynabook-old", "dynabook-v0"]);
-  assert.deepEqual([...sw.names].sort(), ["dynabook-v3", "other-app-v1"]);
+  assert.deepEqual([...sw.names].sort(), ["dynabook-v4", "other-app-v1"]);
   assert.equal(sw.calls.claim, 1);
 });
 
