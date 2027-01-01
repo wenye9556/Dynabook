@@ -87,6 +87,9 @@ summary{cursor:pointer;padding:10px;min-height:44px;display:flex;align-items:cen
 #samples span{display:block;margin-top:8px}
 #samples i{display:block;margin-top:12px;background:var(--lab-red);height:8px;border-radius:5px}
 #sample0,#sample1,#chronology g{cursor:grab}
+/* 键盘等价（r7/lesson-keyboard-chem）：焦点落在两碟（虚线圆）、两杯（杯口轮廓）、虚线圈里的水分子上时看得见；碟上的内联选择行只在出现时排版 */
+#bench g[tabindex]:focus-visible>circle,#bench g[tabindex]:focus-visible>path:nth-of-type(2),#molecules [role="slider"]:focus-visible{stroke:var(--accent);stroke-width:4}
+.pick:not([hidden]){display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:6px 0}
 .dissolve{transform:var(--end);animation:separate 1.6s ease-out var(--delay) backwards}
 .dissolve rect{opacity:0;animation:fadeSalt 1.6s var(--delay) backwards}
 .dissolve text{animation:appearIon 1.6s var(--delay) backwards}

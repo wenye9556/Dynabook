@@ -28,7 +28,7 @@ function hydration(s){
     ${Array.from({length:waters},(_,i)=>`<g transform="rotate(${360/waters*i})">
     <path d="M42 0 H81" stroke-dasharray="4 5"/>
     <g transform="translate(108 0)"><g ${i===0?`id="ring${cx}"`:""} style="transform:rotate(${positive?0:180}deg)">
-    ${i===0?'<circle r="37" stroke="#b43d30" fill="none" stroke-dasharray="4 5"/>':""}
+    ${i===0?`<circle id="turn${cx}" r="37" stroke="#b43d30" fill="none" stroke-dasharray="4 5"/>`:""}
     <path d="M${HX} -${HY} L0 0 ${HX} ${HY}" fill="none"/><circle r="15" fill="#d4e7f3"/><circle cx="${HX}" cy="-${HY}" r="9" fill="white"/><circle cx="${HX}" cy="${HY}" r="9" fill="white"/></g></g></g>`).join("")}
     <text y="181">${positive?s("氧端 δ− 朝内","Oxygen δ− faces in"):s("氢端 δ+ 朝内","Hydrogen δ+ faces in")}</text></g>`;
   return `<svg id="molecules" viewBox="0 0 720 373" class="diagram" stroke="#215987" stroke-width="2">${ion(175,true)}${ion(545,false)}</svg>`;
@@ -71,6 +71,9 @@ export function chemistry({say:s,state,$,save,render,shell}){
       // 搅过油且写好了，下一步才亮：两件事谁后到都由这里解锁；同一次进页面只解锁一次（外壳的 unlock 会滚到按钮）
       let unlocked=false;
       const unlock=()=>{if(unlocked||!(seen.stir&&sh.done?.()))return;unlocked=true;sh.next?.()};
+      // 回到这页：烧杯按存档摆回去（r7/lesson-keyboard-chem）——搅过油：左盐右油 + 搅过的说明；两样都放过：左盐右油；
+      // 只放过一样：那一样在自己那杯。只是画面与说明复原：不送事件、不播动画、不改存档，老师的话仍由 line() 按进度说
+      const back=seen.salt&&seen.oil?[[0,0],[1,1]]:seen.salt?[[0,0]]:seen.oil?[[1,1]]:null;
       mix({$,say:s,eink:typeof document!=="undefined"&&Boolean(document.body?.classList?.contains("eink")),onEvent(type){
         if(type==="salt"||type==="oil"){
           seen[type]=true;save();
@@ -78,7 +81,7 @@ export function chemistry({say:s,state,$,save,render,shell}){
           line();
         }else if(type==="stirOil"){seen.stir=true;save();line();unlock()}
         else if(type==="both")sh.lead?.(stirLine);
-      }});
+      },...(back?{restore:{cups:back,stirred:Boolean(seen.stir)}}:{})});
       // 回到这页：放过的步原样放回
       if(seen.salt||seen.oil){sh.show?.("rinse");if(seen.salt&&seen.oil)sh.show?.("both")}
       sh.write?.({prompt:s("画下两杯水一会儿的样子。","Sketch both cups a moment later."),receipt:s("✓ 你的猜想记下了。","✓ Your guess is noted."),
