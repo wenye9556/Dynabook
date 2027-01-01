@@ -26,6 +26,7 @@ aside{padding:10px 8px;min-width:0}
 /* 窄屏折叠控件按钮：桌面隐藏，≤1279px 显示 */
 #ctlToggle{display:none;white-space:nowrap}
 .lead{font:21px/1.45 KaiTi,Georgia,serif;color:var(--lab-red)}
+html:lang(en) .lead{font-family:Georgia,"Times New Roman",serif}   /* 英文的老师一句话用衬线体，不落进楷体的拉丁字形 */
 .small,small{font-size:14px;color:var(--lab-muted)}
 .row{display:flex;gap:7px;flex-wrap:wrap}
 .row>*{flex:1;white-space:nowrap}
@@ -69,6 +70,7 @@ label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
 .pair{display:grid;grid-template-columns:28% 1fr;gap:12px;align-items:center}
 .art{display:block;width:100%;height:auto;max-height:39vh;object-fit:contain}
 .guest img{width:20%;max-height:155px}
+.guest .art-slot{flex:0 0 20%;min-width:0}   /* 矢量画像与回退位图同一占比 */
 .guest p{font:20px/1.45 KaiTi,Georgia;color:var(--lab-red)}
 .guest~img{max-height:30vh}
 #map{touch-action:none;user-select:none;-webkit-user-select:none}
@@ -85,6 +87,9 @@ summary{cursor:pointer;padding:10px;min-height:44px;display:flex;align-items:cen
 #samples span{display:block;margin-top:8px}
 #samples i{display:block;margin-top:12px;background:var(--lab-red);height:8px;border-radius:5px}
 #sample0,#sample1,#chronology g{cursor:grab}
+/* 键盘等价（r7/lesson-keyboard-chem）：焦点落在两碟（虚线圆）、两杯（杯口轮廓）、虚线圈里的水分子上时看得见；碟上的内联选择行只在出现时排版 */
+#bench g[tabindex]:focus-visible>circle,#bench g[tabindex]:focus-visible>path:nth-of-type(2),#molecules [role="slider"]:focus-visible{stroke:var(--accent);stroke-width:4}
+.pick:not([hidden]){display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:6px 0}
 .dissolve{transform:var(--end);animation:separate 1.6s ease-out var(--delay) backwards}
 .dissolve rect{opacity:0;animation:fadeSalt 1.6s var(--delay) backwards}
 .dissolve text{animation:appearIon 1.6s var(--delay) backwards}
@@ -94,13 +99,46 @@ summary{cursor:pointer;padding:10px;min-height:44px;display:flex;align-items:cen
 @keyframes fadeSalt{0%,38%{opacity:1}65%,100%{opacity:0}}
 @keyframes appearIon{0%,38%{opacity:0}65%,100%{opacity:1}}
 #puzzle g,#puzzle text{transition:opacity .4s,transform .45s}
-#puzzle #person{transform-origin:400px 108px}
-#puzzle:not(.removed) :is(#year44,#after44,#remaining),#puzzle.removed :is(#rays,#person){opacity:0}
-#puzzle.removed #person{transform:scale(.3)}
-#puzzle.removed #remaining{transition-delay:.3s}
+/* 第 1 页逐步呈现（r7/lesson-steps）：问题卡划像之后才出现（外壳加 on）；没划之前年份、红线、虚线都藏着 */
+#puzzle .cause{opacity:0;pointer-events:none}
+#puzzle .cause.on{opacity:1;pointer-events:auto}
+#puzzle:not(.struck) :is(#year44,#after44,#remaining,#rays){opacity:0}
+#puzzle.struck #portrait{opacity:.3}
+#puzzle #year44,#puzzle #after44{fill:var(--lab-blue);stroke:var(--lab-paper);stroke-width:7;paint-order:stroke}   /* 压在变淡的肖像上，描一圈纸色保证可读 */
 #puzzle .chosen rect,#chronology .placed rect{fill:var(--lab-chosen-bg);stroke:var(--lab-chosen-line)}
 #evidence .art{max-height:155px}
 #painting{margin:0}
+#clue:empty,#receipt:empty{display:none}
+.receipt:focus-visible{outline:2px solid var(--accent);outline-offset:4px}   /* 「写好了」隐藏后焦点挪到这里，键盘用户看得到位置 */
+
+/* ---------- 逐步呈现（r7/lesson-steps）：一次只给一步 ---------- */
+/* 老师的一句话写在纸面上（沿用侧栏红字 .lead）；每步内容用 data-step 标记，由 seminar.js 按步揭示 */
+button[hidden],[data-step][hidden],.stepnext[hidden],.receipt[hidden],.write-hint[hidden],#writing[hidden]{display:none}   /* 本表把 button 设成了 inline-flex，会盖过浏览器对 hidden 的默认隐藏 */
+.step-in{animation:stepIn .45s ease-out}
+@keyframes stepIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.writing-tools{display:flex;gap:6px;flex-shrink:0;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.write-hint{font-size:14px;color:var(--lab-muted)}
+.receipt{color:var(--lab-green);font-weight:600}
+.stepnext{display:flex;justify-content:flex-end}
+.stepnext button{min-width:min(100%,360px)}
+.links{display:flex;gap:0 18px;flex-wrap:wrap}
+button.link{background:none;border:none;box-shadow:none;color:var(--lab-blue);text-decoration:underline;padding:6px 4px}
+button.link:hover{color:var(--lab-ink)}
+#notes .explain{font-size:14px;color:var(--lab-muted)}
+.meaning p{font-size:15px;color:var(--lab-muted)}
+.recall{max-width:540px}
+.recall small{display:block;margin-bottom:4px}
+/* 一段话 + 它的「读给我听」小按钮（r7/lesson-steps-polish）：并排，窄了就换到话的下面；按钮沿用 44px 触控高度，没有动画 */
+.read-row{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}
+.read-row>:first-child{flex:1 1 14em;min-width:0}
+/* 读屏专用的常驻播报区（seminar.js 的 announcer）：只在无障碍树里，不占版面 */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+/* 键盘能「按」的两处：凯撒的肖像（划像）与三张问题卡（点开）——焦点落上去看得见 */
+#person:focus-visible,#puzzle .cause:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+#puzzle .cause:focus-visible rect{stroke-width:4}
+/* 键盘等价（r7/lesson-keyboard-history）：焦点落在时间线的事件卡、连线地图的框上时看得见；拿着的卡脚下的槽 / 选中的框加粗 */
+#chronology g:focus-visible rect,#map g[role="button"]:focus-visible rect{stroke:var(--accent);stroke-width:4}
+#chronology .here,#map .picked rect{stroke:var(--accent);stroke-width:4;stroke-dasharray:none}
 
 /* ---------- 墨水屏：纯白纸、去阴影；新增响应式元素高对比、无动效 ---------- */
 body.eink{--lab-paper:var(--white);--lab-red:var(--black-soft);--lab-blue:var(--black-soft);--lab-line:var(--black-soft);--lab-article-line:var(--black-soft);--lab-switch-line:var(--black-soft);--lab-summary-bg:var(--white);background:var(--white)}
@@ -108,7 +146,7 @@ body.eink{--lab-paper:var(--white);--lab-red:var(--black-soft);--lab-blue:var(--
 body.eink #ctlToggle,body.eink .rotate-hint{border:2px solid var(--black);background:var(--white);color:var(--black);transition:none;animation:none}
 :root.eink{background:var(--white)}
 body.eink .rotate-hint{border-width:0 0 2px}
-body.eink #oil,body.eink .crystal,body.eink .crystal rect,body.eink .crystal text,body.eink #puzzle g,body.eink #puzzle text,body.eink .slick{transition:none}
+body.eink #oil,body.eink .crystal,body.eink .crystal rect,body.eink .crystal text,body.eink #puzzle g,body.eink #puzzle text,body.eink .slick,body.eink .dissolve,body.eink .dissolve rect,body.eink .dissolve text,body.eink .step-in{transition:none;animation:none}
 
 /* ---------- 平板（769–1279）：横屏双栏，竖屏画布在上、说明与控件在下 ---------- */
 @media (max-width:1279px){
@@ -130,6 +168,7 @@ body.eink #oil,body.eink .crystal,body.eink .crystal rect,body.eink .crystal tex
 }
 /* ---------- 手机（≤768）：单栏纵向流 ---------- */
 @media (max-width:768px) and (orientation:portrait){
+ .hand{aspect-ratio:2.6}   /* 手机竖屏手写区加高：它现在是「写好了」的承重门控 */
  .rotate-hint:not([hidden]){display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--lab-summary-bg);border-bottom:1px solid var(--lab-switch-line);color:var(--lab-ink);font-size:14px;line-height:1.4}
  .rotate-hint span{flex:1;min-width:0}
  .rotate-hint button{flex:none;min-height:44px;padding:4px 12px;font-size:14px}
@@ -161,6 +200,7 @@ body.eink #oil,body.eink .crystal,body.eink .crystal rect,body.eink .crystal tex
  .sheet .art{max-height:32vh}
  .sheet .guest{flex-wrap:wrap;gap:10px}
  .sheet .guest img{width:30%;max-height:130px}
+ .sheet .guest .art-slot{flex-basis:30%}
  .sheet .guest p{font-size:18px}
  .writing div{flex-wrap:wrap;gap:8px}
  .mini{width:100%;max-width:420px}
@@ -215,7 +255,7 @@ body.eink .lesson-art{color:var(--black)}
 body.eink .lesson-card:focus-visible{outline:2px solid var(--black);box-shadow:none}
 @media (prefers-reduced-motion:reduce){.lesson-card{transition:none}}
 @media print{
- header,aside,.writing button,#unlink{display:none}
+ header,aside,.writing button,#unlink,.stepnext,.links,.meaning,[data-speak],.sr-only{display:none}
  main,article{display:block;padding:0;border:0;box-shadow:none}
  body{background:var(--white);print-color-adjust:exact}
  .sheet{gap:6px}
@@ -226,4 +266,5 @@ body.eink .lesson-card:focus-visible{outline:2px solid var(--black);box-shadow:n
 @media (prefers-reduced-motion:reduce){
  #oil,.crystal,.crystal rect,.crystal text,#puzzle g,#puzzle text{transition:none}
  .dissolve,.dissolve rect,.dissolve text,.slick{animation-duration:.01s;animation-delay:0s}
+ .step-in{animation:none}
 }

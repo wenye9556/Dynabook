@@ -105,10 +105,14 @@ if(key==="history"||index===2){
   syncHint();
 }
 
-if (location.hash==="#distance") import("./gravity.js").then(m=>m.mountGravity({$,say,eink}));
+// 课程模块是动态加载的：还没存到本机就断网打开时，纸面用一句话说明怎么办，不留空白
+const lessonFailed=()=>{
+ $("board").innerHTML=`<section class="sheet"><p class="lead">${say("这节课还没存到这台设备上。联网打开一次，以后就能离线用。","This lesson isn’t saved on this device yet. Open it once online, and it will work offline.")}</p></section>`;
+};
+if (location.hash==="#distance") import("./gravity.js").then(m=>m.mountGravity({$,say,eink})).catch(lessonFailed);
 else if (!inLesson) {/* 选课页不挂载课程 */}
 else if (!index) mountCannon({$,say,eink});
-else import("./seminar.js").then(m=>m.mount(key,{$,say,eink}));
+else import("./seminar.js").then(m=>m.mount(key,{$,say,eink})).catch(lessonFailed);
 
 // 网址、本设备、本页旧选择都没有时才问服务端配置（与书架、地图一致）。服务端说英文：记在本标签页里再重开一次——
 // 不写本设备，免得把服务端配置钉死在这台设备上；重开后 readLabLang 读到本标签页里的值，不再问，也就不会循环。
