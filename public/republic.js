@@ -162,6 +162,51 @@ export function chronology({$,say:s,state,save,shell},events){
         s("把上方事件拖到对应的年份。","Drag an event to its date.")+"  "+done.length+" / 4";
       save();
     }
+    // 键盘等价（r7/lesson-keyboard-history）：没放好的事件卡是可聚焦的按钮。回车 / 空格 = 拿起，卡落到年份槽上（从它此刻
+    // 头顶上那一列开始）；← / → 在四个年份槽之间挪，脚下的槽加粗，提示区（aria-live）报出年份；回车 / 空格 = 放下，
+    // 走与松手同一个 drop()：放对 → 证据 + 手写区，放错 → 回原处 + 早了 / 晚了的提示；Esc = 放回原处。
+    // 放好的卡也能聚焦：回车 / 空格 = 重看证据（与点它相同）。指针手势的判定一字不改。
+    let cursor=-1;   // 拿着时脚下的年份槽；没拿 = -1
+    const carrying=()=>cursor>=0;
+    function putBack(){
+      cursor=-1;
+      [0,1,2,3].forEach(k=>$("slot"+k).classList.toggle("here",false));
+    }
+    function carryTo(j){
+      cursor=clamp(j,0,3);
+      $("event"+index).setAttribute("transform",`translate(${slots[cursor]} 142)`);
+      [0,1,2,3].forEach(k=>$("slot"+k).classList.toggle("here",k===cursor));
+      $("dateHint").textContent=s("要放在前 "+events[cursor][0]+" 年。左右箭头换年份，回车放下，Esc 放回原处。","Place at "+events[cursor][0]+" BCE. Left and right arrows change the year, Enter places it, Esc puts it back.");
+    }
+    function pick(i){
+      index=i;svg.append($("event"+i));   // 与拖拽一样：拿着的卡浮在最上层
+      carryTo(order.indexOf(i));
+      $("event"+i).focus?.();             // 挪到最上层会把焦点弄丢：拿起来之后焦点回到卡上，← / → / 回车 / Esc 都落在卡上
+    }
+    // 松手 / 回车放下都走这里：target = 落在哪个年份槽（-1 = 没落在槽上）
+    function drop(target){
+      putBack();
+      if(target===index){done.push(index);draw();show(index);openWriting();line()}
+      else{
+        draw();
+        if(target>=0)$("dateHint").textContent=index>target?s("这件事发生得更晚，再往右试试。","It happened later. Try further right."):s("这件事发生得更早，再往左试试。","It happened earlier. Try further left.");
+      }
+    }
+    events.forEach((e,i)=>{
+      const node=$("event"+i);
+      node.setAttribute?.("role","button");node.setAttribute?.("tabindex","0");
+      node.addEventListener?.("keydown",ev=>{
+        if(carrying()){
+          if(ev.key==="ArrowLeft"||ev.key==="ArrowRight"){ev.preventDefault?.();carryTo(cursor+(ev.key==="ArrowRight"?1:-1))}
+          else if(ev.key==="Enter"||ev.key===" ")drop(cursor);
+          else if(ev.key==="Escape"||ev.key==="Tab"){putBack();draw()}
+          return;
+        }
+        if(ev.key!=="Enter"&&ev.key!==" ")return;
+        ev.preventDefault?.();
+        if(done.includes(i))show(i);else pick(i);
+      });
+    });
     draw();if(done.length)show(done.at(-1));
     line();if(done.length)openWriting();
     gesture(svg,{
@@ -170,17 +215,11 @@ export function chronology({$,say:s,state,save,shell},events){
         if(j<0)return false;
         if(p.y>100){if(done.includes(j))show(j);return false}
         index=order[j];if(done.includes(index))return false;
+        if(carrying())putBack();   // 键盘正拿着时又去拖：先放下手里那张（判定不变）
         svg.append($("event"+index));
       },
       move(p){$("event"+index).setAttribute("transform",`translate(${clamp(p.x,91,709)} ${clamp(p.y,40,210)})`)},
-      finish(p){
-        const target=slots.findIndex(x=>Math.abs(p.x-x)<98);
-        if(p.y>102 && target===index){done.push(index);draw();show(index);openWriting();line()}
-        else{
-          draw();
-          if(p.y>102&&target>=0)$("dateHint").textContent=index>target?s("这件事发生得更晚，再往右试试。","It happened later. Try further right."):s("这件事发生得更早，再往左试试。","It happened earlier. Try further left.");
-        }
-      },cancel:draw
+      finish(p){drop(p.y>102?slots.findIndex(x=>Math.abs(p.x-x)<98):-1)},cancel:draw
     });
     $("shuffle").onclick=()=>{done.length=0;$("evidence").replaceChildren();draw();line()};
     $("reveal").onclick=()=>{done.splice(0,done.length,0,1,2,3);draw();show(0);openWriting();line()};

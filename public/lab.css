@@ -133,6 +133,9 @@ button.link:hover{color:var(--lab-ink)}
 /* 键盘能「按」的两处：凯撒的肖像（划像）与三张问题卡（点开）——焦点落上去看得见 */
 #person:focus-visible,#puzzle .cause:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 #puzzle .cause:focus-visible rect{stroke-width:4}
+/* 键盘等价（r7/lesson-keyboard-history）：焦点落在时间线的事件卡、连线地图的框上时看得见；拿着的卡脚下的槽 / 选中的框加粗 */
+#chronology g:focus-visible rect,#map g[role="button"]:focus-visible rect{stroke:var(--accent);stroke-width:4}
+#chronology .here,#map .picked rect{stroke:var(--accent);stroke-width:4;stroke-dasharray:none}
 
 /* ---------- 墨水屏：纯白纸、去阴影；新增响应式元素高对比、无动效 ---------- */
 body.eink{--lab-paper:var(--white);--lab-red:var(--black-soft);--lab-blue:var(--black-soft);--lab-line:var(--black-soft);--lab-article-line:var(--black-soft);--lab-switch-line:var(--black-soft);--lab-summary-bg:var(--white);background:var(--white)}
