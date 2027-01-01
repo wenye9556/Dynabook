@@ -24,6 +24,9 @@ export function nextBeat({beat,phase},event){
 // 这一拍里，什么样的飞行算「做完了这一步」：飞行结束就打开手写区。
 // 起步：飞过就行（通常是落地）；绕行：没落地（圆 / 椭圆 / 远轨道 / 逃逸）；关引力：直线；逃逸：一去不回。
 export const opensWriting=(beat,kind)=>beat===0?KINDS.has(kind):beat===1?ORBIT.has(kind):beat===2?kind==="straight":beat===3&&kind==="escape";
+// 等飞时的「路标」（起点红圈 + 这一刻的虚线参考箭头）什么时候画：这一关还在等一次合格的飞行，且此刻没有正在播的飞行——
+// 刚进这一关、上一支没成功落了地、笔正画着，都要看得见「这次画到哪里」；飞行播着、写与记下了的阶段不画。
+export const guideShown=(phase,flight)=>phase==="fly"&&!(flight&&flight.elapsed<flight.duration);
 
 // 每一拍、每个阶段该显示哪些控件（顺序 = 出场顺序）。控件在侧栏里按 data-step 藏着，走到哪拍到哪。
 // 暂停 / 重放 / 清空记录：第 1 拍飞行之后；显示方向：第 2 拍写好后；地球引力：第 3 拍；进度条：第 4 拍逃逸之后；挑战与飞行记录：最后一拍之后。
@@ -247,11 +250,13 @@ export async function mountCannon({$,say,eink}){
     c.restore();
   }
   // 虚线参考箭头：factor 倍圆轨道速度的长度（末端在发射点右 factor × penUnit 处，velocity() 恰好读出这个速度）
+  // 路标的字在屏幕上至少 12px：画布跟着纸面宽度缩（手机竖屏只有桌面的四成大），字不能跟着缩到看不清
+  const guideText=(n)=>Math.max(n,12/scale);
   function reference(factor,text){
     const end=ox+factor*penUnit;
     line([[ox+19,oy],[end,oy]],red,2.8,[8,8]);
     line([[end-15,oy-9],[end,oy],[end-15,oy+9]],red,3);
-    label(text,end+8,oy-28,blue,18);
+    label(text,end+8,oy-28,blue,guideText(18));
   }
   function track(path,n,old){
     c.beginPath();
@@ -301,23 +306,29 @@ export async function mountCannon({$,say,eink}){
         if(current.rec.g)label(t.dashed,ox,cy-283/zoom,red,20/zoom);
       }
     }
+    // 等飞阶段路标常在（guideShown）：刚进这一关、上一支没成功、笔正画着，都看得见这一关的虚线参考箭头；手上没有飞行时也画
+    const guideOn=!current||guideShown(state.phase,{elapsed,duration:current.duration});
     if(pen!==null){
+      if(guideOn)guide();
       line(points,ink,2.7);
       const v=velocity(points);if(v)arrow(v);
-    }else if(!current){
-      // 第 1 拍只有起点红圈；第 2 拍起给出虚线参考箭头（末端 = 圆轨道速度）；第 4 拍换成 √2 倍的那支（= 逃逸速度），上一支的长度留一刻度
-      dot(ox,oy,17,null,red,2.5);dot(ox,oy,5,red,null);
-      label(t.start,ox,140,red,24);
-      line([[ox,151],[ox,172]],red,1.8);
-      if(state.beat===3){
-        line([[ox+penUnit,oy-12],[ox+penUnit,oy+12]],blue,2.5);
-        label(t.lastArrow,ox+penUnit,oy+44,blue,17);
-        reference(ESCAPE,t.thisLength);
-      }else if(state.beat>=1)reference(1,t.tryLength);
-    }else{
+    }else if(guideOn)guide();
+    else{
       c.globalAlpha=.6;arrow(current.v);c.globalAlpha=1;
     }
     c.restore();
+  }
+  // 路标单独成函数：画着的时候（笔没抬）也要看得见「这次画到哪里」
+  function guide(){
+    // 第 1 拍只有起点红圈；第 2 拍起给出虚线参考箭头（末端 = 圆轨道速度）；第 4 拍换成 √2 倍的那支（= 逃逸速度），上一支的长度留一刻度
+    dot(ox,oy,17,null,red,2.5);dot(ox,oy,5,red,null);
+    label(t.start,ox,140,red,guideText(24));
+    line([[ox,151],[ox,172]],red,1.8);
+    if(state.beat===3){
+      line([[ox+penUnit,oy-12],[ox+penUnit,oy+12]],blue,2.5);
+      label(t.lastArrow,ox+penUnit,oy+44,blue,guideText(17));
+      reference(ESCAPE,t.thisLength);
+    }else if(state.beat>=1)reference(1,t.tryLength);
   }
   function updateButtons(){
     $("time").disabled=!current;
@@ -454,6 +465,11 @@ export async function mountCannon({$,say,eink}){
     state={...next,ink:state.ink};saveProgress();
     if(changed)ix("step",{step:"gravity",slot:"b"+state.beat});
     syncFoot(animate);syncControls(animate);
+    if(changed&&state.beat<LAST){
+      // 新的一关从干净的纸面开始：上一段的画面与缩放收起（飞行记录仍在侧栏，「重放」照常可用），这一关的虚线参考箭头一进来就看得见；
+      // 成果页不收——最后一支留在画面上
+      cancelAnimationFrame(frame);current=null;elapsed=lastTime=0;zoom=1;paused=false;list();
+    }
     if(changed){draw();if(!calm())globalThis.window?.scrollTo?.({top:0,behavior:"smooth"})}
   }
   $("done").onclick=()=>{

@@ -456,3 +456,51 @@ test("墨水屏：控件与手写区揭示时不播动画；存档损坏或禁�
   assert.equal(b.body.dataset.beat, "1");
   assert.equal(/[\u4e00-\u9fff]/.test($("notes").innerHTML + $("controls").innerHTML + $("board").innerHTML), false, "英文界面零中文");
 });
+
+// ---------- 集成走查（r7/lessons-polish）补上的两处：等飞时路标常在；换关收起上一段画面 ----------
+// 既有断言一条不改。走查发现：第 2–4 关一开始，画布停着上一段的飞行画面，这一关的虚线参考箭头不显示，画的过程中也不显示——
+// 学生要「画到虚线箭头的末端」却看不见箭头。路标是 Canvas 画出来的，假 DOM 看不见，所以把「什么时候画」抽成纯函数来锁。
+
+import { guideShown } from "../public/cannon.js";
+
+test("等飞时路标常在：guideShown——这一关还在等一次合格飞行、且此刻没有正在播的飞行；飞行播着、写 / 记下了的阶段不画", () => {
+  assert.equal(guideShown("fly", null), true, "刚进这一关，手上没有飞行");
+  assert.equal(guideShown("fly", undefined), true);
+  assert.equal(guideShown("fly", { elapsed: 5500, duration: 5500 }), true, "上一支没成功、已经播完：仍要看得到「这次画到哪里」");
+  assert.equal(guideShown("fly", { elapsed: 1200, duration: 5500 }), false, "飞行播着的时候不画");
+  assert.equal(guideShown("write", null), false);
+  assert.equal(guideShown("ready", null), false);
+  assert.equal(guideShown("ready", { elapsed: 5500, duration: 5500 }), false);
+  // draw() 的两个分支都问它：笔没抬（画着）也画路标
+  assert.match(src, /if\(pen!==null\)\{\s*if\(guideOn\)guide\(\);/);
+  assert.match(src, /\}else if\(guideOn\)guide\(\);/);
+});
+
+test("换关收起上一段画面：进下一关时进度条灭着（上一支不再是当前飞行）、「重放」照常可用、飞行记录不丢；进成果页保留最后一支", async () => {
+  const b = await mount(), $ = b.el;
+  // 第 1 拍：短箭落地 → 写 → 下一步
+  draw($("orbit"), [ox, oy], [ox + 70, oy]); b.run();
+  assert.equal($("time").disabled, false, "飞过之后进度条可用");
+  write($("hand")); $("done").onclick(); $("nextInline").onclick();
+  assert.equal(b.body.dataset.beat, "1");
+  assert.equal($("time").disabled, true, "换关后上一支的画面收起：进度条等这一关飞过再用");
+  assert.equal($("again").disabled, false, "飞行记录还在，「重放」可用");
+  assert.equal($("history").children.length, 1, "飞行记录不丢");
+  // 第 2 拍里一支没画到位、落了地：还在等飞，这支留在画面上可以拖进度条回看，路标照旧在（guideShown）
+  draw($("orbit"), [ox, oy], [ox + 40, oy]); b.run();
+  assert.equal(b.body.dataset.phase, "fly");
+  assert.equal($("time").disabled, false);
+  // 画到虚线末端 → 圆轨道 → 写 → 下一步 → 第 3 拍：同样收起
+  draw($("orbit"), [ox, oy], [ox + penUnit, oy]); b.run(); write($("hand")); $("done").onclick(); $("nextInline").onclick();
+  assert.equal(b.body.dataset.beat, "2");
+  assert.equal($("time").disabled, true); assert.equal($("again").disabled, false);
+  // 关引力重放走直线 → 写 → 下一步 → 第 4 拍：先开引力重飞上一支，再画到 √2 末端逃逸 → 写 → 下一步 → 成果页
+  $("toggleGravity").checked = false; $("toggleGravity").onchange(); b.run(); write($("hand")); $("done").onclick(); $("nextInline").onclick();
+  assert.equal(b.body.dataset.beat, "3");
+  assert.equal($("time").disabled, true, "进度条要等这一关逃逸之后");
+  $("toggleGravity").checked = true; $("toggleGravity").onchange(); b.run();
+  draw($("orbit"), [ox, oy], [ox + Math.SQRT2 * penUnit + 2, oy]); b.run(); write($("hand")); $("done").onclick(); $("nextInline").onclick();
+  assert.equal(b.body.dataset.beat, "4");
+  assert.equal($("time").disabled, false, "成果页不收：最后一支（逃逸）留在画面上，进度条可用");
+  assert.equal($("history").children.length, 4);
+});
