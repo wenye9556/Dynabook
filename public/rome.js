@@ -123,9 +123,9 @@ export function rome({state,save,render,$,say:s,shell}){
     html:`${recall}<svg viewBox="0 0 800 405" id="map">
       <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#215987"/></marker></defs>
       ${links.map(i=>`<path d="M${coords[i][0]} ${coords[i][1]+35} L400 ${coords[i===3?4:3][1]-37}" marker-end="url(#tip)" stroke="#215987" stroke-width="4"/>`).join("")}
-      ${cards.map((label,i)=>`<g transform="translate(${coords[i].join(" ")})"><rect x="${i<3?-119:-175}" y="-35" width="${i<3?238:350}" height="70" rx="10" stroke="#215987" fill="${links.includes(i)?"#e4f2ec":"#fffef9"}"/><text y="8" text-anchor="middle" fill="#203043" font-size="23">${label}</text></g>`).join("")}
+      ${cards.map((label,i)=>`<g id="node${i}" transform="translate(${coords[i].join(" ")})"><rect x="${i<3?-119:-175}" y="-35" width="${i<3?238:350}" height="70" rx="10" stroke="#215987" fill="${links.includes(i)?"#e4f2ec":"#fffef9"}"/><text y="8" text-anchor="middle" fill="#203043" font-size="23">${label}</text></g>`).join("")}
       <path id="wire" stroke="#203043" stroke-width="3" fill="none"/></svg>
-      <div class="row"><p id="count" class="result">${count} / 4</p><button id="unlink">${s("清除连线","Reset links")}</button></div>`,
+      <div class="row"><p id="count" class="result" aria-live="polite">${count} / 4</p><button id="unlink">${s("清除连线","Reset links")}</button></div>`,
     prompt:s("现在用一句话回答开头的问题。","Answer the opening question in one sentence."),
     guide:guideText,
     explain:s("连线表示促成因素。多种压力互相影响，元首制只是可能结果之一。","Arrows show contributing factors. These pressures interacted. The outcome was not inevitable."),
@@ -144,17 +144,58 @@ export function rome({state,save,render,$,say:s,shell}){
       // 连上第一条线之后手写区才出现；写完点「写好了」，「打印笔记」才亮
       if(count)sh.write?.({prompt:s("现在用一句话回答开头的问题。","Answer the opening question in one sentence."),receipt:s("✓ 你的回答记下了。","✓ Your answer is noted."),onDone:()=>{sh.lead?.(doneLine);sh.next?.("print")}});
       const map=$("map");
-      let src=-1,pointer=null;
+      let src=-1,pointer=null;   // src = 选中的原因 / 动荡（键盘选中，或指针正从哪个框拉线）；没选 = -1
       function point(e){
         const pt=map.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
         return pt.matrixTransform(map.getScreenCTM().inverse());
       }
+      // 键盘等价（r7/lesson-keyboard-history）：五个框都是可聚焦的按钮（结果框只在选中了原因时才进 Tab 顺序）。
+      // 原因 / 动荡上回车 / 空格 = 选中：框加粗、线头指到它该连的框、焦点挪过去；在那个框上回车 / 空格 = 连线，
+      // 走与松手同一个 settle()，连上后焦点回到原因上；落在别的框上 = 与松手落在框外同一句话；Esc = 取消。
+      // 连上的框 aria-pressed=true。指针手势的判定一字不改。
+      const nodes=cards.map((_,i)=>$("node"+i)),targetOf=i=>i===3?4:3;   // 三个原因连向动荡，动荡连向元首制
+      function sync(){
+        nodes.forEach((g,i)=>{
+          g.setAttribute?.("role","button");g.setAttribute?.("tabindex",i===4&&src<0?"-1":"0");
+          if(i<4)g.setAttribute?.("aria-pressed",String(links.includes(i)));
+          g.classList?.toggle("picked",i===src);
+        });
+        if(src<0)$("count").textContent=links.length+" / 4";
+      }
+      function clearPick(){src=-1;$("wire").removeAttribute("d");sync()}
+      function cancelPick(){const from=src;clearPick();nodes[from]?.focus?.()}
+      // 松手 / 回车确认都走这里：hit = 线的另一头落在该连的那个框里
+      function settle(hit){
+        const from=src;src=-1;$("wire").removeAttribute("d");
+        if(!hit){sync();$("count").textContent=s("试着把线画进下一个框。","End inside the next box.");return}
+        if(!links.includes(from))links.push(from);
+        save();render();sync();
+        return from;
+      }
+      nodes.forEach((g,i)=>g.addEventListener?.("keydown",e=>{
+        if(e.key==="Escape"){if(src>=0){e.preventDefault?.();cancelPick()}return}
+        if(e.key!=="Enter"&&e.key!==" ")return;
+        if(src>=0){
+          e.preventDefault?.();
+          if(i===src)cancelPick();
+          else{const from=settle(i===targetOf(src));if(from!=null)$("node"+from)?.focus?.()}
+          return;
+        }
+        if(i===4)return;   // 结果框只是连线的另一头：没有选中原因时按了没反应
+        e.preventDefault?.();
+        src=i;
+        $("wire").setAttribute("d","M"+coords[i].join(" ")+" L"+coords[targetOf(i)].join(" "));
+        $("count").textContent=s("已选中「"+cards[i]+"」，回车连到「"+cards[targetOf(i)]+"」，Esc 取消。","Selected “"+cards[i]+"”. Press Enter to link it to “"+cards[targetOf(i)]+"”; Esc cancels.");
+        sync();nodes[targetOf(i)].focus?.();
+      }));
+      sync();
       map.onpointerdown=e=>{
         if(pointer!==null)return;
         const {x,y}=point(e);
-        src=coords.findIndex(([a,b],i)=>i<4&&Math.abs(x-a)<(i<3?120:175)&&Math.abs(y-b)<46);
-        if(src<0)return;
-        pointer=e.pointerId;map.setPointerCapture(pointer);
+        const hit=coords.findIndex(([a,b],i)=>i<4&&Math.abs(x-a)<(i<3?120:175)&&Math.abs(y-b)<46);
+        if(hit<0)return;
+        if(src>=0)clearPick();   // 键盘正选着时又去拖：先取消（判定不变）
+        src=hit;pointer=e.pointerId;map.setPointerCapture(pointer);
       };
       map.onpointermove=e=>{
         if(e.pointerId!==pointer)return;
@@ -162,13 +203,10 @@ export function rome({state,save,render,$,say:s,shell}){
       };
       map.onpointerup=map.onpointercancel=map.onlostpointercapture=e=>{
         if(e.pointerId!==pointer)return;
-        pointer=null;$("wire").removeAttribute("d");
-        if(e.type!=="pointerup")return;
+        pointer=null;
+        if(e.type!=="pointerup"){clearPick();return}
         const p=point(e),[a,b]=coords[src===3?4:3];
-        if(Math.abs(p.x-a)<185&&Math.abs(p.y-b)<54){
-          if(!links.includes(src))links.push(src);
-          save();render();
-        }else $("count").textContent=s("试着把线画进下一个框。","End inside the next box.");
+        settle(Math.abs(p.x-a)<185&&Math.abs(p.y-b)<54);
       };
     }};
 }
