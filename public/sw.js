@@ -12,8 +12,8 @@
 // 边界（红线 7）：/api/*、/videos/*、/__login、/pair 与带 Range 头的请求不缓存、不调用 respondWith，一律交给浏览器直接走网络。
 //   跨域请求与非 GET 不处理；只有 200、同源（basic）且服务器没写 no-store 的响应才写进缓存，404 / 500 永远不进缓存。
 
-const CACHE = "dynabook-v3";
-// 预缓存清单：六个装壳页面的骨架 + 各入口模块的静态 import 闭包（少一个，离线时整条模块链都实例化失败）。
+const CACHE = "dynabook-v4";
+// 预缓存清单：六个装壳页面的骨架 + 各入口模块的静态 import 闭包 + 互动课动态 import 入口的闭包（少一个，离线时整条模块链都实例化失败）。
 // 相对路径按 sw.js 的位置解析。addAll 是原子的：任何一个 404 都会让安装失败，所以清单里的文件必须真实存在
 // （test/pwa.test.mjs 锁住这两条）。不含视频、不含 /api/。清单变化时记得 bump 上面的 CACHE。
 const PRECACHE = [
@@ -29,6 +29,12 @@ const PRECACHE = [
   "icon.svg", "manifest.webmanifest",
   // 入口模块的静态 import 闭包
   "cannon.js", "orbit.js", "graph-view.js", "guide-data.js", "guide-en.js", "p0-validate.js", "roam.js", "timeline-view.js",
+  // 互动课的动态 import 入口及其静态 import 闭包：lab.html 的 #chemistry / #history 走 lab.js 里的 import("./seminar.js")，
+  // #distance 走 import("./gravity.js")；#gravity 走 cannon.js，是静态 import，已在上一行。离线时 import() 没有网络可走，
+  // 入口和闭包少一个，点进课程就只剩「还没存到这台设备上」那句提示（test/pwa.test.mjs 从 lab.js 的动态 import 出发逐层核对）。
+  // 不含 rome/*.jpg|png 位图回退图（约 42MB）：默认走 rome/art-*.mjs 里的矢量数据，位图只在 ?romeart=0 时才请求。
+  "seminar.js", "solubility.js", "water.js", "rome.js", "republic.js", "gesture.js", "gravity.js",
+  "rome/art-render.js", "rome/art.js", "rome/art-s.mjs", "rome/art-dh.mjs",
 ];
 // 连缓存里的 index.html 都没有时的最后兜底：一张自包含的纸墨风小页。它不能依赖任何外部资源，所以颜色只能内联
 // （取值与 tokens.css 的 --bg / --paper-2 / --ink / --line-strong 一致）。固定文案，不含任何用户 / 服务端内容。
